@@ -1,0 +1,68 @@
+/// Joins what the agent said in one turn, leaving out short remarks made between tool calls.
+#[derive(Debug, Default)]
+pub(crate) struct Answer {
+    parts: Vec<Part>,
+    /// Whether a tool ran since the last text, so that the next text starts a new part.
+    interrupted: bool,
+}
+
+#[derive(Debug)]
+struct Part {
+    message: Option<String>,
+    text: String,
+    remark: bool,
+}
+
+/// Text before a tool call that is shorter than this is about the work, not part of the answer.
+const REMARK_LENGTH: usize = 300;
+
+impl Answer {
+    pub fn add(&mut self, message: Option<String>, text: &str) {
+        match self.parts.last_mut() {
+            Some(last) if !self.interrupted && last.message == message => last.text.push_str(text),
+            _ => self.parts.push(Part { message, text: text.to_owned(), remark: false }),
+        }
+        self.interrupted = false;
+    }
+
+    pub fn tool_ran(&mut self) {
+        if let Some(last) = self.parts.last_mut()
+            && !self.interrupted
+        {
+            last.remark = last.text.len() < REMARK_LENGTH;
+        }
+        self.interrupted = true;
+    }
+
+    pub fn text(&self) -> String {
+        let kept = self.parts.iter().filter(|part| !part.remark).map(|part| part.text.trim());
+        kept.filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaves_out_short_remarks_before_a_tool_call() {
+        let mut answer = Answer::default();
+        answer.add(Some("1".into()), "Let me ");
+        answer.add(Some("1".into()), "look.");
+        assert_eq!(answer.text(), "Let me look.");
+        answer.tool_ran();
+        answer.add(Some("2".into()), "The answer.");
+        assert_eq!(answer.text(), "The answer.");
+    }
+
+    #[test]
+    fn keeps_a_lesson_written_before_a_tool_call() {
+        let mut answer = Answer::default();
+        answer.add(None, &"A lesson. ".repeat(50));
+        answer.tool_ran();
+        answer.tool_ran();
+        answer.add(None, "Your turn.");
+        assert!(answer.text().starts_with("A lesson."));
+        assert!(answer.text().ends_with("\n\nYour turn."));
+    }
+}

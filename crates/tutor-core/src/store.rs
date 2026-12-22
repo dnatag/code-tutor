@@ -1,0 +1,214 @@
+//! What is kept on disk: one file for each project, with everything that was said about it.
+
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+use uuid::Uuid;
+
+use crate::{Error, Project, Result};
+
+const EXTENSION: &str = ".v2.json";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Speaker {
+    You,
+    Tutor,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Message {
+    pub from: Speaker,
+    pub text: String,
+}
+
+/// The lines a question is about, as they were when it was asked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Lines {
+    pub path: String,
+    pub start: usize,
+    pub end: usize,
+    pub quote: String,
+}
+
+/// A conversation: the lesson, or a question about some lines.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub(crate) struct Talk {
+    pub id: String,
+    /// The agent that holds `session`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    pub messages: Vec<Message>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<Lines>,
+    /// What this session was last told the learner knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Saved {
+    pub root: PathBuf,
+    pub agent: String,
+    /// The model picked for each agent.
+    #[serde(default)]
+    pub models: std::collections::BTreeMap<String, String>,
+    pub talks: Vec<Talk>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct RecentProject {
+    pub name: String,
+    pub root: String,
+}
+
+/// The folder with a file for each project.
+#[derive(Debug, Clone)]
+pub struct Store {
+    folder: PathBuf,
+}
+
+/// Where one project is saved.
+#[derive(Debug)]
+pub(crate) struct SaveFile {
+    path: PathBuf,
+}
+
+impl Store {
+    pub fn new(folder: PathBuf) -> Self {
+        Self { folder }
+    }
+
+    /// Projects with lessons whose folder still exists, last used first.
+    pub async fn recent(&self) -> Result<Vec<RecentProject>> {
+        let mut found: Vec<(SystemTime, PathBuf)> = Vec::new();
+        for file in self.files().await? {
+            // One broken file must not hide the other projects. Opening that project reports it.
+            let Ok(saved) = file.load().await else { continue };
+            let Ok(info) = tokio::fs::metadata(&file.path).await else { continue };
+            if saved.root.is_dir() {
+                found.push((info.modified().unwrap_or(SystemTime::UNIX_EPOCH), saved.root));
+            }
+        }
+        found.sort_by(|a, b| b.cmp(a));
+        let recent = found.into_iter().map(|(_, root)| RecentProject {
+            name: root.file_name().unwrap_or(root.as_os_str()).to_string_lossy().into_owned(),
+            root: root.to_string_lossy().into_owned(),
+        });
+        Ok(recent.collect())
+    }
+
+    /// Finds the project's file by the path inside it, so the file's own name doesn't matter.
+    pub(crate) async fn find(&self, project: &Project) -> Result<(SaveFile, Option<Saved>)> {
+        let own_name = format!("{}-", project.name());
+        for file in self.files().await? {
+            match file.load().await {
+                Ok(saved) if saved.root == project.root() => return Ok((file, Some(saved))),
+                Ok(_) => {}
+                // Starting afresh would hide lessons that a person could still repair.
+                Err(error) if file.name().starts_with(&own_name) => return Err(error),
+                Err(_) => {}
+            }
+        }
+        let path = self.folder.join(format!("{own_name}{}{EXTENSION}", Uuid::new_v4().simple()));
+        Ok((SaveFile { path }, None))
+    }
+
+    async fn files(&self) -> Result<Vec<SaveFile>> {
+        let action = "look for saved lessons";
+        let mut entries = match tokio::fs::read_dir(&self.folder).await {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(Error::io(action)(error)),
+        };
+        let mut files = Vec::new();
+        while let Some(entry) = entries.next_entry().await.map_err(Error::io(action))? {
+            let file = SaveFile { path: entry.path() };
+            if file.name().ends_with(EXTENSION) {
+                files.push(file);
+            }
+        }
+        Ok(files)
+    }
+}
+
+impl SaveFile {
+    fn name(&self) -> String {
+        self.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    }
+
+    async fn load(&self) -> Result<Saved> {
+        let bytes = tokio::fs::read(&self.path).await.map_err(Error::io("read your saved lessons"))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|source| Error::BrokenSave { path: self.path.display().to_string(), source })
+    }
+
+    /// Writes beside the file and then renames, so a crash can't leave half a file.
+    pub(crate) async fn save(&self, saved: &Saved) -> Result<()> {
+        let action = "save your lessons";
+        let json = serde_json::to_vec_pretty(saved).expect("saved lessons hold only strings and numbers");
+        let beside = self.path.with_extension("json.new");
+        tokio::fs::create_dir_all(self.path.parent().unwrap_or(Path::new("."))).await.map_err(Error::io(action))?;
+        tokio::fs::write(&beside, json).await.map_err(Error::io(action))?;
+        tokio::fs::rename(&beside, &self.path).await.map_err(Error::io(action))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn finds_a_project_by_its_path_and_not_its_name() {
+        let base = tempfile::tempdir().unwrap();
+        let store = Store::new(base.path().join("state"));
+        let mut projects = Vec::new();
+        for parent in ["one", "two"] {
+            let root = base.path().join(parent).join("shop");
+            fs::create_dir_all(&root).unwrap();
+            projects.push(Project::open(&root).unwrap());
+        }
+        let (file, saved) = store.find(&projects[0]).await.unwrap();
+        assert!(saved.is_none());
+        let root = projects[0].root().to_owned();
+        file.save(&Saved { root, agent: "pi".into(), models: Default::default(), talks: vec![] }).await.unwrap();
+
+        assert_eq!(store.find(&projects[0]).await.unwrap().1.unwrap().agent, "pi");
+        assert!(store.find(&projects[1]).await.unwrap().1.is_none());
+        assert_eq!(store.recent().await.unwrap().len(), 1);
+        fs::remove_dir_all(base.path().join("one")).unwrap();
+        assert!(store.recent().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn reads_lessons_saved_by_the_first_app_and_reports_a_broken_file() {
+        let base = tempfile::tempdir().unwrap();
+        let project = Project::open(base.path()).unwrap();
+        let state = base.path().join("state");
+        fs::create_dir(&state).unwrap();
+        let file = state.join(format!("{}-1k21p.v2.json", project.name()));
+        let json = serde_json::json!({
+            "root": project.root(), "agent": "opencode", "models": {},
+            "talks": [{ "id": "lesson", "agent": "opencode", "session": "s", "messages": [{ "from": "you", "text": "Hi" }] }],
+        });
+        fs::write(&file, json.to_string()).unwrap();
+        let store = Store::new(state);
+        let saved = store.find(&project).await.unwrap().1.unwrap();
+        assert_eq!(saved.talks[0].messages[0], Message { from: Speaker::You, text: "Hi".into() });
+
+        fs::write(&file, "{").unwrap();
+        assert!(matches!(store.find(&project).await, Err(Error::BrokenSave { .. })));
+        assert!(store.recent().await.unwrap().is_empty());
+    }
+}

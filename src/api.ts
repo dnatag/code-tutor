@@ -1,0 +1,34 @@
+// The commands in src-tauri/src/commands.rs. `cargo test` generates the types in ./bindings.
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { Conversation } from "./bindings/Conversation";
+import type { Event } from "./bindings/Event";
+import type { Models } from "./bindings/Models";
+import type { Overview } from "./bindings/Overview";
+import type { RecentProject } from "./bindings/RecentProject";
+import type { SourceFile } from "./bindings/SourceFile";
+import type { Thread } from "./bindings/Thread";
+
+export type { Choice } from "./bindings/Choice";
+export type { Conversation, Overview, RecentProject, SourceFile, Thread };
+
+export const api = {
+  /** The open project, or null when there is none. */
+  overview: () => invoke<Overview | null>("overview"),
+  recentProjects: () => invoke<RecentProject[]>("recent_projects"),
+  openProject: (path: string) => invoke<void>("open_project", { path }),
+  files: () => invoke<string[]>("files"),
+  readFile: (path: string) => invoke<SourceFile>("read_file", { path }),
+  conversation: (talk: string) => invoke<Conversation>("conversation", { talk }),
+  startCourse: () => invoke<void>("start_course"),
+  say: (talk: string, text: string) => invoke<void>("say", { talk, text }),
+  explain: (path: string, start: number, end: number, question: string) =>
+    invoke<Thread>("explain", { path, start, end, question }),
+  stop: (talk: string) => invoke<void>("stop", { talk }),
+  remove: (talk: string) => invoke<void>("remove", { talk }),
+  models: () => invoke<Models>("models"),
+  useModel: (model: string) => invoke<void>("use_model", { model }),
+  useAgent: (agent: string) => invoke<void>("use_agent", { agent }),
+  useBackground: (text: string) => invoke<string>("use_background", { text }),
+  onEvent: (handler: (event: Event) => void) => listen<Event>("tutor", ({ payload }) => handler(payload)),
+};

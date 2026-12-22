@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#13654a" />
+  <rect x="250" y="230" width="524" height="564" rx="20" fill="#fdfefc" />
+  <g fill="#c9d5cb"><circle cx="292" cy="290" r="13" /><circle cx="292" cy="379" r="13" /><circle cx="292" cy="468" r="13" /><circle cx="292" cy="557" r="13" /><circle cx="292" cy="646" r="13" /><circle cx="292" cy="735" r="13" /></g>
+  <rect x="334" y="462" width="440" height="100" fill="#ffd84a" />
+  <g fill="#1b2821"><rect x="380" y="316" width="220" height="32" rx="16" /><rect x="430" y="406" width="260" height="32" rx="16" /><rect x="430" y="496" width="300" height="32" rx="16" /><rect x="430" y="586" width="180" height="32" rx="16" /><rect x="380" y="676" width="120" height="32" rx="16" /></g>
+</svg>

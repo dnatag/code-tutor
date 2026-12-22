@@ -1,0 +1,26 @@
+[package]
+name = "tutor-core"
+description = "Lessons, agents and project reading for code-tutor, without any user interface."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+agent-client-protocol = { version = "5.10", features = ["process", "unstable_session_fork"] }
+ignore = "0.4"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+ts-rs = "12"
+uuid = { version = "1", features = ["v4"] }
+which = "8"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

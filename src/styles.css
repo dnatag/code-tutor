@@ -1,0 +1,166 @@
+/* The look is a program printout on banded paper: a punched strip between lesson and code, green ink
+   for what you can press, and a yellow marker for the lines you are asking about. */
+:root {
+  color-scheme: light dark;
+  --desk: light-dark(#eaf0ea, #18201c);
+  --sheet: light-dark(#fdfefc, #101512);
+  --band: light-dark(#f3f8f2, #141b17);
+  --slip: light-dark(#ffffff, #1e2823);
+  --ink: light-dark(#1b2821, #e2eae4);
+  --faded: light-dark(#54665b, #98a99f);
+  --rule: light-dark(#c9d5cb, #33413a);
+  --pen: light-dark(#13654a, #86d6b0);
+  --on-pen: light-dark(#ffffff, #0d1f17);
+  --wash: light-dark(#dbe7dd, #28352e);
+  --marker: light-dark(#fff1a8, #433d16);
+  --marker-edge: light-dark(#d9a900, #e3c341);
+  --warning: light-dark(#8a4b00, #f0b45c);
+  --serif: Charter, "Bitstream Charter", "Iowan Old Style", Cambria, Georgia, serif;
+  --sans: "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", Ubuntu, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", Menlo, "DejaVu Sans Mono", monospace;
+  --gutter: 64px;
+  --lesson: 36vw;
+}
+*, ::before, ::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  display: grid;
+  grid-template-columns: var(--lesson) 14px minmax(0, 1fr);
+  height: 100vh;
+  margin: 0;
+  overflow: hidden;
+  background: var(--desk);
+  color: var(--ink);
+  font: 14px/1.5 var(--sans);
+}
+section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#source { background: var(--sheet); }
+header { display: flex; flex: none; align-items: center; gap: 10px; height: 44px; padding: 0 12px 0 24px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+#source header { padding: 0 14px 0 8px; }
+#project { overflow: hidden; margin-left: -8px; padding: 3px 8px; text-overflow: ellipsis; color: var(--ink); font: 700 16px var(--serif); }
+.folder { color: var(--faded); }
+
+/* Controls */
+button, input, textarea { font: inherit; color: inherit; }
+button { padding: 5px 11px; border: 1px solid var(--rule); border-radius: 3px; background: var(--slip); font-size: 13px; white-space: nowrap; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--pen); }
+button:disabled { opacity: 0.4; cursor: default; }
+button.quiet { border-color: transparent; background: none; color: var(--faded); }
+button.quiet:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
+button.primary, button.send { border-color: var(--pen); background: var(--pen); color: var(--on-pen); font-weight: 600; }
+button.primary:hover, button.send:hover { background: color-mix(in oklab, var(--pen), var(--ink) 25%); }
+button.icon, button.send { display: inline-grid; place-items: center; padding: 6px; }
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--pen); outline-offset: 1px; }
+::placeholder { color: var(--faded); opacity: 1; }
+textarea { flex: 1; width: 100%; min-width: 0; max-height: 30vh; padding: 0; border: 0; background: none; resize: none; field-sizing: content; }
+input[type="checkbox"] { margin: 0; accent-color: var(--pen); }
+:is(textarea, #search, #code):focus-visible { outline: none; }
+
+/* The strip between lesson and code is the edge of the paper, and also the handle to resize them. */
+#divider {
+  border-inline: 1px solid var(--rule);
+  background: radial-gradient(circle at center, var(--rule) 3px, transparent 3.6px) center 0 / 14px 22px repeat-y var(--sheet);
+  cursor: col-resize;
+  touch-action: none;
+}
+#divider:is(:hover, :focus-visible) { border-color: var(--pen); background-color: var(--wash); outline: none; }
+
+/* Choosing a project */
+#home { grid-column: 1 / -1; width: min(480px, 100%); margin: auto; padding: 24px; }
+#home h1 { margin: 0; font: 700 32px/1.15 var(--serif); }
+#home p { margin: 10px 0 26px; color: var(--faded); font: 17px/1.5 var(--serif); }
+#open-folder { align-self: flex-start; padding: 9px 18px; font-size: 14px; }
+#home h2 { margin: 34px 0 6px; font-size: 14px; }
+#recent button { display: block; width: 100%; padding: 9px 0; overflow: hidden; border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: none; text-align: left; text-overflow: ellipsis; }
+#recent button:hover { background: var(--wash); }
+#recent span { margin-left: 10px; color: var(--faded); }
+
+/* Lesson */
+#welcome { width: min(400px, 100%); margin: auto; padding: 24px; }
+#welcome h1 { margin: 0; font: 700 32px/1.15 var(--serif); overflow-wrap: anywhere; }
+#welcome p { margin: 10px 0 26px; color: var(--faded); font: 17px/1.5 var(--serif); }
+.field { display: block; font-weight: 600; }
+.field input { display: block; width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 3px; background: var(--slip); font-weight: 400; }
+.note { display: block; margin: 6px 0 18px; color: var(--faded); font-size: 13px; }
+#start { padding: 9px 18px; font-size: 14px; }
+#background { margin-left: auto; }
+.talk { overflow: auto; overflow-wrap: anywhere; }
+#talk { flex: 1; padding: 20px 24px 40px; }
+.you { margin: 26px 0 18px; padding: 2px 0 2px 14px; border-left: 3px solid var(--pen); color: var(--pen); font-weight: 600; white-space: pre-wrap; }
+.talk > .you:first-child { margin-top: 0; }
+.tutor { font: 16px/1.58 var(--serif); }
+.tutor > :first-child { margin-top: 0; }
+.tutor > :last-child { margin-bottom: 0; }
+.tutor :is(p, ul, ol, pre, table, blockquote) { margin: 12px 0; }
+.tutor :is(h1, h2, h3, h4) { margin: 26px 0 8px; font: 700 17px/1.3 var(--serif); }
+.tutor h1 { font-size: 23px; }
+.tutor h2 { font-size: 19px; }
+.tutor :is(ul, ol) { padding-left: 24px; }
+.tutor li + li { margin-top: 8px; }
+.tutor ol > li::marker { color: var(--pen); font-weight: 700; }
+.tutor hr { height: 0; margin: 24px 0; border: 0; border-top: 1px dashed var(--rule); }
+.tutor blockquote { padding: 8px 14px; background: var(--wash); }
+.tutor table { border-collapse: collapse; font: 14px/1.5 var(--sans); }
+.tutor :is(th, td) { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.tutor code { font: 0.82em var(--mono); }
+.tutor :not(pre) > code { padding: 1px 4px; background: var(--wash); }
+.tutor pre { padding: 11px 14px; overflow: auto; border: 1px solid var(--rule); background: var(--sheet); line-height: 1.5; }
+.tutor a { color: var(--pen); text-underline-offset: 3px; }
+.tutor a:hover { background: var(--marker); }
+.tutor a.file { font: 600 0.78em var(--mono); text-decoration-style: dotted; }
+.working { display: flex; align-items: center; gap: 8px; margin: 14px 0; color: var(--faded); font-size: 13px; }
+.working span::after { content: ""; display: inline-block; width: 7px; height: 14px; margin-left: 6px; background: var(--pen); vertical-align: -2px; animation: cursor 1.1s steps(2, jump-none) infinite; }
+@keyframes cursor { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .working span::after { animation: none; } }
+.composer { padding: 12px 16px 12px 24px; border-top: 1px solid var(--rule); background: var(--slip); }
+.composer:focus-within { border-top-color: var(--pen); box-shadow: inset 0 1px var(--pen); }
+.composer textarea { display: block; min-height: 42px; }
+.tools { display: flex; align-items: center; gap: 2px; margin: 8px 0 0 -11px; }
+.tools .quiet { overflow: hidden; text-overflow: ellipsis; }
+.tools .send { flex: none; margin-left: auto; }
+
+/* Code */
+#open { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font: 13px var(--mono); text-align: left; }
+header label { display: flex; align-items: center; gap: 6px; color: var(--faded); font-size: 13px; }
+#code { flex: 1; overflow: auto; container-type: inline-size; }
+.hint { max-width: 400px; margin: 28vh auto 0; padding: 0 20px; color: var(--faded); font: 16px/1.6 var(--serif); text-align: center; }
+#rows { width: max-content; min-width: 100%; padding: 6px 0 40vh; font: 12.5px/20px var(--mono); }
+.wrap #rows { width: auto; }
+.row { --paper: var(--sheet); display: flex; background: var(--paper); }
+/* Bands of three lines, counted without the answers that sit between the lines. */
+.row:is(:nth-child(6n + 4 of .row), :nth-child(6n + 5 of .row), :nth-child(6n + 6 of .row)) { --paper: var(--band); }
+#rows .row.marked { --paper: var(--marker); }
+.row > b { position: sticky; left: 0; flex: none; width: var(--gutter); padding-right: 16px; border-left: 4px solid transparent; background: var(--paper); color: var(--faded); font-weight: 400; text-align: right; user-select: none; cursor: pointer; }
+.row > b:hover { color: var(--pen); font-weight: 700; }
+.row.marked > b { border-left-color: var(--marker-edge); color: var(--ink); }
+.row > code { padding-right: 20px; font: inherit; tab-size: 4; white-space: pre; }
+.wrap .row > code { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.row span { color: light-dark(var(--shiki-light), var(--shiki-dark)); }
+#explain { position: fixed; z-index: 2; box-shadow: 0 2px 8px #0004; }
+
+/* Questions and answers under the lines they are about */
+.thread { position: sticky; left: 0; width: 100cqw; padding: 6px 20px 14px var(--gutter); font: 14px/1.5 var(--sans); }
+.box { max-width: 760px; border: 1px solid var(--rule); border-left: 4px solid var(--marker-edge); background: var(--slip); }
+.bar { display: flex; align-items: center; padding: 5px 6px 5px 14px; color: var(--faded); font-size: 13px; }
+.bar span { margin-right: auto; }
+.bar button { padding: 2px 8px; }
+.box .talk { max-height: 60vh; padding: 6px 14px 14px; }
+.box .tutor { font-size: 15px; }
+.box form { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-top: 1px solid var(--rule); }
+.changed { padding: 0 14px 6px; color: var(--warning); font-size: 13px; }
+
+/* Things that open over the page */
+dialog { padding: 0; border: 1px solid var(--pen); border-radius: 3px; background: var(--slip); color: inherit; box-shadow: 0 8px 28px #0005; }
+dialog::backdrop { background: none; }
+#picker { position: fixed; inset: auto; width: min(460px, calc(100vw - 16px)); margin: 0; overflow: hidden; }
+#search { width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--rule); background: none; }
+#choices { max-height: min(360px, 42vh); overflow: auto; }
+#choices .hint { margin: 16px auto; }
+.choice { display: block; width: 100%; padding: 7px 14px; overflow: hidden; border: 0; border-radius: 0; background: none; text-align: left; text-overflow: ellipsis; }
+.choice:is(:hover, .at) { background: var(--wash); }
+.choice.current { color: var(--pen); font-weight: 700; }
+#about { width: min(440px, calc(100vw - 16px)); padding: 20px; }
+#about::backdrop { background: #0004; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; }
+#problem { position: fixed; z-index: 3; right: 20px; bottom: 20px; max-width: min(520px, 90vw); padding: 11px 16px; background: #8f2318; color: #fff; }

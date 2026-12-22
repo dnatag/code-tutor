@@ -1,0 +1,44 @@
+//! The desktop app: a window, and the commands its page can call.
+
+mod commands;
+mod desktop;
+
+use tauri::{Manager, RunEvent};
+
+use crate::desktop::Desktop;
+
+pub fn run() {
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_opener::init());
+    #[cfg(feature = "e2e")]
+    let builder = builder.plugin(tauri_plugin_wdio::init()).plugin(tauri_plugin_wdio_webdriver::init());
+
+    builder
+        .setup(|app| {
+            app.manage(Desktop::new(app.path().home_dir()?));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::overview,
+            commands::recent_projects,
+            commands::open_project,
+            commands::files,
+            commands::read_file,
+            commands::conversation,
+            commands::start_course,
+            commands::say,
+            commands::explain,
+            commands::stop,
+            commands::remove,
+            commands::models,
+            commands::use_model,
+            commands::use_agent,
+            commands::use_background,
+        ])
+        .build(tauri::generate_context!())
+        .expect("the app's own configuration is valid")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                tauri::async_runtime::block_on(app.state::<Desktop>().close());
+            }
+        });
+}

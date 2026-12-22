@@ -1,0 +1,73 @@
+import { $, $$, browser, expect } from "@wdio/globals";
+
+describe("a course", () => {
+  it("asks what the learner knows and starts lesson 1", async () => {
+    await expect($("#welcome h1")).toHaveText("Learn shop");
+    const heights = await browser.execute(() => [innerHeight, document.body.clientHeight]);
+    expect(heights[0]).toBe(heights[1]); // The page fills the window.
+    await $("#knows").setValue("Python");
+    await $("#start").click();
+    await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?");
+    await expect($("#welcome")).not.toBeDisplayed();
+  });
+
+  it("opens the code that a lesson links to", async () => {
+    await $("#talk a.file").click();
+    await expect($("#open")).toHaveText("src/lib.rs");
+    await expect($(".row.marked code")).toHaveText("a + b");
+    await expect($$(".row.marked code span")).toBeElementsArrayOfSize({ gte: 3 }); // Coloured.
+  });
+
+  it("explains lines under the code", async () => {
+    await $('[data-line="6"] b').click(); // The test driver can't right-click.
+    await $("#explain").click();
+    await expect($("#asking .bar")).toHaveText("Line 6");
+    await $("#asking textarea").setValue("Why fold?");
+    await $("#asking button").click();
+    await expect($(".thread .you")).toHaveText("Why fold?");
+    await expect($(".thread .tutor")).toBeDisplayed();
+  });
+
+  it("answers a reply", async () => {
+    await $("#reply").setValue("I think it overflows");
+    await $("#say .send").click();
+    await browser.waitUntil(async () => (await $$("#talk .you").length) === 2);
+    await expect($("#talk")).toHaveText(expect.stringContaining("Answered with the small model."));
+  });
+
+  it("changes the model for the next answer", async () => {
+    await $("#model").click();
+    await $(".choice=Large").click();
+    await expect($("#model")).toHaveText("large");
+  });
+
+  it("stops an answer", async () => {
+    await $("#reply").setValue("wait");
+    await $("#say .send").click();
+    await $("#talk .working button").click();
+    await expect($("#talk .working")).not.toExist();
+    await expect($("#talk")).toHaveText(expect.stringContaining("Stopped."));
+  });
+
+  it("changes the background", async () => {
+    await $("#background").click();
+    await expect($("#known")).toHaveValue("Python");
+    await $("#known").setValue("Haskell");
+    await $("#change .primary").click();
+    await expect($("#about")).not.toBeDisplayed();
+  });
+
+  it("finds a file", async () => {
+    await $("#open").click();
+    await $("#search").setValue("readme");
+    await $(".choice=README.md").click();
+    await expect($("#open")).toHaveText("README.md");
+  });
+
+  it("keeps everything when the page is opened again", async () => {
+    await browser.refresh();
+    await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?");
+    await $("#talk a.file").click();
+    await expect($(".thread .you")).toHaveText("Why fold?");
+  });
+});

@@ -1,0 +1,24 @@
+//! Teaches someone their own codebase through a coding agent.
+//!
+//! [`Tutor`] is the way in: it holds the conversations about one [`Project`] and asks an agent for
+//! the answers. Nothing here knows about windows, so everything can be tested without one.
+
+mod acp;
+mod agents;
+mod answer;
+mod background;
+mod environment;
+mod error;
+mod project;
+mod prompt;
+mod sandbox;
+mod store;
+mod tutor;
+
+pub use agents::{AgentKind, installed_agents};
+pub use environment::shell_path;
+pub use error::{Error, Result};
+pub use project::{Project, SourceFile};
+pub use sandbox::can_sandbox;
+pub use store::{Lines, Message, RecentProject, Speaker, Store};
+pub use tutor::{Answering, Choice, Conversation, Event, Models, Overview, Settings, Thread, Tutor};

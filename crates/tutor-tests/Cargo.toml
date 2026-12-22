@@ -1,0 +1,24 @@
+[package]
+name = "tutor-tests"
+description = "A scripted agent, and tests that run tutor-core against it as a real process."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "scripted-agent"
+path = "src/main.rs"
+
+[dependencies]
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true
+tutor-core.workspace = true
+
+[lints]
+workspace = true

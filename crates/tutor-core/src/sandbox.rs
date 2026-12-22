@@ -1,0 +1,135 @@
+//! Keeps an agent from changing the project, whatever tools or shell it has.
+
+use std::env;
+use std::path::{Component, Path, PathBuf};
+
+use agent_client_protocol::v1::schema::{ToolCallUpdateFields, ToolKind};
+
+/// Only macOS can stop an agent from writing. Elsewhere that depends on the agent's own settings.
+pub const fn can_sandbox() -> bool {
+    cfg!(target_os = "macos")
+}
+
+const PRIVATE: [&str; 9] =
+    [".ssh", ".gnupg", ".zshrc", ".zshenv", ".zprofile", ".bashrc", ".bash_profile", ".profile", ".gitconfig"];
+
+/// macOS rules, where the last match wins. Agents may write their own hidden folders and caches.
+fn profile(root: &Path, home: &Path, notes: &Path) -> String {
+    let subpath = |path: &Path| format!("(subpath {})", quote(&path.to_string_lossy()));
+    let hidden = format!("^{}/\\.", escape_regex(&home.to_string_lossy()));
+    let private = PRIVATE.map(|name| subpath(&home.join(name))).join(" ");
+    [
+        "(version 1)".to_owned(),
+        "(allow default)".to_owned(),
+        format!("(deny file-write* {} (subpath \"/Volumes\"))", subpath(home)),
+        format!("(allow file-write* (regex {}) {})", quote(&hidden), subpath(&home.join("Library"))),
+        format!("(deny file-write* {private})"),
+        format!("(deny file-write* {})", subpath(root)),
+        format!("(allow file-write* {})", subpath(notes)),
+    ]
+    .join("\n")
+}
+
+fn quote(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+fn escape_regex(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for character in text.chars() {
+        if ".*+?^${}()|[]\\".contains(character) {
+            escaped.push('\\');
+        }
+        escaped.push(character);
+    }
+    escaped
+}
+
+/// The command that runs `command` without letting it change the project.
+pub(crate) fn sandboxed(command: &[String], root: &Path, notes: &Path) -> Vec<String> {
+    match env::home_dir() {
+        Some(home) if can_sandbox() => {
+            let mut wrapped = vec!["/usr/bin/sandbox-exec".to_owned(), "-p".to_owned(), profile(root, &home, notes)];
+            wrapped.extend_from_slice(command);
+            wrapped
+        }
+        _ => command.to_vec(),
+    }
+}
+
+/// Whether to say yes when an agent asks: reading is fine, and so is writing the tutor's notes.
+pub(crate) fn may_run(call: &ToolCallUpdateFields, root: &Path, notes: &Path) -> bool {
+    match call.kind {
+        Some(ToolKind::Read | ToolKind::Search | ToolKind::Think) => return true,
+        Some(ToolKind::Edit | ToolKind::Other) => {}
+        _ => return false,
+    }
+    let mut paths: Vec<PathBuf> = call.locations.iter().flatten().map(|location| location.path.clone()).collect();
+    if let Some(input) = &call.raw_input {
+        let named = ["path", "file_path", "filePath"].into_iter().filter_map(|key| input.get(key)?.as_str());
+        paths.extend(named.map(PathBuf::from));
+    }
+    !paths.is_empty() && paths.iter().all(|path| resolve(root, path).starts_with(notes))
+}
+
+/// Makes a path absolute and removes `..`, without needing the file to exist.
+fn resolve(root: &Path, path: &Path) -> PathBuf {
+    let full = match (path.strip_prefix("~"), env::home_dir()) {
+        (Ok(rest), Some(home)) => home.join(rest),
+        _ => root.join(path),
+    };
+    let mut resolved = PathBuf::new();
+    for part in full.components() {
+        match part {
+            Component::ParentDir => {
+                resolved.pop();
+            }
+            Component::CurDir => {}
+            _ => resolved.push(part),
+        }
+    }
+    resolved
+}
+
+#[cfg(test)]
+mod tests {
+    use agent_client_protocol::v1::schema::ToolCallLocation;
+
+    use super::*;
+
+    fn allowed(kind: ToolKind, path: Option<&str>) -> bool {
+        let locations = path.map(ToolCallLocation::new).into_iter().collect::<Vec<_>>();
+        let call = ToolCallUpdateFields::new().kind(kind).locations(locations);
+        may_run(&call, Path::new("/p"), Path::new("/home/me/.code-tutor"))
+    }
+
+    #[test]
+    fn only_reading_and_the_notes_are_allowed_when_an_agent_asks() {
+        assert!(allowed(ToolKind::Read, Some("/p/a.rs")));
+        assert!(allowed(ToolKind::Edit, Some("/home/me/.code-tutor/p.md")));
+        for path in ["/p/a.rs", "/home/me/.code-tutor-app/x", "/home/me/.code-tutor/../.zshrc"] {
+            assert!(!allowed(ToolKind::Edit, Some(path)), "{path}");
+        }
+        assert!(!allowed(ToolKind::Edit, None));
+        for kind in [ToolKind::Execute, ToolKind::Delete, ToolKind::Move, ToolKind::Fetch] {
+            assert!(!allowed(kind, Some("/home/me/.code-tutor/p.md")), "{kind:?}");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_project_cannot_be_changed_from_the_sandbox() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().canonicalize().unwrap().join("shop");
+        let notes = root.join("notes");
+        std::fs::create_dir_all(&notes).unwrap();
+        let touch = |path: PathBuf| {
+            let command = ["/usr/bin/touch".to_owned(), path.to_str().unwrap().to_owned()];
+            let wrapped = sandboxed(&command, &root, &notes);
+            std::process::Command::new(&wrapped[0]).args(&wrapped[1..]).output().unwrap().status.success()
+        };
+        assert!(!touch(root.join("new.txt")));
+        assert!(touch(notes.join("shop.md")));
+        assert!(touch(root.with_file_name("outside.txt")));
+    }
+}

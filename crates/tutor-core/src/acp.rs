@@ -1,0 +1,280 @@
+//! One running agent, spoken to with the Agent Client Protocol.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use agent_client_protocol::schema::ProtocolVersion;
+use agent_client_protocol::v1::ConnectionTo;
+use agent_client_protocol::v1::schema::{
+    AgentCapabilities, CancelNotification, ContentBlock, ErrorCode, ForkSessionRequest, Implementation,
+    InitializeRequest, LoadSessionRequest, Meta, NewSessionRequest, PermissionOptionKind, PromptRequest,
+    RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse, ResumeSessionRequest,
+    SelectedPermissionOutcome, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
+    SessionConfigSelectOptions, SessionConfigValueId, SessionNotification, SessionUpdate,
+    SetSessionConfigOptionRequest, StopReason, TextContent, ToolKind,
+};
+use agent_client_protocol::{self as acp, AcpAgent, AcpAgentConfig, Client};
+use tokio::sync::{oneshot, watch};
+use tokio::time::timeout;
+
+use crate::sandbox::{may_run, sandboxed};
+use crate::tutor::{Choice, Models};
+use crate::{AgentKind, Error, Result};
+
+/// The first start of an adapter may have to download it.
+const START_LIMIT: Duration = Duration::from_secs(180);
+const CALL_LIMIT: Duration = Duration::from_secs(90);
+const STOP_LIMIT: Duration = Duration::from_secs(3);
+
+/// Something the agent did during a turn.
+pub(crate) enum Progress {
+    Text { message: Option<String>, text: String },
+    ToolCall { writes: bool },
+}
+
+/// Called with the session it happened in. It runs between messages, so it must be quick.
+pub(crate) type OnProgress = Arc<dyn Fn(&str, Progress) + Send + Sync>;
+
+/// Where an agent works.
+pub(crate) struct Workplace<'a> {
+    pub root: &'a Path,
+    pub notes: &'a Path,
+    pub search_path: &'a str,
+}
+
+pub(crate) struct Agent {
+    kind: AgentKind,
+    root: PathBuf,
+    connection: ConnectionTo<acp::Agent>,
+    capabilities: AgentCapabilities,
+    banners: Banners,
+    stop: Mutex<Option<oneshot::Sender<()>>>,
+    ended: watch::Receiver<bool>,
+}
+
+/// Pi repeats its start-up screen as if it were part of an answer. These are the ones it announced.
+type Banners = Arc<Mutex<HashSet<String>>>;
+
+pub(crate) struct Session {
+    pub id: String,
+    pub models: Option<ModelSetting>,
+}
+
+/// The setting that picks a session's model.
+#[derive(Debug, Clone)]
+pub(crate) struct ModelSetting {
+    config: String,
+    pub models: Models,
+}
+
+impl Agent {
+    pub async fn start(kind: &AgentKind, place: &Workplace<'_>, on_progress: OnProgress) -> Result<Self> {
+        let command = sandboxed(&kind.command, place.root, place.notes);
+        let (program, arguments) = command.split_first().expect("every agent has a command");
+        let process = AcpAgent::new(AcpAgentConfig::new(program).args(arguments).env("PATH", place.search_path));
+
+        let banners = Banners::default();
+        let (stop, stopped) = oneshot::channel();
+        let (ended_sender, ended) = watch::channel(false);
+        let (ready_sender, ready) = oneshot::channel();
+        let connection = {
+            let banners = Arc::clone(&banners);
+            let (root, notes) = (place.root.to_owned(), place.notes.to_owned());
+            Client
+                .v1()
+                .name("code-tutor")
+                .on_receive_notification(
+                    async move |news: SessionNotification, _| {
+                        report(&news, &banners, &on_progress);
+                        Ok(())
+                    },
+                    acp::on_receive_notification!(),
+                )
+                .on_receive_request(
+                    async move |request: RequestPermissionRequest, responder, _| {
+                        responder.respond(permission(&request, &root, &notes))
+                    },
+                    acp::on_receive_request!(),
+                )
+                .connect_with(process, async move |connection: ConnectionTo<acp::Agent>| {
+                    let me = Implementation::new("code-tutor", env!("CARGO_PKG_VERSION"));
+                    let hello = InitializeRequest::new(ProtocolVersion::V1).client_info(me);
+                    let hello = connection.send_request(hello).block_task().await?;
+                    if ready_sender.send((connection.clone(), hello.agent_capabilities)).is_ok() {
+                        // The connection lives until `stop` is used or dropped.
+                        stopped.await.ok();
+                    }
+                    Ok(())
+                })
+        };
+        let running = tokio::spawn(async move {
+            let result = connection.await;
+            ended_sender.send_replace(true);
+            result
+        });
+
+        let Ok(ready) = timeout(START_LIMIT, ready).await else {
+            running.abort();
+            return Err(Error::AgentTimeout { name: kind.name.clone() });
+        };
+        let Ok((connection, capabilities)) = ready else {
+            let error = match running.await {
+                Ok(Err(error)) => failure(kind, &error),
+                Ok(Ok(())) | Err(_) => Error::Agent { name: kind.name.clone(), reason: "it stopped at once".into() },
+            };
+            return Err(error);
+        };
+        Ok(Self {
+            kind: kind.clone(),
+            root: place.root.to_owned(),
+            connection,
+            capabilities,
+            banners,
+            stop: Mutex::new(Some(stop)),
+            ended,
+        })
+    }
+
+    pub fn kind(&self) -> &AgentKind {
+        &self.kind
+    }
+
+    pub fn is_running(&self) -> bool {
+        !*self.ended.borrow()
+    }
+
+    pub async fn stop(&self) {
+        drop(self.stop.lock().expect("nothing panics while holding this lock").take());
+        let mut ended = self.ended.clone();
+        // After the limit, the process is killed when the connection is dropped.
+        timeout(STOP_LIMIT, ended.wait_for(|ended| *ended)).await.ok();
+    }
+
+    pub async fn create(&self) -> Result<Session> {
+        let made = self.call(NewSessionRequest::new(&self.root)).await?;
+        if let Some(banner) = banner(made.meta.as_ref()) {
+            self.banners.lock().expect("nothing panics while holding this lock").insert(banner);
+        }
+        Ok(Session { id: made.session_id.to_string(), models: model_setting(made.config_options) })
+    }
+
+    pub fn can_fork(&self) -> bool {
+        self.capabilities.session_capabilities.fork.is_some()
+    }
+
+    /// A new session that remembers everything said in this one.
+    pub async fn fork(&self, session: &str) -> Result<Session> {
+        let made = self.call(ForkSessionRequest::new(session.to_owned(), &self.root)).await?;
+        Ok(Session { id: made.session_id.to_string(), models: model_setting(made.config_options) })
+    }
+
+    /// Makes an earlier session usable again. `None` when the agent can't, whatever the reason: the
+    /// caller then starts a new session with the transcript.
+    pub async fn reopen(&self, session: &str) -> Option<Session> {
+        let options = if self.capabilities.session_capabilities.resume.is_some() {
+            self.call(ResumeSessionRequest::new(session.to_owned(), &self.root)).await.ok()?.config_options
+        } else if self.capabilities.load_session {
+            self.call(LoadSessionRequest::new(session.to_owned(), &self.root)).await.ok()?.config_options
+        } else {
+            return None;
+        };
+        Some(Session { id: session.to_owned(), models: model_setting(options) })
+    }
+
+    /// Changes a session's model and returns the setting as the agent now reports it.
+    pub async fn use_model(&self, session: &str, setting: &ModelSetting, model: &str) -> Result<ModelSetting> {
+        let value = SessionConfigValueId::new(model);
+        let request = SetSessionConfigOptionRequest::new(session.to_owned(), setting.config.clone(), value);
+        let changed = self.call(request).await?;
+        Ok(model_setting(Some(changed.config_options)).unwrap_or_else(|| setting.clone()))
+    }
+
+    /// Answers arrive through `OnProgress`. This waits, however long it takes, until the turn is over.
+    pub async fn prompt(&self, session: &str, text: String) -> Result<StopReason> {
+        let request = PromptRequest::new(session.to_owned(), vec![ContentBlock::Text(TextContent::new(text))]);
+        let done = self.connection.send_request(request).block_task().await;
+        done.map(|done| done.stop_reason).map_err(|error| failure(&self.kind, &error))
+    }
+
+    pub fn cancel(&self, session: &str) -> Result<()> {
+        let sent = self.connection.send_notification(CancelNotification::new(session.to_owned()));
+        sent.map_err(|error| failure(&self.kind, &error))
+    }
+
+    async fn call<R>(&self, request: R) -> Result<R::Response>
+    where
+        R: acp::JsonRpcRequest,
+    {
+        match timeout(CALL_LIMIT, self.connection.send_request(request).block_task()).await {
+            Ok(answer) => answer.map_err(|error| failure(&self.kind, &error)),
+            Err(_) => Err(Error::AgentTimeout { name: self.kind.name.clone() }),
+        }
+    }
+}
+
+fn report(news: &SessionNotification, banners: &Banners, on_progress: &OnProgress) {
+    let progress = match &news.update {
+        SessionUpdate::AgentMessageChunk(chunk) => {
+            let ContentBlock::Text(content) = &chunk.content else { return };
+            if banners.lock().expect("nothing panics while holding this lock").contains(&content.text) {
+                return;
+            }
+            let message = chunk.message_id.as_ref().map(ToString::to_string);
+            Progress::Text { message, text: content.text.clone() }
+        }
+        SessionUpdate::ToolCall(call) => Progress::ToolCall { writes: call.kind == ToolKind::Edit },
+        _ => return,
+    };
+    on_progress(&news.session_id.to_string(), progress);
+}
+
+fn permission(request: &RequestPermissionRequest, root: &Path, notes: &Path) -> RequestPermissionResponse {
+    let wanted = if may_run(&request.tool_call.fields, root, notes) {
+        PermissionOptionKind::AllowOnce
+    } else {
+        PermissionOptionKind::RejectOnce
+    };
+    let outcome = match request.options.iter().find(|option| option.kind == wanted) {
+        Some(option) => RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(option.option_id.clone())),
+        None => RequestPermissionOutcome::Cancelled,
+    };
+    RequestPermissionResponse::new(outcome)
+}
+
+fn failure(kind: &AgentKind, error: &acp::Error) -> Error {
+    if error.code == ErrorCode::AuthRequired {
+        return Error::SignInNeeded(kind.name.clone());
+    }
+    let detail = error.data.as_ref().and_then(|data| {
+        let text = data.as_str().or_else(|| data.get("message")?.as_str()).or_else(|| data.get("details")?.as_str());
+        text.map(str::to_owned)
+    });
+    let reason = match detail {
+        Some(detail) => format!("{}: {detail}", error.message),
+        None => error.message.clone(),
+    };
+    Error::Agent { name: kind.name.clone(), reason }
+}
+
+fn banner(meta: Option<&Meta>) -> Option<String> {
+    Some(meta?.get("piAcp")?.get("startupInfo")?.as_str()?.to_owned())
+}
+
+fn model_setting(options: Option<Vec<SessionConfigOption>>) -> Option<ModelSetting> {
+    let option = options?.into_iter().find(|option| {
+        option.category == Some(SessionConfigOptionCategory::Model) || option.id.to_string() == "model"
+    })?;
+    let SessionConfigKind::Select(select) = option.kind else { return None };
+    let options = match select.options {
+        SessionConfigSelectOptions::Ungrouped(options) => options,
+        SessionConfigSelectOptions::Grouped(groups) => groups.into_iter().flat_map(|group| group.options).collect(),
+        _ => return None,
+    };
+    let choices = options.into_iter().map(|option| Choice { value: option.value.to_string(), name: option.name });
+    Some(ModelSetting {
+        config: option.id.to_string(),
+        models: Models { current: Some(select.current_value.to_string()), choices: choices.collect() },
+    })
+}

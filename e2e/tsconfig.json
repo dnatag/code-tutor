@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": ["node", "mocha", "@wdio/globals/types", "@wdio/tauri-service"] },
+  "include": ["."]
+}

@@ -1,0 +1,38 @@
+# code-tutor
+
+A desktop app that teaches you your own codebase: short lessons on the left, the project's code on the right. Select lines and right-click to ask about them. The answer appears under those lines.
+
+It works with any coding agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com). OpenCode, Pi, omp, Claude Code and Codex are built in.
+
+**Status:** early. There are no downloads yet, so you build it yourself. It has only been used on macOS.
+
+## Run it
+
+You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 24 or later, [what Tauri needs](https://v2.tauri.app/start/prerequisites/) on your system, and at least one of those agents, already signed in.
+
+```sh
+npm install
+npm run tauri dev
+```
+
+`npm run tauri build` makes an app you can install.
+
+## Use it
+
+Open a project folder. Say what you already know well, such as "Python, some SQL", and lessons will compare new ideas with it. Change it at any time with **Your background**.
+
+Pick the agent and model under the message box. Set `CODE_TUTOR_AGENT="my-agent --acp"` to add another ACP agent.
+
+Your progress stays on your computer: course notes and your background in `~/.code-tutor`, conversations in `~/.code-tutor-app`.
+
+## What the agent can do
+
+On macOS, the agent runs in a sandbox that stops it from changing the project, whichever tools it has. It can still read files, use the network and write its own hidden folders. On other systems nothing enforces this except the agent's own settings.
+
+## Contributing
+
+[AGENTS.md](AGENTS.md) explains the layout, the checks and the decisions behind them, for people as well as agents.
+
+## License
+
+[MIT](LICENSE). The icons in the page are from Lucide; see [THIRD_PARTY.md](THIRD_PARTY.md).

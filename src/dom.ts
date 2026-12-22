@@ -1,0 +1,27 @@
+export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = "") {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+let problemTimer = 0;
+/** Shows what went wrong for a few seconds. Errors from Rust arrive as plain text. */
+export function report(error: unknown) {
+  const problem = $("problem");
+  problem.textContent = error instanceof Error ? error.message : String(error);
+  problem.hidden = false;
+  clearTimeout(problemTimer);
+  problemTimer = window.setTimeout(() => (problem.hidden = true), 7000);
+}
+
+/** Enter sends and Shift+Enter starts a new line, but Enter that finishes an IME word does neither. */
+export function sendOnEnter(box: HTMLTextAreaElement, form: HTMLFormElement) {
+  box.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    form.requestSubmit();
+  });
+}

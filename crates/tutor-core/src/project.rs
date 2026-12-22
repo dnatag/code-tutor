@@ -1,0 +1,156 @@
+//! Reading the project's files. Nothing here writes to the project.
+
+use std::path::{Path, PathBuf};
+
+use ignore::WalkBuilder;
+use serde::Serialize;
+use ts_rs::TS;
+
+use crate::{Error, Result};
+
+const MAX_BYTES: u64 = 1_500_000;
+const MAX_FILES: usize = 20_000;
+
+/// A folder with code, by its real path.
+#[derive(Debug, Clone)]
+pub struct Project {
+    root: PathBuf,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct SourceFile {
+    /// Relative to the project.
+    pub path: String,
+    pub lines: Vec<String>,
+}
+
+impl Project {
+    pub fn open(folder: &Path) -> Result<Self> {
+        let missing = || Error::NoFolder(folder.display().to_string());
+        let root = folder.canonicalize().map_err(|_| missing())?;
+        if !root.is_dir() {
+            return Err(missing());
+        }
+        Ok(Self { root })
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn name(&self) -> String {
+        let name = self.root.file_name().unwrap_or(self.root.as_os_str());
+        name.to_string_lossy().into_owned()
+    }
+
+    /// The real path of a file in the project. Symlinks are followed before checking.
+    fn locate(&self, path: &str) -> Result<PathBuf> {
+        let real = self.root.join(path).canonicalize().map_err(|_| Error::NoFile(path.to_owned()))?;
+        if !real.starts_with(&self.root) {
+            return Err(Error::OutsideProject(path.to_owned()));
+        }
+        Ok(real)
+    }
+
+    pub async fn read(&self, path: &str) -> Result<SourceFile> {
+        let file = self.locate(path)?;
+        let action = || format!("read {path}");
+        let info = tokio::fs::metadata(&file).await.map_err(Error::io(action()))?;
+        if !info.is_file() {
+            return Err(Error::NotAFile(path.to_owned()));
+        }
+        if info.len() > MAX_BYTES {
+            return Err(Error::TooLarge(path.to_owned()));
+        }
+        let bytes = tokio::fs::read(&file).await.map_err(Error::io(action()))?;
+        if bytes.contains(&0) {
+            return Err(Error::NotText(path.to_owned()));
+        }
+        let relative = file.strip_prefix(&self.root).expect("locate only returns files under the root");
+        Ok(SourceFile {
+            path: relative.to_string_lossy().into_owned(),
+            lines: String::from_utf8_lossy(&bytes).lines().map(str::to_owned).collect(),
+        })
+    }
+
+    /// Every file that git would not ignore.
+    pub fn files(&self) -> Vec<String> {
+        let mut files: Vec<String> = WalkBuilder::new(&self.root)
+            .hidden(false)
+            .require_git(false)
+            .filter_entry(|entry| entry.file_name() != ".git")
+            .build()
+            .filter_map(|entry| entry.ok()) // A folder we may not read has nothing to offer.
+            .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
+            .filter_map(|entry| Some(entry.path().strip_prefix(&self.root).ok()?.to_string_lossy().into_owned()))
+            .take(MAX_FILES)
+            .collect();
+        files.sort();
+        files
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    fn shop() -> (tempfile::TempDir, Project) {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("shop");
+        fs::create_dir_all(root.join("target")).unwrap();
+        fs::create_dir(base.path().join("shop-old")).unwrap();
+        fs::write(root.join("a.rs"), "fn main() {\n}\n").unwrap();
+        fs::write(root.join("dos.txt"), "one\r\ntwo\r\n").unwrap();
+        fs::write(root.join("image"), b"a\0b").unwrap();
+        fs::write(root.join(".gitignore"), "target\n").unwrap();
+        fs::write(root.join("target/out.txt"), "").unwrap();
+        fs::write(base.path().join("shop-old/secret.txt"), "secret").unwrap();
+        let project = Project::open(&root).unwrap();
+        (base, project)
+    }
+
+    #[tokio::test]
+    async fn reads_a_file_as_lines_without_the_final_newline() {
+        let (_base, project) = shop();
+        assert_eq!(project.read("a.rs").await.unwrap().lines, ["fn main() {", "}"]);
+        assert_eq!(project.read("dos.txt").await.unwrap().lines, ["one", "two"]);
+        let absolute = project.root().join("a.rs");
+        assert_eq!(project.read(absolute.to_str().unwrap()).await.unwrap().path, "a.rs");
+    }
+
+    #[tokio::test]
+    async fn refuses_what_is_not_a_text_file_in_the_project() {
+        let (base, project) = shop();
+        let secret = base.path().join("shop-old/secret.txt");
+        for path in ["../shop-old/secret.txt", secret.to_str().unwrap(), "/etc/hosts"] {
+            assert!(matches!(project.read(path).await, Err(Error::OutsideProject(_))), "{path}");
+        }
+        assert!(matches!(project.read("none").await, Err(Error::NoFile(_))));
+        assert!(matches!(project.read("target").await, Err(Error::NotAFile(_))));
+        assert!(matches!(project.read("image").await, Err(Error::NotText(_))));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn does_not_follow_a_link_out_of_the_project() {
+        let (base, project) = shop();
+        std::os::unix::fs::symlink(base.path().join("shop-old/secret.txt"), project.root().join("link.txt")).unwrap();
+        assert!(matches!(project.read("link.txt").await, Err(Error::OutsideProject(_))));
+    }
+
+    #[test]
+    fn lists_files_that_are_not_ignored() {
+        let (_base, project) = shop();
+        assert_eq!(project.files(), [".gitignore", "a.rs", "dos.txt", "image"]);
+    }
+
+    #[test]
+    fn a_missing_folder_is_not_a_project() {
+        let (base, _project) = shop();
+        assert!(matches!(Project::open(&base.path().join("none")), Err(Error::NoFolder(_))));
+        assert!(matches!(Project::open(&base.path().join("shop/a.rs")), Err(Error::NoFolder(_))));
+    }
+}

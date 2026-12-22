@@ -1,0 +1,48 @@
+# Working on code-tutor
+
+code-tutor is a desktop app for people who want to understand their own codebase, often one that AI agents wrote. It teaches them like a capable junior colleague. Learners drill down constantly, so the code must stay visible while they ask. Judge every change by that.
+
+Use the rust4agent skill for all Rust work.
+
+## Layout
+
+This is a standard Tauri 2 project in a Cargo workspace.
+
+- `src/`, `index.html`: the page, in TypeScript without a framework. `api.ts` lists every command it can call. `bindings/` is generated from the Rust types, so never edit it.
+- `src-tauri/`: the desktop app. It only connects the page to `tutor-core`: `commands.rs` has the commands, `desktop.rs` the open project.
+- `crates/tutor-core/`: everything else, without a user interface. Start at `tutor.rs`, which holds the conversations. `acp.rs` runs one agent, `sandbox.rs` decides what an agent may do, `store.rs` saves.
+- `crates/tutor-tests/`: a scripted agent that needs no model, and tests that run `tutor-core` against it.
+- `e2e/`: tests that click through the real app, with the scripted agent.
+- `skill/`: how to teach. The app sends `SKILL.md` and `example.md` with the first message of a session. The folder also works as a skill on its own. `scripts/check_links.py` checks the links and quotes in a saved lesson.
+
+## Check a change
+
+```sh
+cargo fmt --all && cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test                          # also writes src/bindings
+npm run build && npm test
+npm run e2e:build && npm run e2e    # screenshots in e2e/output
+```
+
+Look at the screenshots after changing the page. When a behaviour is new, add it to the scripted agent and test it there first. After changing an adapter version, run `cargo test -p tutor-tests --test installed_agents -- --ignored`.
+
+Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NOTES` to temporary folders, as the tests do.
+
+## Decisions
+
+- Tauri, with a Rust backend and a TypeScript page: small downloads, and end-to-end tests that also run on macOS.
+- ACP rather than one agent's SDK, so the agent can be swapped.
+- The app keeps its own transcript, because agents differ in what they can reopen. A side question forks the lesson when the agent supports it; otherwise it gets the transcript.
+- The sandbox enforces read-only, because agents don't all ask before writing.
+- The learner says what they know; never assume a language. It is one file for all projects, `~/.code-tutor/background.txt`, so the skill can read it without the app. A session already under way is told when it changes.
+- The look is the project's own: a printout on banded paper, with a marker for the lines asked about. Don't copy another app's styles.
+- Explain first, then ask. Question-first tutoring was tried and dropped.
+- The WebDriver server for the end-to-end tests sits behind the `e2e` feature, so a release never contains it.
+
+## Not done
+
+- The app doesn't know about lessons: the course lives only in the agent's notes and one long chat.
+- Lessons about a commit, a branch or uncommitted changes.
+- Signed builds, updates and installers.
+- Progress doesn't sync between computers.
+- Not tried on a large project, on Linux or on Windows.

@@ -1,0 +1,32 @@
+[package]
+name = "code-tutor"
+description = "Teaches you your own codebase, beside the code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+# A name of its own, because on Windows a library and a program can't share one.
+name = "code_tutor_lib"
+
+[features]
+# A WebDriver server inside the app, for the end-to-end tests. Never in a release.
+e2e = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-wdio = { version = "2", optional = true }
+tauri-plugin-wdio-webdriver = { version = "2", optional = true }
+tokio.workspace = true
+tutor-core.workspace = true
+
+[lints]
+workspace = true
