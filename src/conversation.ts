@@ -1,11 +1,10 @@
-// One conversation on the page: the lesson, or a question under some lines.
+// One conversation on the page: a lesson, or a question under some lines.
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { api, type Conversation } from "./api";
 import { make, report, sendOnEnter } from "./dom";
 import { placeOf } from "./links";
 
-export const LESSON = "lesson";
 const shown = new Map<string, ConversationView>();
 
 export class ConversationView {
@@ -15,8 +14,19 @@ export class ConversationView {
   constructor(
     private readonly id: string,
     private readonly view: HTMLElement,
+    private readonly onDraw = () => {},
   ) {
     shown.set(id, this);
+  }
+
+  get answering() {
+    return this.now.live !== null;
+  }
+
+  /** Stops following the conversation. */
+  close() {
+    this.refreshes++;
+    shown.delete(this.id);
   }
 
   async refresh() {
@@ -47,6 +57,7 @@ export class ConversationView {
     }
     view.replaceChildren(...nodes);
     if (atEnd) view.scrollTop = view.scrollHeight;
+    this.onDraw();
   }
 }
 
@@ -59,30 +70,30 @@ function tutorSaid(text: string) {
   return node;
 }
 
-/** Forgets the questions under a file that is no longer shown. */
-export function forgetQuestions() {
-  for (const id of shown.keys()) if (id !== LESSON) shown.delete(id);
-}
-export const forget = (id: string) => shown.delete(id);
-
-export function followConversations() {
+/** Keeps every conversation on the page up to date, and says when the list of lessons changed. */
+export function followConversations(onCourse: () => Promise<void>) {
   return api.onEvent((event) => {
+    if (event.type === "course") {
+      onCourse().catch(report);
+      return;
+    }
     const view = shown.get(event.talk);
     if (event.type === "live") view?.grow(event.text, event.doing);
     else view?.refresh().catch(report);
   });
 }
 
-/** Sends what is typed in `box` to a conversation. */
-export function connectReply(form: HTMLFormElement, box: HTMLTextAreaElement, talk: string) {
+/** Sends what is typed in `box` to the conversation that `talk` names. */
+export function connectReply(form: HTMLFormElement, box: HTMLTextAreaElement, talk: () => string | null) {
   sendOnEnter(box, form);
   form.onsubmit = async (event) => {
     event.preventDefault();
     const text = box.value.trim();
-    if (!text) return;
+    const id = talk();
+    if (!text || !id) return;
     box.value = "";
     try {
-      await api.say(talk, text);
+      await api.say(id, text);
     } catch (error) {
       box.value ||= text;
       report(error);

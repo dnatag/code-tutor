@@ -21,6 +21,8 @@ npm run tauri dev
 
 Open a project folder. Say what you already know well, such as "Python, some SQL", and lessons will compare new ideas with it. Change it at any time with **Your background**.
 
+The agent plans a course of short lessons, and each lesson ends with a question for you. **Next lesson** finishes the one you are in and starts the next. Click **Lesson 2 of 7** at the top to see the whole course, go back to a lesson or skip ahead. To change the course, say in a lesson what you want to learn.
+
 Pick the agent and model under the message box. Set `CODE_TUTOR_AGENT="my-agent --acp"` to add another ACP agent.
 
 Your progress stays on your computer: course notes and your background in `~/.code-tutor`, conversations in `~/.code-tutor-app`.

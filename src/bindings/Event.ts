@@ -3,4 +3,4 @@
 /**
  * Something the page should know about.
  */
-export type Event = { "type": "changed", talk: string, } | { "type": "live", talk: string, text: string, doing: string, };
+export type Event = { "type": "changed", talk: string, } | { "type": "course" } | { "type": "live", talk: string, text: string, doing: string, };

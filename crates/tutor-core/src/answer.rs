@@ -1,3 +1,5 @@
+use crate::course;
+
 /// Joins what the agent said in one turn, leaving out short remarks made between tool calls.
 #[derive(Debug, Default)]
 pub(crate) struct Answer {
@@ -35,8 +37,13 @@ impl Answer {
     }
 
     pub fn text(&self) -> String {
-        let kept = self.parts.iter().filter(|part| !part.remark).map(|part| part.text.trim());
-        kept.filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n")
+        let kept = self.parts.iter().filter(|part| !part.remark).map(|part| course::split(&part.text).0);
+        kept.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n")
+    }
+
+    /// The last course the agent gave. It may have done so in a remark before a tool call.
+    pub fn course(&self) -> Option<Vec<String>> {
+        self.parts.iter().rev().find_map(|part| course::split(&part.text).1)
     }
 }
 
@@ -64,5 +71,15 @@ mod tests {
         answer.add(None, "Your turn.");
         assert!(answer.text().starts_with("A lesson."));
         assert!(answer.text().ends_with("\n\nYour turn."));
+    }
+
+    #[test]
+    fn finds_a_course_given_before_a_tool_call() {
+        let mut answer = Answer::default();
+        answer.add(None, "```course\nOne\nTwo\n```");
+        answer.tool_ran();
+        answer.add(None, "# Lesson 1");
+        assert_eq!(answer.course().unwrap(), ["One", "Two"]);
+        assert_eq!(answer.text(), "# Lesson 1");
     }
 }

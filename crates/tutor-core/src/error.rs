@@ -41,6 +41,8 @@ pub enum Error {
     BackgroundTooLong(usize),
     #[error("That conversation no longer exists")]
     NoConversation,
+    #[error("That lesson is not in the course")]
+    NoLesson,
     #[error("The lesson can't be removed")]
     LessonIsPermanent,
     #[error("Wait for this answer, or stop it first")]

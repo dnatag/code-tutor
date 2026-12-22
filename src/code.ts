@@ -1,6 +1,7 @@
 // The code on the right: opening files, marking lines, and the questions under them.
 import { api, type SourceFile, type Thread } from "./api";
-import { connectReply, ConversationView, forget, forgetQuestions } from "./conversation";
+import { connectReply, ConversationView } from "./conversation";
+import { openLesson } from "./course";
 import { $, make, report, sendOnEnter } from "./dom";
 import { highlight } from "./highlight";
 import type { Place } from "./links";
@@ -9,6 +10,8 @@ const code = $("code");
 const explain = $<HTMLButtonElement>("explain");
 const visited: Place[] = [];
 let threads: Thread[] = [];
+/** The questions under the file that is open. */
+let questions: ConversationView[] = [];
 let current: SourceFile | null = null;
 let selected: { start: number; end: number } | null = null;
 let anchor = 0;
@@ -32,7 +35,8 @@ export async function openFile({ path, line, end }: Place, remember = true) {
   const pieces = await highlight(file.path, file.lines);
   if (remember && current) visited.push({ path: current.path, line: selected?.start ?? 1, end: selected?.end ?? 1 });
   $<HTMLButtonElement>("back").disabled = visited.length === 0;
-  forgetQuestions();
+  for (const question of questions) question.close();
+  questions = [];
   current = file;
   explain.hidden = true;
   showName(file.path);
@@ -75,7 +79,8 @@ function place(line: number, box: HTMLElement) {
 function showThread({ id, lines }: Thread) {
   const box = make("div", "box");
   const bar = make("div", "bar");
-  const view = make("div", "talk");
+  const talk = make("div", "talk");
+  const view = new ConversationView(id, talk);
   const fold = make("button", "quiet", "Fold");
   const remove = make("button", "quiet", "Remove");
   const form = make("form");
@@ -92,27 +97,28 @@ function showThread({ id, lines }: Thread) {
     const warning = "This code has changed since you asked, so the answer may be about older lines.";
     box.append(make("div", "changed", warning));
   }
-  box.append(view, form);
+  box.append(talk, form);
   const holder = place(lines.end, box);
   bar.onclick = (event) => {
     if (!(event.target instanceof HTMLButtonElement)) mark(lines.start, lines.end);
   };
   fold.onclick = () => {
-    view.hidden = form.hidden = !view.hidden;
-    fold.textContent = view.hidden ? "Show" : "Fold";
+    talk.hidden = form.hidden = !talk.hidden;
+    fold.textContent = talk.hidden ? "Show" : "Fold";
   };
   remove.onclick = async () => {
     try {
       await api.remove(id);
       threads = threads.filter((other) => other.id !== id);
-      forget(id);
+      view.close();
       holder.remove();
     } catch (error) {
       report(error);
     }
   };
-  connectReply(form, input, id);
-  new ConversationView(id, view).refresh().catch(report);
+  connectReply(form, input, () => id);
+  questions.push(view);
+  view.refresh().catch(report);
   return holder;
 }
 
@@ -151,7 +157,7 @@ function askAbout() {
     if (submit.disabled) return;
     submit.disabled = input.disabled = true;
     try {
-      const thread = await api.explain(path, start, end, input.value);
+      const thread = await api.explain(path, start, end, input.value, openLesson());
       threads.push(thread);
       holder.remove();
       if (current?.path === path) showThread(thread).scrollIntoView({ block: "nearest" });

@@ -30,7 +30,18 @@
           <button id="start" class="primary" type="submit">Start lesson 1</button>
         </form>
       </div>
+      <button id="place" type="button" aria-expanded="false" aria-controls="contents" hidden>
+        <span id="where"></span><span id="steps" aria-hidden="true"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <nav id="contents" aria-label="All lessons" hidden>
+        <h1>The course</h1>
+        <p id="progress"></p>
+        <ol id="lessons"></ol>
+        <p class="note">To change the course, say in a lesson what you want to learn.</p>
+      </nav>
       <div id="talk" class="talk"></div>
+      <button id="next" type="button" hidden></button>
       <form id="say" class="composer">
         <textarea id="reply" rows="2" aria-label="Your reply" placeholder="Answer, ask, or say “I’m lost”"></textarea>
         <div class="tools">

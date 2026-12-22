@@ -43,6 +43,16 @@ pub async fn start_course(app: AppHandle, desktop: State<'_, Desktop>) -> Result
 }
 
 #[tauri::command]
+pub async fn start_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &str) -> Result<()> {
+    desktop.tutor(&app).await?.start_lesson(lesson).await
+}
+
+#[tauri::command]
+pub async fn finish_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &str) -> Result<Option<String>> {
+    desktop.tutor(&app).await?.finish_lesson(lesson).await
+}
+
+#[tauri::command]
 pub async fn say(app: AppHandle, desktop: State<'_, Desktop>, talk: &str, text: &str) -> Result<()> {
     desktop.tutor(&app).await?.say(talk, text).await
 }
@@ -55,8 +65,9 @@ pub async fn explain(
     start: usize,
     end: usize,
     question: &str,
+    lesson: Option<&str>,
 ) -> Result<Thread> {
-    desktop.tutor(&app).await?.explain(path, start, end, question).await
+    desktop.tutor(&app).await?.explain(path, start, end, question, lesson).await
 }
 
 #[tauri::command]

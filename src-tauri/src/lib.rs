@@ -25,6 +25,8 @@ pub fn run() {
             commands::read_file,
             commands::conversation,
             commands::start_course,
+            commands::start_lesson,
+            commands::finish_lesson,
             commands::say,
             commands::explain,
             commands::stop,

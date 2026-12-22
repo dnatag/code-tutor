@@ -9,6 +9,7 @@ describe("a course", () => {
     await $("#start").click();
     await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?");
     await expect($("#welcome")).not.toBeDisplayed();
+    await expect($("#where")).toHaveText("Lesson 1 of 2");
   });
 
   it("opens the code that a lesson links to", async () => {
@@ -64,9 +65,41 @@ describe("a course", () => {
     await expect($("#open")).toHaveText("README.md");
   });
 
+  it("goes to the next lesson", async () => {
+    await expect($("#next")).toHaveText("Next lesson: Who calls add?");
+    await $("#next").click();
+    await expect($("#talk h1")).toHaveText("Lesson 2: Who calls add?");
+    await expect($("#where")).toHaveText("Lesson 2 of 2");
+    await expect($("#next")).toHaveText("Finish this lesson");
+  });
+
+  it("adds a lesson when the learner asks for one", async () => {
+    await $("#reply").setValue("add a lesson");
+    await $("#say .send").click();
+    await expect($("#where")).toHaveText("Lesson 2 of 3");
+    await expect($("#next")).toHaveText("Next lesson: What is missing?");
+    await expect($("#talk")).not.toHaveText(expect.stringContaining("```"));
+  });
+
+  it("lists the lessons", async () => {
+    await $("#place").click();
+    await expect($("#progress")).toHaveText("1 of 3 finished");
+    await expect($("#lessons [aria-current]")).toHaveText(expect.stringContaining("Who calls add?"));
+    await expect($("#talk")).not.toBeDisplayed();
+  });
+
+  it("goes back to an earlier lesson and asks there", async () => {
+    await $("#lessons li:first-child button").click();
+    await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?");
+    await $("#reply").setValue("One more question");
+    await $("#say .send").click();
+    await browser.waitUntil(async () => (await $$("#talk .you").length) === 4);
+    await expect($("#where")).toHaveText("Lesson 1 of 3");
+  });
+
   it("keeps everything when the page is opened again", async () => {
     await browser.refresh();
-    await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?");
+    await expect($("#talk h1")).toHaveText("Lesson 2: Who calls add?"); // The lesson that isn't finished.
     await $("#talk a.file").click();
     await expect($(".thread .you")).toHaveText("Why fold?");
   });

@@ -1,6 +1,8 @@
 //! Starts the agents that are installed on this computer, without asking them anything.
 //! Run with `cargo test -p tutor-tests --test installed_agents -- --ignored --nocapture`.
 
+use std::path::Path;
+
 use tutor_core::{Project, Settings, Store, Tutor, installed_agents, shell_path};
 
 #[tokio::test]
@@ -26,4 +28,41 @@ async fn every_installed_agent_starts_and_lists_its_models() {
         tutor.close().await.unwrap();
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// Prints the course and two lessons about this repository. It uses the learner's own agent, so it costs a little:
+/// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents two_lessons -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "asks a real model"]
+async fn teaches_two_lessons() {
+    let folder = tempfile::tempdir().unwrap();
+    let search_path = shell_path().await;
+    let mut agents = installed_agents(&search_path, None);
+    if let Ok(wanted) = std::env::var("CODE_TUTOR_TRY") {
+        agents.retain(|agent| agent.id == wanted);
+    }
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let settings = Settings {
+        agents,
+        store: Store::new(folder.path().join("state")),
+        notes: folder.path().join("notes"),
+        search_path,
+        on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
+    };
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let tutor = Tutor::open(Project::open(&repository).unwrap(), settings).await.unwrap();
+    tutor.use_background("Python, some SQL").await.unwrap();
+    tutor.start().await.unwrap();
+    let first = tutor.overview().course[0].id.clone();
+    let mut lesson = Some(first);
+    for _ in 0..2 {
+        let id = lesson.expect("the agent gave a course with more than one lesson");
+        while tutor.conversation(&id).live.is_some() {
+            events.recv().await.unwrap();
+        }
+        println!("\n=== {:#?}", tutor.overview().course.iter().map(|lesson| &lesson.title).collect::<Vec<_>>());
+        println!("{}", tutor.conversation(&id).messages.last().unwrap().text);
+        lesson = tutor.finish_lesson(&id).await.unwrap();
+    }
+    tutor.close().await.unwrap();
 }

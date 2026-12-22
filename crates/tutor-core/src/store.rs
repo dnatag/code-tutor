@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::course::{FIRST_LESSON, Planned};
 use crate::{Error, Project, Result};
 
 const EXTENSION: &str = ".v2.json";
@@ -37,7 +38,7 @@ pub struct Lines {
     pub quote: String,
 }
 
-/// A conversation: the lesson, or a question about some lines.
+/// A conversation: a lesson, or a question about some lines.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub(crate) struct Talk {
     pub id: String,
@@ -49,6 +50,12 @@ pub(crate) struct Talk {
     pub messages: Vec<Message>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lines: Option<Lines>,
+    /// The lesson that was open when a question about some lines was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lesson: Option<String>,
+    /// The course this session was last told about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub course: Option<Vec<String>>,
     /// What this session was last told the learner knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
@@ -61,6 +68,8 @@ pub(crate) struct Saved {
     /// The model picked for each agent.
     #[serde(default)]
     pub models: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub course: Vec<Planned>,
     pub talks: Vec<Talk>,
 }
 
@@ -148,8 +157,13 @@ impl SaveFile {
 
     async fn load(&self) -> Result<Saved> {
         let bytes = tokio::fs::read(&self.path).await.map_err(Error::io("read your saved lessons"))?;
-        serde_json::from_slice(&bytes)
-            .map_err(|source| Error::BrokenSave { path: self.path.display().to_string(), source })
+        let mut saved: Saved = serde_json::from_slice(&bytes)
+            .map_err(|source| Error::BrokenSave { path: self.path.display().to_string(), source })?;
+        // Before the app knew about lessons, they were all in one conversation.
+        if saved.course.is_empty() && saved.talks.iter().any(|talk| talk.id == FIRST_LESSON) {
+            saved.course.push(Planned::new(FIRST_LESSON, "Earlier lessons"));
+        }
+        Ok(saved)
     }
 
     /// Writes beside the file and then renames, so a crash can't leave half a file.
@@ -182,7 +196,8 @@ mod tests {
         let (file, saved) = store.find(&projects[0]).await.unwrap();
         assert!(saved.is_none());
         let root = projects[0].root().to_owned();
-        file.save(&Saved { root, agent: "pi".into(), models: Default::default(), talks: vec![] }).await.unwrap();
+        let models = Default::default();
+        file.save(&Saved { root, agent: "pi".into(), models, course: vec![], talks: vec![] }).await.unwrap();
 
         assert_eq!(store.find(&projects[0]).await.unwrap().1.unwrap().agent, "pi");
         assert!(store.find(&projects[1]).await.unwrap().1.is_none());
@@ -206,6 +221,7 @@ mod tests {
         let store = Store::new(state);
         let saved = store.find(&project).await.unwrap().1.unwrap();
         assert_eq!(saved.talks[0].messages[0], Message { from: Speaker::You, text: "Hi".into() });
+        assert_eq!(saved.course, [Planned::new(FIRST_LESSON, "Earlier lessons")]);
 
         fs::write(&file, "{").unwrap();
         assert!(matches!(store.find(&project).await, Err(Error::BrokenSave { .. })));

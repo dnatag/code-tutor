@@ -1,4 +1,4 @@
-//! The conversations about one project: the lesson, and one for each question about some lines.
+//! The conversations about one project: one for each lesson, and one for each question about some lines.
 //!
 //! The app keeps its own copy of what was said, so a conversation can move to another agent or
 //! outlive its session.
@@ -15,10 +15,12 @@ use uuid::Uuid;
 
 use crate::acp::{Agent, ModelSetting, OnProgress, Progress, Session, Workplace};
 use crate::answer::Answer;
+use crate::course::{self, FIRST_LESSON, Planned};
 use crate::store::{SaveFile, Saved, Talk};
-use crate::{AgentKind, Error, Lines, Message, Project, Result, SourceFile, Speaker, Store, background, prompt};
+use crate::{
+    AgentKind, Error, Lesson, Lines, Message, Project, Result, SourceFile, Speaker, Store, background, prompt,
+};
 
-const LESSON: &str = "lesson";
 const FIRST_MESSAGE: &str = "Teach me this project.";
 
 /// Something the page should know about.
@@ -28,6 +30,8 @@ const FIRST_MESSAGE: &str = "Teach me this project.";
 pub enum Event {
     /// A conversation has a new message, or an answer began or ended.
     Changed { talk: String },
+    /// The list of lessons changed.
+    Course,
     /// An answer is growing.
     Live { talk: String, text: String, doing: String },
 }
@@ -74,7 +78,8 @@ pub struct Models {
 #[ts(export)]
 pub struct Overview {
     pub name: String,
-    pub started: bool,
+    /// Empty until the learner starts.
+    pub course: Vec<Lesson>,
     pub background: String,
     pub agent: String,
     pub model: Option<String>,
@@ -129,6 +134,8 @@ struct Turn {
     doing: &'static str,
     /// Known once the agent is ready.
     session: Option<String>,
+    /// The last course given in this answer.
+    course: Option<Vec<String>>,
     cancelled: bool,
 }
 
@@ -149,6 +156,30 @@ impl State {
         self.saved.talks.iter_mut().find(|talk| talk.id == id)
     }
 
+    fn planned(&self, id: &str) -> Option<&Planned> {
+        self.saved.course.iter().find(|lesson| lesson.id == id)
+    }
+
+    /// The lesson that a question about some lines belongs to.
+    fn lesson_of(&self, question: &Talk) -> Option<&Talk> {
+        let asked_in = question.lesson.as_deref().and_then(|lesson| self.talk(lesson));
+        asked_in.or_else(|| self.talk(FIRST_LESSON))
+    }
+
+    /// Takes over the course that an answer gave, if a lesson gave it.
+    fn revise_course(&mut self, id: &str, titles: Vec<String>) -> bool {
+        if self.planned(id).is_none() {
+            return false;
+        }
+        let Saved { course, talks, .. } = &mut self.saved;
+        course::revise(course, titles, |lesson| talks.iter().any(|talk| talk.id == lesson));
+        let told = course::titles(course);
+        if let Some(talk) = self.talk_mut(id) {
+            talk.course = Some(told);
+        }
+        true
+    }
+
     fn is_open(&self, session: &str, agent: &Arc<Agent>) -> bool {
         self.open.get(session).is_some_and(|owner| Arc::ptr_eq(owner, agent))
     }
@@ -160,7 +191,7 @@ impl State {
         }
         let talk = self.talk_mut(id).ok_or(Error::NoConversation)?;
         talk.messages.push(Message { from: Speaker::You, text: shown });
-        let turn = Turn { answer: Answer::default(), doing: "Starting", session: None, cancelled: false };
+        let turn = Turn { answer: Answer::default(), doing: "Starting", session: None, course: None, cancelled: false };
         self.turns.insert(id.to_owned(), turn);
         Ok(())
     }
@@ -168,13 +199,13 @@ impl State {
     /// The lesson's session, if a new question can start from a copy of it.
     fn lesson_to_fork(&self, id: &str, agent: &Arc<Agent>) -> Option<String> {
         let asked = self.talk(id)?;
-        let lesson = self.talk(LESSON)?;
+        let lesson = self.lesson_of(asked)?;
         let session = lesson.session.clone()?;
         let can = asked.lines.is_some()
             && asked.messages.len() <= 1
             && agent.can_fork()
             && self.is_open(&session, agent)
-            && !self.turns.contains_key(LESSON);
+            && !self.turns.contains_key(&lesson.id);
         can.then_some(session)
     }
 }
@@ -192,6 +223,7 @@ impl Tutor {
             root: project.root().to_owned(),
             agent: first.id.clone(),
             models: Default::default(),
+            course: Vec::new(),
             talks: Vec::new(),
         });
         if !kinds.iter().any(|kind| kind.id == saved.agent) {
@@ -223,7 +255,17 @@ impl Tutor {
             .filter_map(|talk| Some(Thread { id: talk.id.clone(), lines: talk.lines.clone()? }));
         Overview {
             name: self.shared.project.name(),
-            started: state.talk(LESSON).is_some(),
+            course: state
+                .saved
+                .course
+                .iter()
+                .map(|lesson| Lesson {
+                    id: lesson.id.clone(),
+                    title: lesson.title.clone(),
+                    started: state.talk(&lesson.id).is_some(),
+                    done: lesson.done,
+                })
+                .collect(),
             background: state.background.clone(),
             agent: agent.clone(),
             model: state.saved.models.get(agent).cloned().or_else(preset),
@@ -263,13 +305,49 @@ impl Tutor {
     pub async fn start(&self) -> Result<()> {
         {
             let mut state = self.shared.state();
-            if state.talk(LESSON).is_some() {
+            if !state.saved.course.is_empty() {
                 return Ok(());
             }
-            state.saved.talks.insert(0, Talk { id: LESSON.to_owned(), ..Talk::default() });
-            state.begin(LESSON, FIRST_MESSAGE.to_owned())?;
+            state.saved.course.push(Planned::new(FIRST_LESSON, ""));
+            state.saved.talks.push(Talk { id: FIRST_LESSON.to_owned(), ..Talk::default() });
+            state.begin(FIRST_LESSON, FIRST_MESSAGE.to_owned())?;
         }
-        self.answer(LESSON, FIRST_MESSAGE.to_owned()).await
+        self.answer(FIRST_LESSON, FIRST_MESSAGE.to_owned()).await
+    }
+
+    /// Starts a lesson from the course. Does nothing when it has already started.
+    pub async fn start_lesson(&self, id: &str) -> Result<()> {
+        let request = {
+            let mut state = self.shared.state();
+            let at = state.saved.course.iter().position(|lesson| lesson.id == id).ok_or(Error::NoLesson)?;
+            if state.talk(id).is_some() {
+                return Ok(());
+            }
+            let request = prompt::teach(at + 1, &state.saved.course[at].title);
+            state.saved.talks.push(Talk { id: id.to_owned(), ..Talk::default() });
+            state.begin(id, request.clone())?;
+            request
+        };
+        self.answer(id, request).await
+    }
+
+    /// Finishes a lesson and starts the one after it, whose id it returns.
+    pub async fn finish_lesson(&self, id: &str) -> Result<Option<String>> {
+        let next = {
+            let mut state = self.shared.state();
+            if state.turns.contains_key(id) {
+                return Err(Error::StillAnswering);
+            }
+            let course = &mut state.saved.course;
+            let at = course.iter().position(|lesson| lesson.id == id).ok_or(Error::NoLesson)?;
+            course[at].done = true;
+            course.get(at + 1).map(|lesson| lesson.id.clone())
+        };
+        self.shared.save().await?;
+        if let Some(next) = &next {
+            self.start_lesson(next).await?;
+        }
+        Ok(next)
     }
 
     pub async fn say(&self, id: &str, text: &str) -> Result<()> {
@@ -286,8 +364,15 @@ impl Tutor {
         self.answer(id, prompt).await
     }
 
-    /// Asks about some lines. Without a question, the lines are explained one by one.
-    pub async fn explain(&self, path: &str, start: usize, end: usize, question: &str) -> Result<Thread> {
+    /// Asks about some lines, while a lesson is open. Without a question, the lines are explained one by one.
+    pub async fn explain(
+        &self,
+        path: &str,
+        start: usize,
+        end: usize,
+        question: &str,
+        lesson: Option<&str>,
+    ) -> Result<Thread> {
         let file = self.read(path).await?;
         let last = file.lines.len().max(1);
         let start = start.clamp(1, last);
@@ -305,7 +390,8 @@ impl Tutor {
         let id = Uuid::new_v4().to_string();
         {
             let mut state = self.shared.state();
-            state.saved.talks.push(Talk { id: id.clone(), lines: Some(lines.clone()), ..Talk::default() });
+            let lesson = lesson.map(str::to_owned);
+            state.saved.talks.push(Talk { id: id.clone(), lines: Some(lines.clone()), lesson, ..Talk::default() });
             state.begin(&id, shown.to_owned())?;
         }
         self.answer(&id, text).await?;
@@ -319,7 +405,7 @@ impl Tutor {
 
     /// Removes a question about some lines.
     pub async fn remove(&self, id: &str) -> Result<()> {
-        if id == LESSON {
+        if self.shared.state().planned(id).is_some() {
             return Err(Error::LessonIsPermanent);
         }
         self.shared.cancel(id)?;
@@ -425,7 +511,7 @@ impl Shared {
     }
 
     fn progress(&self, session: &str, progress: Progress) {
-        let event = {
+        let (event, revised) = {
             let mut state = self.state();
             let turn = state.turns.iter_mut().find(|(_, turn)| turn.session.as_deref() == Some(session));
             let Some((id, turn)) = turn else { return };
@@ -439,9 +525,22 @@ impl Shared {
                     turn.doing = if writes { "Saving notes" } else { "Reading the code" };
                 }
             }
-            Event::Live { talk: id.clone(), text: turn.answer.text(), doing: turn.doing.to_owned() }
+            let event = Event::Live { talk: id.clone(), text: turn.answer.text(), doing: turn.doing.to_owned() };
+            let course = turn.answer.course();
+            let id = id.clone();
+            let revised = match course {
+                Some(titles) if turn.course.as_ref() != Some(&titles) => {
+                    turn.course = Some(titles.clone());
+                    state.revise_course(&id, titles)
+                }
+                _ => false,
+            };
+            (event, revised)
         };
         (self.on_event)(event);
+        if revised {
+            (self.on_event)(Event::Course);
+        }
     }
 
     async fn run(self: Arc<Self>, id: &str, text: String) {
@@ -454,6 +553,7 @@ impl Shared {
             let problem = match ended {
                 _ if turn.cancelled => Some("*Stopped.*".to_owned()),
                 Ok(StopReason::EndTurn) if !said.is_empty() => None,
+                Ok(StopReason::EndTurn) if turn.course.is_some() => Some("The list of lessons is up to date.".into()),
                 Ok(StopReason::EndTurn) => Some(
                     "**That didn't work.** The agent finished without an answer. Try again, or pick another model."
                         .into(),
@@ -489,13 +589,20 @@ impl Shared {
             }
             turn.session = Some(session.clone());
             let talk = state.talk(id).ok_or(Error::NoConversation)?;
+            let told = state.planned(id).map(|_| course::titles(&state.saved.course));
             let prompt = if fresh {
-                self.introduction(talk, state.talk(LESSON), &background, &text)
-            } else if talk.background.as_deref().unwrap_or_default() != background {
-                format!("{}\n\n{text}", prompt::background_changed(&background))
+                self.introduction(talk, &state, &text)
             } else {
-                text
+                let new_background = talk.background.as_deref().unwrap_or_default() != background;
+                let news = [
+                    new_background.then(|| prompt::background_changed(&background)),
+                    (talk.course != told).then(|| prompt::course_rules(&state.saved.course)),
+                    Some(text),
+                ];
+                news.into_iter().flatten().collect::<Vec<_>>().join("\n\n")
             };
+            // Before the answer, because the answer may change the course.
+            state.talk_mut(id).ok_or(Error::NoConversation)?.course = told;
             (prompt, background)
         };
         let ended = agent.prompt(&session, prompt).await?;
@@ -506,12 +613,20 @@ impl Shared {
     }
 
     /// The first prompt of a session, with everything the agent missed.
-    fn introduction(&self, talk: &Talk, lesson: Option<&Talk>, background: &str, text: &str) -> String {
+    fn introduction(&self, talk: &Talk, state: &State, text: &str) -> String {
         let root = self.project.root();
         let notes_file = self.notes.join(format!("{}.md", self.project.name()));
-        let mut parts = vec![prompt::instructions(root, &notes_file, background)];
-        if let (Some(_), Some(lesson)) = (&talk.lines, lesson) {
-            parts.push(format!("The lessons so far:\n\n{}", prompt::history(&lesson.messages)));
+        let mut parts = vec![prompt::instructions(root, &notes_file, &state.background)];
+        let others: Vec<Message> = if talk.lines.is_some() {
+            state.lesson_of(talk).map(|lesson| lesson.messages.clone()).unwrap_or_default()
+        } else {
+            parts.push(prompt::course_rules(&state.saved.course));
+            let lessons = state.saved.talks.iter().filter(|other| other.lines.is_none() && other.id != talk.id);
+            lessons.flat_map(|lesson| lesson.messages.clone()).collect()
+        };
+        if !others.is_empty() {
+            let title = if talk.lines.is_some() { "The lesson they are reading" } else { "The other lessons so far" };
+            parts.push(format!("{title}:\n\n{}", prompt::history(&others)));
         }
         let earlier = talk.messages.split_last().map(|(_, earlier)| earlier).unwrap_or_default();
         if !earlier.is_empty() {
@@ -557,7 +672,8 @@ impl Shared {
         self.prepare(&agent, made).await?;
         {
             let mut state = self.state();
-            let told = state.talk(LESSON).and_then(|lesson| lesson.background.clone()).filter(|_| !fresh);
+            let lesson = state.talk(id).and_then(|talk| state.lesson_of(talk));
+            let told = lesson.and_then(|lesson| lesson.background.clone()).filter(|_| !fresh);
             let talk = state.talk_mut(id).ok_or(Error::NoConversation)?;
             talk.session = Some(session.clone());
             talk.agent = Some(agent.kind().id.clone());

@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Conversation } from "./bindings/Conversation";
 import type { Event } from "./bindings/Event";
+import type { Lesson } from "./bindings/Lesson";
 import type { Models } from "./bindings/Models";
 import type { Overview } from "./bindings/Overview";
 import type { RecentProject } from "./bindings/RecentProject";
@@ -10,7 +11,7 @@ import type { SourceFile } from "./bindings/SourceFile";
 import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
-export type { Conversation, Overview, RecentProject, SourceFile, Thread };
+export type { Conversation, Lesson, Overview, RecentProject, SourceFile, Thread };
 
 export const api = {
   /** The open project, or null when there is none. */
@@ -21,9 +22,12 @@ export const api = {
   readFile: (path: string) => invoke<SourceFile>("read_file", { path }),
   conversation: (talk: string) => invoke<Conversation>("conversation", { talk }),
   startCourse: () => invoke<void>("start_course"),
+  startLesson: (lesson: string) => invoke<void>("start_lesson", { lesson }),
+  /** Finishes a lesson and starts the one after it. Gives that one's id, or null after the last lesson. */
+  finishLesson: (lesson: string) => invoke<string | null>("finish_lesson", { lesson }),
   say: (talk: string, text: string) => invoke<void>("say", { talk, text }),
-  explain: (path: string, start: number, end: number, question: string) =>
-    invoke<Thread>("explain", { path, start, end, question }),
+  explain: (path: string, start: number, end: number, question: string, lesson: string | null) =>
+    invoke<Thread>("explain", { path, start, end, question, lesson }),
   stop: (talk: string) => invoke<void>("stop", { talk }),
   remove: (talk: string) => invoke<void>("remove", { talk }),
   models: () => invoke<Models>("models"),

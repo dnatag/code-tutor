@@ -1,7 +1,8 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, type Overview } from "./api";
 import { connectCode, currentPath, openFile, setThreads } from "./code";
-import { connectReply, ConversationView, followConversations, LESSON } from "./conversation";
+import { connectReply, followConversations } from "./conversation";
+import { connectCourse, openLesson, reloadCourse, showLessons } from "./course";
 import { $, report } from "./dom";
 import { placeOf } from "./links";
 import { pick } from "./picker";
@@ -12,9 +13,8 @@ const reply = $<HTMLTextAreaElement>("reply");
 
 function showStarted(started: boolean) {
   $("welcome").hidden = started;
-  $("talk").hidden = !started;
+  for (const id of ["place", "talk", "next", "say"]) $(id).hidden = !started;
   $("background").hidden = !started; // The welcome page asks for it.
-  reply.disabled = !started;
 }
 
 async function showCourse(project: Overview) {
@@ -27,22 +27,27 @@ async function showCourse(project: Overview) {
   connectSwitcher(project.name);
   connectSettings(project);
   connectCode();
-  connectReply($<HTMLFormElement>("say"), reply, LESSON);
+  connectReply($<HTMLFormElement>("say"), reply, openLesson);
+  connectCourse();
 
   $<HTMLFormElement>("begin").onsubmit = async (event) => {
     event.preventDefault();
     try {
       await saveBackground(knows.value);
       await api.startCourse();
-      showStarted(true);
+      await showCourseSoFar();
     } catch (error) {
       report(error);
     }
   };
-  showStarted(project.started);
-  const lesson = new ConversationView(LESSON, $("talk"));
-  await followConversations();
-  await lesson.refresh();
+  await followConversations(reloadCourse);
+  await showCourseSoFar();
+}
+
+async function showCourseSoFar() {
+  const course = (await api.overview())?.course ?? [];
+  showStarted(course.length > 0);
+  await showLessons(course);
 }
 
 const findFile = () =>

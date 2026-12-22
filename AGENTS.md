@@ -10,7 +10,7 @@ This is a standard Tauri 2 project in a Cargo workspace.
 
 - `src/`, `index.html`: the page, in TypeScript without a framework. `api.ts` lists every command it can call. `bindings/` is generated from the Rust types, so never edit it.
 - `src-tauri/`: the desktop app. It only connects the page to `tutor-core`: `commands.rs` has the commands, `desktop.rs` the open project.
-- `crates/tutor-core/`: everything else, without a user interface. Start at `tutor.rs`, which holds the conversations. `acp.rs` runs one agent, `sandbox.rs` decides what an agent may do, `store.rs` saves.
+- `crates/tutor-core/`: everything else, without a user interface. Start at `tutor.rs`, which holds the conversations. `course.rs` keeps the list of lessons, `acp.rs` runs one agent, `sandbox.rs` decides what an agent may do, `store.rs` saves.
 - `crates/tutor-tests/`: a scripted agent that needs no model, and tests that run `tutor-core` against it.
 - `e2e/`: tests that click through the real app, with the scripted agent.
 - `skill/`: how to teach. The app sends `SKILL.md` and `example.md` with the first message of a session. The folder also works as a skill on its own. `scripts/check_links.py` checks the links and quotes in a saved lesson.
@@ -24,7 +24,7 @@ npm run build && npm test
 npm run e2e:build && npm run e2e    # screenshots in e2e/output
 ```
 
-Look at the screenshots after changing the page. When a behaviour is new, add it to the scripted agent and test it there first. After changing an adapter version, run `cargo test -p tutor-tests --test installed_agents -- --ignored`.
+Look at the screenshots after changing the page. When a behaviour is new, add it to the scripted agent and test it there first. After changing an adapter version, run `cargo test -p tutor-tests --test installed_agents every_installed -- --ignored`. After changing what an agent is told, read two real lessons: `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents two_lessons -- --ignored --nocapture`. That asks a real model.
 
 Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NOTES` to temporary folders, as the tests do.
 
@@ -32,6 +32,9 @@ Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NO
 
 - Tauri, with a Rust backend and a TypeScript page: small downloads, and end-to-end tests that also run on macOS.
 - ACP rather than one agent's SDK, so the agent can be swapped.
+- The agent writes the list of lessons as a fenced `course` block in an answer, and the app takes it out. Every agent can do that, and it needs no extra tool or file.
+- Every lesson has its own conversation and session, so an old lesson can be asked about again and a long course doesn't fill one context. A new session gets the course and the other lessons' transcript.
+- The learner decides when a lesson is finished, with the button for the next one.
 - The app keeps its own transcript, because agents differ in what they can reopen. A side question forks the lesson when the agent supports it; otherwise it gets the transcript.
 - The sandbox enforces read-only, because agents don't all ask before writing.
 - The learner says what they know; never assume a language. It is one file for all projects, `~/.code-tutor/background.txt`, so the skill can read it without the app. A session already under way is told when it changes.
@@ -41,7 +44,6 @@ Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NO
 
 ## Not done
 
-- The app doesn't know about lessons: the course lives only in the agent's notes and one long chat.
 - Lessons about a commit, a branch or uncommitted changes.
 - Signed builds, updates and installers.
 - Progress doesn't sync between computers.

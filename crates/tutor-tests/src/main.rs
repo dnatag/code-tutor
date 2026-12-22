@@ -1,6 +1,8 @@
 //! An ACP agent without a model, for tests. What it does depends on the last line of the prompt:
 //!
 //! - `Teach me this project.` answers with a short lesson that links to `src/lib.rs`.
+//! - `Teach me lesson 2: …` answers with a lesson of that name.
+//! - `add a lesson` puts one more lesson in the course.
 //! - `echo` answers with the whole prompt, to show what an agent is told.
 //! - `wait` answers only when it is cancelled.
 //! - `crash` ends the process.
@@ -12,9 +14,11 @@ use std::io::{self, BufRead, Write};
 
 use serde_json::{Value, json};
 
-const LESSON: &str = "# Lesson 1: What does `add` do?\n\n**In one sentence:** it adds two numbers.\n\n\
+const LESSON: &str = "```course\nWhat does add do?\nWho calls add?\n```\n# Lesson 1: What does `add` do?\n\n**In one sentence:** it adds two numbers.\n\n\
     1. **Add them.** The two numbers become one. [lib.rs:2](src/lib.rs:2)\n\n\
     **Your turn:** what would happen with a very large number?";
+
+const MORE: &str = "Added it.\n\n```course\nWhat does add do?\nWho calls add?\nWhat is missing?\n```";
 
 fn main() -> io::Result<()> {
     let options: Vec<String> = std::env::args().skip(1).collect();
@@ -48,23 +52,29 @@ fn main() -> io::Result<()> {
             }
             Some("session/prompt") => {
                 let prompt = params["prompt"][0]["text"].as_str().unwrap_or_default();
-                match prompt.lines().last() {
-                    Some("wait") => {
+                let last = prompt.lines().last().unwrap_or_default();
+                match last {
+                    "wait" => {
                         say(session, "Thinking about it")?;
                         waiting = Some(id);
                         continue;
                     }
-                    Some("crash") => {
+                    "crash" => {
                         eprintln!("out of luck");
                         std::process::exit(3);
                     }
-                    Some("echo") => say(session, prompt)?,
-                    Some("Teach me this project.") => {
+                    "echo" => say(session, prompt)?,
+                    "add a lesson" => say(session, MORE)?,
+                    "Teach me this project." => {
                         say(session, "Let me look at the code.")?;
                         let call =
                             json!({ "sessionUpdate": "tool_call", "toolCallId": "1", "title": "Read", "kind": "read" });
                         update(session, call)?;
                         say(session, LESSON)?;
+                    }
+                    _ if last.starts_with("Teach me lesson ") => {
+                        let title = last.trim_start_matches("Teach me lesson ");
+                        say(session, &format!("# Lesson {title}\n\nIt all starts in [lib.rs:1](src/lib.rs:1)."))?;
                     }
                     _ => say(session, &format!("Answered with the {model} model."))?,
                 }

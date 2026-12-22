@@ -7,6 +7,7 @@ mod acp;
 mod agents;
 mod answer;
 mod background;
+mod course;
 mod environment;
 mod error;
 mod project;
@@ -16,6 +17,7 @@ mod store;
 mod tutor;
 
 pub use agents::{AgentKind, installed_agents};
+pub use course::Lesson;
 pub use environment::shell_path;
 pub use error::{Error, Result};
 pub use project::{Project, SourceFile};

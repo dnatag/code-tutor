@@ -85,6 +85,28 @@ input[type="checkbox"] { margin: 0; accent-color: var(--pen); }
 .note { display: block; margin: 6px 0 18px; color: var(--faded); font-size: 13px; }
 #start { padding: 9px 18px; font-size: 14px; }
 #background { margin-left: auto; }
+#place { display: flex; flex: none; align-items: center; gap: 12px; padding: 7px 16px 7px 24px; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: none; color: var(--faded); }
+#place:hover { background: var(--wash); color: var(--ink); }
+#place svg { flex: none; }
+#place[aria-expanded="true"] svg { rotate: 180deg; }
+/* One box for each lesson, filled in when it is finished. */
+#steps { display: flex; flex: 1; gap: 4px; min-width: 0; }
+#steps i { flex: 0 1 18px; height: 8px; border: 1px solid var(--faded); }
+#steps .here { border-color: var(--pen); box-shadow: 0 0 0 1px var(--pen); }
+#steps .done { border-color: var(--pen); background: var(--pen); }
+#contents { flex: 1; overflow: auto; padding: 24px; }
+#contents h1 { margin: 0; font: 700 23px/1.3 var(--serif); }
+#contents p { margin: 4px 0 18px; color: var(--faded); }
+#lessons { margin: 0 0 18px; padding: 0; border-bottom: 1px solid var(--rule); list-style: none; }
+#lessons button { display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 11px 8px; border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: none; font: 16px/1.4 var(--serif); text-align: left; white-space: normal; }
+#lessons button:hover { background: var(--wash); }
+#lessons [aria-current] { background: var(--marker); }
+#lessons b { flex: none; width: 20px; color: var(--pen); }
+#lessons span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#lessons small { color: var(--faded); font: 13px var(--sans); }
+#lessons .new :is(b, span) { color: var(--faded); }
+#next { flex: none; margin: 0 24px 12px; padding: 8px 14px; overflow: hidden; border-color: var(--pen); color: var(--pen); font-weight: 600; text-align: left; text-overflow: ellipsis; }
+#next:hover:not(:disabled) { background: var(--wash); }
 .talk { overflow: auto; overflow-wrap: anywhere; }
 #talk { flex: 1; padding: 20px 24px 40px; }
 .you { margin: 26px 0 18px; padding: 2px 0 2px 14px; border-left: 3px solid var(--pen); color: var(--pen); font-weight: 600; white-space: pre-wrap; }
