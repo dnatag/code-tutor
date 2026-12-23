@@ -28,11 +28,16 @@ const nameOf = (row: number, numbers: Numbers[] | null) => {
   const line = numbers?.[row - 1];
   return line ? (line.new ?? line.old ?? row) : row;
 };
+const span = (word: string, first: number, last: number) =>
+  first === last ? `${word} ${first}` : `${word}s ${first}–${last}`;
 export function rangeName(start: number, end: number, numbers: Numbers[] | null) {
-  const removed = numbers?.slice(start - 1, end).every((line) => line.new === null) ?? false;
-  const [first, last] = [nameOf(start, numbers), nameOf(end, numbers)];
-  const name = first === last ? `Line ${first}` : `Lines ${first}–${last}`;
-  return removed ? `${name} of the old version` : name;
+  if (!numbers) return span("Line", start, end);
+  const rows = numbers.slice(start - 1, end);
+  const now = rows.flatMap((row) => row.new ?? []);
+  const removed = rows.flatMap((row) => (row.new === null ? (row.old ?? []) : []));
+  if (!removed.length) return span("Line", now[0]!, now.at(-1)!);
+  if (!now.length) return `${span("Line", removed[0]!, removed.at(-1)!)} of the old version`;
+  return `${span("Line", now[0]!, now.at(-1)!)} and old ${span("line", removed[0]!, removed.at(-1)!)}`;
 }
 
 /** The row with a line of the new version. A removed file only has old lines. */
@@ -40,7 +45,8 @@ export function rowOf(line: number, numbers: Numbers[] | null) {
   if (!numbers) return line;
   const removed = numbers.every((row) => row.new === null);
   const at = numbers.findIndex((row) => (removed ? row.old : row.new) === line);
-  return at < 0 ? numbers.length : at + 1;
+  // The file is shorter than the link says.
+  return (at < 0 ? numbers.findLastIndex((row) => removed || row.new !== null) : at) + 1;
 }
 
 /** Whether old and new lines stand together. A file that is entirely new reads like any other. */

@@ -14,3 +14,10 @@ test("links to code survive the sanitizer, also on Windows", () => {
 test("a link can't run code", () => {
   expect(tutorSaid("[x](javascript:alert(1))").querySelector("a")?.hasAttribute("href")).toBeFalsy();
 });
+
+test("only a diagram from the app is drawn", () => {
+  for (const text of ["not json", "{}", '"boxes"']) {
+    expect(tutorSaid(`\`\`\`diagram\n${text}\n\`\`\``).querySelector("pre")?.textContent.trim()).toBe(text);
+  }
+  expect(tutorSaid("```diagram\n```").querySelector(".drawing")).not.toBeNull();
+});

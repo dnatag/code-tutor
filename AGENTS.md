@@ -45,7 +45,7 @@ Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NO
 - A lesson about a change is made from a frozen copy, because agents keep working. The copy is opened like a project, with one lesson and nothing written ahead. It lives in the state folder, and goes when its lesson is deleted.
 - The app asks Git only for facts, with hooks and optional locks switched off. Filters such as Git LFS stay on: only the learner's own settings can define them, and without them unchanged files look changed. It never changes the learner's repository.
 - A change is taught before it is reviewed. The lesson explains and gives no verdict. The page lists the files that it leaves out, so that nobody takes a lesson for the whole change.
-- Agents draw in Mermaid, because they know it, but only simple flowcharts of at most seven boxes. Rust reads and checks them, and asks the agent once to correct a bad one. The page draws them itself, so that a box can open its code. A diagram that stays wrong is left out, without an error.
+- Agents draw in Mermaid, because they know it, but only simple flowcharts of at most seven boxes. Rust reads and checks them, and asks the agent once to correct a bad one. The page draws them itself, so that a box can open its code. One that can't be read even then is left out, without an error, and a link that leads nowhere is taken out of its box.
 - The WebDriver server for the end-to-end tests sits behind the `e2e` feature, so a release never contains it.
 
 ## Not done

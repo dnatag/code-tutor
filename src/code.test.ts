@@ -13,7 +13,7 @@ const removed = [line(1, null), line(2, null)];
 test("finds the row with a line of the new version", () => {
   expect(rowOf(2, changed)).toBe(3);
   expect(rowOf(4, changed)).toBe(5);
-  expect(rowOf(99, changed)).toBe(6);
+  expect(rowOf(99, changed)).toBe(5); // The last line that is still there.
   expect(rowOf(2, removed)).toBe(2);
   expect(rowOf(7, null)).toBe(7);
 });
@@ -21,6 +21,7 @@ test("finds the row with a line of the new version", () => {
 test("names lines as the learner's editor does", () => {
   expect(rangeName(3, 4, changed)).toBe("Lines 2–3");
   expect(rangeName(2, 2, changed)).toBe("Line 2 of the old version");
+  expect(rangeName(1, 3, changed)).toBe("Lines 1–2 and old line 2");
   expect(rangeName(5, 6, null)).toBe("Lines 5–6");
 });
 

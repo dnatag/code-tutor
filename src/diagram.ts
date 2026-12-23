@@ -7,8 +7,18 @@ import { make } from "./dom";
 type Point = { x: number; y: number };
 const SVG = "http://www.w3.org/2000/svg";
 /** Tried in this order, until the diagram fits. */
-const WIDTHS = [200, 160, 132, 112];
+const WIDTHS = [200, 160, 132, 112, 80];
 const tags = { same: "", new: "New", changed: "Changed", removed: "Removed" };
+
+/** Null for any other text, because an agent may use the same name for a code block of its own. */
+export function readDiagram(text: string): Diagram | null {
+  try {
+    const { boxes, arrows } = JSON.parse(text);
+    return Array.isArray(boxes) && Array.isArray(arrows) ? { boxes, arrows } : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Finds places for boxes and labels of these sizes, from top to bottom. */
 function arrange(diagram: Diagram, sizeOf: (node: HTMLElement) => { width: number; height: number }, parts: Parts) {
@@ -105,8 +115,9 @@ export function diagramOf(diagram: Diagram): HTMLElement {
     });
     lines.replaceChildren(...paths);
   };
-  // Also runs once when the figure is put on the page, before it is painted.
-  new ResizeObserver(() => {
+  // Also runs once when the figure is put on the page, before it is painted, and once when it is taken away.
+  new ResizeObserver((_, observer) => {
+    if (!figure.isConnected) observer.disconnect();
     const available = figure.clientWidth;
     if (!available || available === width) return;
     width = available;

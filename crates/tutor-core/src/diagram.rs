@@ -182,12 +182,16 @@ impl Diagram {
         self.boxes.iter_mut().find(|found| found.id == id)
     }
 
-    /// Finds problems that don't stop it from being drawn, and takes out links that lead nowhere.
+    /// Finds problems that don't stop it from being drawn, and takes out links that lead nowhere and arrows that lead to their own box.
     fn check(&mut self, has_code: impl Fn(&str) -> bool) -> Vec<String> {
         let mut problems = Vec::new();
         if self.boxes.len() > MAX_BOXES {
             problems.push(format!("it has {} boxes: keep the {MAX_BOXES} that matter most", self.boxes.len()));
         }
+        for id in self.arrows.iter().filter(|arrow| arrow.from == arrow.to).map(|arrow| &arrow.from) {
+            problems.push(format!("an arrow leads from box `{id}` to itself: say it in the text of the box"));
+        }
+        self.arrows.retain(|arrow| arrow.from != arrow.to);
         for found in &mut self.boxes {
             if found.label.chars().count() > MAX_LABEL {
                 problems.push(format!("the text of box `{}` is too long: use a few words", found.id));
@@ -506,6 +510,14 @@ mod tests {
         let written = diagram.to_string();
         let source = written.trim_start_matches(OPENING).trim_end_matches(FENCE);
         assert_eq!(Diagram::parse(source).unwrap(), diagram);
+    }
+
+    #[test]
+    fn an_arrow_to_its_own_box_is_taken_out() {
+        let source = "flowchart TD\nA[\"Try\"] -->|again| A\nA --> B[\"Stop\"]\nclick A \"a:1\"\nclick B \"a:2\"";
+        let checked = check(&fenced(source), |_| true);
+        assert_eq!(checked.problems.len(), 1);
+        assert!(checked.text.contains("A --> B") && !checked.text.contains("again"), "{}", checked.text);
     }
 
     #[test]

@@ -24,19 +24,24 @@ describe("a change", () => {
     await expect($$(".diagram .part")).toBeElementsArrayOfSize(5);
     await expect($("#where")).toHaveText("large-sums since main · 1 of 2 files in the lesson");
     await expect($("#next")).not.toBeDisplayed();
-    // Nothing overlaps, and everything is inside the lesson.
-    const wrong = await browser.execute(() => {
-      const boxes = [...document.querySelectorAll(".diagram .part, .diagram i")].map((box) => box.getBoundingClientRect());
-      const room = document.querySelector(".diagram")!.getBoundingClientRect();
-      const outside = boxes.some((box) => box.left < room.left - 1 || box.right > room.right + 1);
-      const overlap = boxes.some((a, index) =>
-        boxes
-          .slice(index + 1)
-          .some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom),
-      );
-      return outside || overlap;
-    });
-    expect(wrong).toBe(false);
+    // Nothing overlaps, and everything is inside the lesson, also in a narrow one.
+    for (const width of ["", "25vw"]) {
+      await browser.execute((width) => document.documentElement.style.setProperty("--lesson", width), width);
+      await browser.pause(300);
+      const wrong = await browser.execute(() => {
+        const boxes = [...document.querySelectorAll(".diagram .part, .diagram i")].map((box) => box.getBoundingClientRect());
+        const room = document.querySelector(".diagram")!.getBoundingClientRect();
+        const outside = boxes.some((box) => box.left < room.left - 1 || box.right > room.right + 1);
+        const overlap = boxes.some((a, index) =>
+          boxes
+            .slice(index + 1)
+            .some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom),
+        );
+        return outside || overlap;
+      });
+      expect(wrong).toBe(false);
+    }
+    await browser.execute(() => document.documentElement.style.removeProperty("--lesson"));
   });
 
   it("opens the changed code from a box", async () => {

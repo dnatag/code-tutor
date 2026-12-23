@@ -185,14 +185,14 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--faded)
 .box .talk { max-height: 60vh; padding: 6px 14px 14px; }
 .box .tutor { font-size: 15px; }
 .box form { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-top: 1px solid var(--rule); }
-.changed { padding: 0 14px 6px; color: var(--warning); font-size: 13px; }
+.box > .changed { padding: 0 14px 6px; color: var(--warning); font-size: 13px; }
 
 /* Diagrams. The boxes are links to their code. */
 .diagram { margin: 14px 0; overflow-x: auto; }
 .canvas { position: relative; margin: 0 auto; }
 .canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; stroke: var(--faded); stroke-width: 1.5; }
 .canvas .dashed { stroke-dasharray: 5 4; }
-.canvas i { position: absolute; padding: 0 5px; background: var(--desk); color: var(--faded); font: 13px/1.3 var(--sans); }
+.canvas i { position: absolute; max-width: 110px; overflow-wrap: anywhere; text-align: center; padding: 0 5px; background: var(--desk); color: var(--faded); font: 13px/1.3 var(--sans); }
 .box .canvas i { background: var(--slip); }
 .part { position: absolute; padding: 8px 10px; border: 1.5px solid var(--faded); border-radius: 3px; background: var(--slip); color: var(--ink); font: 600 13px/1.3 var(--sans); text-align: center; text-decoration: none; overflow-wrap: anywhere; }
 .tutor a.part { color: var(--ink); }
@@ -216,10 +216,12 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--faded)
 #files h2 { margin: 20px 0 6px; font: 600 14px var(--sans); }
 .files { margin: 0; padding: 0; border-bottom: 1px solid var(--rule); list-style: none; font-size: 13px; }
 .files li { border-top: 1px solid var(--rule); }
-.files :is(a, li:not(:has(a))) { display: flex; align-items: baseline; gap: 12px; padding: 6px 4px; color: inherit; text-decoration: none; }
+.files :is(a, li:not(:has(a, details))) { display: flex; align-items: baseline; gap: 12px; padding: 6px 4px; color: inherit; text-decoration: none; }
 .files a:hover { background: var(--wash); }
 .files span { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 12.5px/1.4 var(--mono); }
 .files .removed span { text-decoration: line-through; }
+.files summary { padding: 6px 4px; color: var(--faded); cursor: pointer; }
+.files ul { margin: 0; padding: 0; list-style: none; }
 .files small { color: var(--faded); font-size: 13px; }
 
 /* Things that open over the page */

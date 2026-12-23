@@ -8,12 +8,18 @@ const dialog = $<HTMLDialogElement>("changes");
 const list = $("found");
 const status = $("looking");
 let busy = false;
+/** Counts openings of the dialog, so that a slow answer to an earlier one is dropped. */
+let opening = 0;
+
+/** In the dialog, which covers the usual place for problems. */
+const complain = (error: unknown) => (status.textContent = String(error));
 
 async function teach(source: Source, base: string | null) {
   if (busy) return;
   busy = true;
   status.textContent = "Copying the change, so that it stays still while you learn…";
   dialog.classList.add("busy");
+  $<HTMLButtonElement>("close-changes").disabled = true;
   try {
     await api.teachChange(source, base);
     location.reload(); // Like another project: with a clean page.
@@ -23,6 +29,7 @@ async function teach(source: Source, base: string | null) {
   } finally {
     busy = false;
     dialog.classList.remove("busy");
+    $<HTMLButtonElement>("close-changes").disabled = false;
   }
 }
 
@@ -53,7 +60,7 @@ function lessonRow(lesson: ChangeLesson, openId: string | undefined) {
   const button = make("button", "change");
   button.append(make("b", "", lesson.title), make("small", "", `${lesson.name} · ${ago(lesson.taken_at)}`));
   button.onclick = () =>
-    lesson.id === openId ? dialog.close() : api.openChange(lesson.id).then(() => location.reload()).catch(report);
+    lesson.id === openId ? dialog.close() : api.openChange(lesson.id).then(() => location.reload()).catch(complain);
   row.append(button);
   if (lesson.id === openId) {
     button.setAttribute("aria-current", "true");
@@ -71,7 +78,7 @@ function lessonRow(lesson: ChangeLesson, openId: string | undefined) {
       row.remove();
       $("taught-title").hidden = $("taught").childElementCount === 0;
     } catch (error) {
-      report(error);
+      complain(error);
     }
   };
   row.append(remove);
@@ -80,6 +87,7 @@ function lessonRow(lesson: ChangeLesson, openId: string | undefined) {
 
 async function choose(openId: string | undefined) {
   if (dialog.open) return;
+  const mine = ++opening;
   list.replaceChildren();
   $("taught").replaceChildren();
   $("taught-title").hidden = true;
@@ -87,6 +95,7 @@ async function choose(openId: string | undefined) {
   dialog.showModal();
   try {
     const { found, bases, lessons } = await api.changes();
+    if (mine !== opening) return;
     status.textContent = found.length
       ? "Pick the work you want to understand. You get one short lesson, with a diagram and the changed lines."
       : "There is no unfinished work to compare with an earlier version.";
@@ -94,7 +103,7 @@ async function choose(openId: string | undefined) {
     $("taught").replaceChildren(...lessons.map((lesson) => lessonRow(lesson, openId)));
     $("taught-title").hidden = lessons.length === 0;
   } catch (error) {
-    status.textContent = String(error);
+    if (mine === opening) complain(error);
   }
 }
 
@@ -117,8 +126,11 @@ export function connectChanges(change: ChangeInfo | null) {
       report(error);
     }
   };
+  let looks = 0;
   const look = async () => {
-    $("moved-on").hidden = await api.changeIsCurrent();
+    const mine = ++looks;
+    const current = await api.changeIsCurrent();
+    if (mine === looks) $("moved-on").hidden = current;
   };
   // The learner comes back from the editor or the agent.
   addEventListener("focus", () => look().catch(report));

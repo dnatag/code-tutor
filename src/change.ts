@@ -34,13 +34,20 @@ function fileRow(file: FileInChange) {
   return row;
 }
 
+/** The others are there too, but folded. */
 const SHOWN = 60;
 
 function group(title: string, rows: HTMLElement[]) {
   if (!rows.length) return [];
   const items = make("ul", "files");
   items.append(...rows.slice(0, SHOWN));
-  if (rows.length > SHOWN) items.append(make("li", "note", `and ${rows.length - SHOWN} more`));
+  if (rows.length > SHOWN) {
+    const [more, others, rest] = [make("li"), make("details"), make("ul")];
+    rest.append(...rows.slice(SHOWN));
+    others.append(make("summary", "", `${rows.length - SHOWN} more`), rest);
+    more.append(others);
+    items.append(more);
+  }
   return [make("h2", "", `${title} (${rows.length})`), items];
 }
 
