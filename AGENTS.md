@@ -2,7 +2,7 @@
 
 code-tutor is a desktop app for people who want to understand their own codebase, often one that AI agents wrote. It teaches them like a capable junior colleague. Learners drill down constantly, so the code must stay visible while they ask. Judge every change by that.
 
-Use the application-rust skill for all Rust work.
+Use the rust-best-practices skill for all Rust work.
 
 ## Layout
 
