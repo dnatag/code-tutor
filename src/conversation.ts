@@ -68,7 +68,7 @@ marked.use({
   },
 });
 
-function tutorSaid(text: string) {
+export function tutorSaid(text: string) {
   const node = make("div", "tutor");
   node.innerHTML = DOMPurify.sanitize(marked.parse(text, { async: false }));
   for (const link of node.querySelectorAll("a")) {

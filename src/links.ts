@@ -10,7 +10,8 @@ export function placeOf(href: string): Place | null {
     // A stray % is part of the file name.
   }
   link = link.replace(/^\/(?=[a-z]:[\\/])/i, ""); // Windows: `/C:/x` is `C:/x`.
-  const match = /^(.+?)(?:(?::|#L)(\d+)(?::\d+)?(?:-L?(\d+))?)?$/.exec(link)!;
+  const match = /^(.+?)(?:(?::|#L)(\d+)(?::\d+)?(?:-L?(\d+))?)?$/.exec(link);
+  if (!match) return null; // The sanitizer took the address away.
   const line = Number(match[2] ?? 1);
   return { path: match[1]!, line, end: Math.max(line, Number(match[3] ?? line)) };
 }
