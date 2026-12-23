@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::find::{Repository, Start, uncommitted};
 use super::git::{Git, PLAIN_DIFF};
-use super::{Change, ChangedFile, DETAILS, FileChange, LeftOut, RECORD, Source, counts, unified};
+use super::{Change, ChangedFile, DETAILS, FileChange, LeftOut, RECORD, Source, counts, text_of, unified};
 use crate::project::with_slashes;
 use crate::{Error, Result};
 
@@ -413,12 +413,13 @@ fn compare_file(
     if change == FileChange::Changed && old == new && moved_from.is_none() {
         return Ok(None);
     }
-    let set_aside = set_aside(&path, &old, &new);
+    let (old_text, new_text) = (text_of(&old), text_of(&new));
+    let set_aside = set_aside(&path, &old, &new)
+        .or((change == FileChange::Changed && old != new && old_text == new_text).then_some("only line endings"));
     let (mut added_lines, mut removed_lines) = (0, 0);
     if set_aside.is_none() {
-        let (old, new) = (String::from_utf8_lossy(&old), String::from_utf8_lossy(&new));
         let diff;
-        (added_lines, removed_lines, diff) = unified(&old, &new, &path);
+        (added_lines, removed_lines, diff) = unified(&old_text, &new_text, &path);
         let file = details.join("diff").join(format!("{path}.diff"));
         if let Some(folder) = file.parent() {
             fs::create_dir_all(folder)?;

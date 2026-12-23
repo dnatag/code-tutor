@@ -151,6 +151,22 @@ async fn a_frozen_change_has_everything_and_never_moves() {
 }
 
 #[tokio::test]
+async fn other_line_endings_are_not_a_change() {
+    let mut app = repository("").await;
+    let shop = app.path("shop");
+    git(&shop, &["config", "core.autocrlf", "false"]);
+    app.write("src/lib.rs", &NEW.replace('\n', "\r\n"));
+    app.write("old.rs", "fn unused() {}\r\n");
+    let id = app.changes().freeze(&shop, &found(&app, "main").await, None).await.unwrap();
+    app.open_change(&id).await;
+    let files = app.tutor.overview().change.unwrap().files;
+    assert_eq!(files[0].set_aside.as_deref(), Some("only line endings"));
+    assert_eq!((files[1].added_lines, files[1].removed_lines), (1, 1));
+    let file = app.tutor.read("src/lib.rs").await.unwrap();
+    assert_eq!(file.lines[1..3], ["    a + b", "    a.saturating_add(b)"]);
+}
+
+#[tokio::test]
 async fn notices_when_the_original_moves_on() {
     let mut app = repository("").await;
     let shop = app.path("shop");

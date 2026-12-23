@@ -130,6 +130,12 @@ impl Change {
     }
 }
 
+/// The text of a file, with `\n` after every line. On Windows, Git may write `\r\n` where an agent wrote `\n`, and then
+/// every line would look changed.
+fn text_of(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).replace("\r\n", "\n")
+}
+
 /// Both versions of a file as one text, with the numbers of each line.
 pub(crate) fn compare(old: &str, new: &str) -> (Vec<String>, Vec<Numbers>) {
     let diff = TextDiff::configure().timeout(DIFF_LIMIT).diff_lines(old, new);
@@ -157,7 +163,7 @@ impl Project {
         let Some(file) = change.file(&path).filter(|file| file.set_aside.is_none()) else { return Ok(None) };
         let old = self.root().join(DETAILS).join("old").join(file.moved_from.as_ref().unwrap_or(&file.path));
         let read = async |file: &Path| match tokio::fs::read(file).await {
-            Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+            Ok(bytes) => Ok(text_of(&bytes)),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
             Err(error) => Err(Error::io(format!("read {path}"))(error)),
         };
