@@ -144,6 +144,28 @@ describe("a course", () => {
     await expect($(".thread .changed")).not.toExist();
   });
 
+  it("keeps an answer under its lines when the file changes", async () => {
+    const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
+    const before = readFileSync(file, "utf8");
+    const reopen = async () => {
+      await browser.refresh();
+      await $("#talk a.file").click();
+      await expect($$(".thread .you")).toBeElementsArrayOfSize(2);
+    };
+    // Line 7 closes the second function. With four lines above, the first one closes there.
+    writeFileSync(file, `// One\n// Two\n// Three\n// Four\n${before}`);
+    await reopen();
+    await expect($$(".thread .bar > span")).toHaveText(["Line 10", "Line 11"]);
+    await expect($(".thread .changed")).not.toExist();
+    writeFileSync(file, before.replace("fold(0", "fold(1"));
+    await reopen();
+    await $(".thread .changed summary").click();
+    await expect($(".thread .changed pre")).toHaveText(expect.stringContaining("fold(0"));
+    await browser.saveScreenshot("e2e/output/moved.png");
+    writeFileSync(file, before);
+    await reopen();
+  });
+
   it("shows lines as a diagram", async () => {
     await $('[data-line="1"] b').click();
     await $("#explain").click();
@@ -170,7 +192,7 @@ describe("a course", () => {
     await expect($("#where")).toHaveText("Lesson 1 of 3");
     await $("#talk a.file").click();
     await expect($(".row.marked")).toExist();
-    await expect($(".thread")).not.toExist();
+    await expect($$(".thread")).toBeElementsArrayOfSize(3); // The questions stay.
   });
 
   it("starts the course again", async () => {

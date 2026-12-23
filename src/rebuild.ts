@@ -14,7 +14,7 @@ export function connectRebuild(change: ChangeInfo | null) {
     title.textContent = change ? "This lesson, from the newest version" : openLessonName();
     note.textContent = change
       ? "If the work has moved on, that becomes a new lesson, and this one stays under What changed."
-      : "Removes its chat and the questions you asked about the code in it.";
+      : "Removes its chat. The questions you asked about the code stay.";
     dialog.showModal();
   };
   $("keep").onclick = () => dialog.close();

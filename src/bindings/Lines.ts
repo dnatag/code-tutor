@@ -7,4 +7,13 @@ export type Lines = { path: string, start: number, end: number, quote: string,
 /**
  * Whether `quote` is part of a diff, and the numbers count its lines and not those of the file.
  */
-diff: boolean, };
+diff: boolean, 
+/**
+ * The nearest lines with words before them, the closest first. With these, the page finds the lines again after
+ * the file has changed. Empty in files from before the app kept them.
+ */
+before: Array<string>, 
+/**
+ * The same after them.
+ */
+after: Array<string>, };

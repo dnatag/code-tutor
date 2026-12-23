@@ -194,7 +194,7 @@ async fn explains_lines_in_every_way() {
     let file = project.read(&path).await.unwrap().lines;
     let start = file.iter().position(|line| line.contains("fn check_diagrams")).unwrap();
     let quote = file[start..file.len() - 1].join("\n");
-    let lines = Lines { path, start: start + 1, end: file.len() - 1, quote, diff: false };
+    let lines = Lines { path, start: start + 1, end: file.len() - 1, quote, ..Lines::default() };
     let tutor = Tutor::open(project, settings).await.unwrap();
     tutor.use_background("Python, some SQL").await.unwrap();
     for question in [Question::Summary, Question::LineByLine, Question::Diagram] {

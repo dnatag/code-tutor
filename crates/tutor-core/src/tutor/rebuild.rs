@@ -45,7 +45,7 @@ impl State {
     /// Puts an empty lesson in place of the old one, or of the whole course, and returns the request for it.
     fn begin_again(&mut self, id: &str, whole: bool) -> Result<String> {
         let at = self.saved.course.iter().position(|lesson| lesson.id == id).ok_or(Error::NoLesson)?;
-        let goes = |talk: &Talk| whole || talk.id == id || (talk.lines.is_some() && talk.lesson.as_deref() == Some(id));
+        let goes = |talk: &Talk| whole || talk.id == id;
         let busy = self.saved.talks.iter().any(|talk| goes(talk) && self.turns.contains_key(&talk.id));
         if busy || self.saved.replaced.is_some() {
             return Err(Error::StillAnswering);
@@ -74,10 +74,22 @@ impl State {
         }
         Ok(prompt::again(&self.begin_lesson(at)))
     }
+
+    /// The new lesson is complete, so the old one can go.
+    pub(super) fn keep_rebuilt(&mut self, id: &str) {
+        self.saved.replaced = None;
+        // The sessions of its questions know the old lesson. A follow-up starts a new one, with the new lesson.
+        let of_lesson = |talk: &Talk| talk.lines.is_some() && self.lesson_of(talk).is_some_and(|it| it.id == id);
+        let old: Vec<bool> = self.saved.talks.iter().map(of_lesson).collect();
+        for (talk, _) in self.saved.talks.iter_mut().zip(old).filter(|(_, old)| *old) {
+            talk.session = None;
+        }
+    }
 }
 
 impl Tutor {
-    /// Writes a lesson again from the code as it is now, without its conversation and the questions asked in it.
+    /// Writes a lesson again from the code as it is now, without its conversation. The questions about its code
+    /// stay.
     pub async fn rebuild_lesson(&self, id: &str) -> Result<()> {
         self.rebuild(id, false).await
     }

@@ -26,7 +26,7 @@ import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
 export type { AgentOptions, ChangeInfo, ChangeLesson, Diagram, FactCheck, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Source };
-export type { Conversation, Lesson, Overview, Progress, Question, RecentProject, SourceFile, Thread };
+export type { Conversation, Lesson, Lines, Overview, Progress, Question, RecentProject, SourceFile, Thread };
 
 export const api = {
   /** The open project, or null when there is none. */
@@ -44,7 +44,7 @@ export const api = {
   finishLesson: (lesson: string) => invoke<string | null>("finish_lesson", { lesson }),
   /** Checks the facts in a lesson. The conversation says how far that is. */
   checkLesson: (lesson: string) => invoke<void>("check_lesson", { lesson }),
-  /** Writes a lesson again. Its conversation and the questions asked in it go, unless that fails. */
+  /** Writes a lesson again. Its conversation goes, unless that fails. The questions about the code stay. */
   rebuildLesson: (lesson: string) => invoke<void>("rebuild_lesson", { lesson }),
   rebuildCourse: () => invoke<void>("rebuild_course"),
   say: (talk: string, text: string) => invoke<void>("say", { talk, text }),

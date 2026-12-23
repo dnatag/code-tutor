@@ -1,5 +1,6 @@
 // The code on the right: opening files, marking lines, and the questions under them.
-import { api, type Numbers, type Question, type SourceFile, type Thread } from "./api";
+import { around, findAgain } from "./anchor";
+import { api, type Lines, type Numbers, type Question, type SourceFile, type Thread } from "./api";
 import { connectReply, ConversationView } from "./conversation";
 import { openLesson } from "./course";
 import { $, make, report, sendOnEnter } from "./dom";
@@ -136,7 +137,17 @@ function place(line: number, box: HTMLElement) {
   return holder;
 }
 
+/** Where the lines of a question are now, and whether they are still the same. */
+function placeNow(file: SourceFile, lines: Lines) {
+  const { start, end, quote, diff } = lines;
+  // A diff is a frozen copy, so its lines never move.
+  if (diff) return { start, end, same: quoteOf(file, start, end) === quote };
+  const now = findAgain(file.lines, lines);
+  return now === null ? { start, end, same: false } : { start: now, end: now + end - start, same: true };
+}
+
 function showThread({ id, lines }: Thread) {
+  const { start, end, same } = placeNow(current!, lines);
   const box = make("div", "box");
   const bar = make("div", "bar");
   const talk = make("div", "talk");
@@ -151,16 +162,18 @@ function showThread({ id, lines }: Thread) {
   input.placeholder = "Ask a follow-up";
   input.setAttribute("aria-label", "Ask a follow-up");
   form.append(input, submit);
-  bar.append(make("span", "", rangeName(lines.start, lines.end, current!.numbers)), fold, remove);
+  bar.append(make("span", "", rangeName(start, end, current!.numbers)), fold, remove);
   box.append(bar);
-  if (quoteOf(current!, lines.start, lines.end) !== lines.quote) {
+  if (!same) {
+    const changed = make("details", "changed");
     const warning = "This code has changed since you asked, so the answer may be about older lines.";
-    box.append(make("div", "changed", warning));
+    changed.append(make("summary", "", `${warning} Show them`), make("pre", "", lines.quote));
+    box.append(changed);
   }
   box.append(talk, form);
-  const holder = place(lines.end, box);
+  const holder = place(end, box);
   bar.onclick = (event) => {
-    if (!(event.target instanceof HTMLButtonElement)) mark(lines.start, lines.end);
+    if (!(event.target instanceof HTMLButtonElement)) mark(start, end);
   };
   fold.onclick = () => {
     talk.hidden = form.hidden = !talk.hidden;
@@ -190,7 +203,7 @@ function askAbout() {
   const name = rangeName(start, end, current.numbers);
   const diff = isDiff(current.numbers);
   // As they are on the screen: the file itself may have changed since it was opened.
-  const quote = quoteOf(current, start, end);
+  const lines = { path, start, end, quote: quoteOf(current, start, end), diff, ...around(current.lines, start, end) };
   explain.hidden = true;
   getSelection()?.removeAllRanges();
   document.getElementById("asking")?.closest(".thread")?.remove();
@@ -243,7 +256,7 @@ function askAbout() {
     if (input.disabled) return;
     allow(false);
     try {
-      const thread = await api.explain({ path, start, end, quote, diff }, question, openLesson());
+      const thread = await api.explain(lines, question, openLesson());
       threads.push(thread);
       holder.remove();
       if (current?.path === path) showThread(thread).scrollIntoView({ block: "nearest" });

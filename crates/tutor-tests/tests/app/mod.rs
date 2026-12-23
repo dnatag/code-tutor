@@ -58,7 +58,8 @@ impl App {
         let mut app = Self::new(options).await;
         app.start().await;
         app.settled().await;
-        let lines = Lines { path: "src/lib.rs".into(), start: 2, end: 2, quote: "    a + b".into(), diff: false };
+        let lines =
+            Lines { path: "src/lib.rs".into(), start: 2, end: 2, quote: "    a + b".into(), ..Lines::default() };
         let thread = app.tutor.explain(lines, &Question::Summary, Some("lesson")).await.unwrap();
         app.answer(&thread.id).await;
         app.say("lesson", "It overflows").await;

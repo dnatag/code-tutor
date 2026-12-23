@@ -30,7 +30,7 @@ pub struct Message {
 }
 
 /// The lines a question is about, as they were when it was asked.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Lines {
     pub path: String,
@@ -40,6 +40,13 @@ pub struct Lines {
     /// Whether `quote` is part of a diff, and the numbers count its lines and not those of the file.
     #[serde(default)]
     pub diff: bool,
+    /// The nearest lines with words before them, the closest first. With these, the page finds the lines again after
+    /// the file has changed. Empty in files from before the app kept them.
+    #[serde(default)]
+    pub before: Vec<String>,
+    /// The same after them.
+    #[serde(default)]
+    pub after: Vec<String>,
 }
 
 /// A conversation: a lesson, or a question about some lines.

@@ -8,12 +8,14 @@ use ts_rs::TS;
 use crate::change::DETAILS;
 use crate::course::{self, Planned};
 use crate::project::with_slashes;
-use crate::store::{Lines, Message, Speaker};
+use crate::store::{Lines, Message, Speaker, Talk};
 use crate::tutor::Correction;
 
 const SKILL: &str = include_str!("../../../skill/SKILL.md");
 const EXAMPLE: &str = include_str!("../../../skill/example.md");
 const MAX_HISTORY: usize = 40_000;
+const MAX_QUESTIONS: usize = 40;
+const MAX_QUESTION: usize = 300;
 const UNKNOWN_BACKGROUND: &str =
     "They haven't said what they know. Don't ask, and don't assume a language: compare with everyday things.";
 
@@ -384,8 +386,41 @@ pub(crate) fn history(messages: &[Message]) -> String {
     all[start..].to_owned()
 }
 
+/// What the learner asked about lines of code, for a lesson. None when they haven't asked anything.
+pub(crate) fn questions(talks: &[Talk]) -> Option<String> {
+    let asked = talks.iter().filter_map(|talk| Some((talk.lines.as_ref()?, &talk.messages)));
+    let mut asked: Vec<_> = asked
+        .flat_map(|(lines, messages)| {
+            let theirs = messages.iter().filter(|message| message.from == Speaker::You);
+            theirs.map(|message| {
+                let first = lines.quote.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default();
+                format!("- {}, at \"{}\": {}", lines.path, one_line(first, 80), one_line(&message.text, MAX_QUESTION))
+            })
+        })
+        .collect();
+    if asked.is_empty() {
+        return None;
+    }
+    let newest = asked.split_off(asked.len().saturating_sub(MAX_QUESTIONS));
+    Some(format!(
+        "While reading the code, the learner also asked about these lines, and got answers that you don't see here. The \
+         newest is last. Where your lesson touches one of them, build on it rather than explain it from the start, and \
+         give more room to what they asked about repeatedly. Don't mention this list.\n\n{}",
+        newest.join("\n")
+    ))
+}
+
+/// The beginning of a text, without line breaks.
+fn one_line(text: &str, longest: usize) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match text.char_indices().nth(longest) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text,
+    }
+}
+
 pub(crate) fn about_lines(root: &Path, lines: &Lines) -> String {
-    let Lines { path, start, end, quote, diff } = lines;
+    let Lines { path, start, end, quote, diff, .. } = lines;
     // The fence must be longer than any run of backticks in the code.
     let longest = quote.split(|character| character != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(longest.max(2) + 1);
@@ -427,7 +462,8 @@ mod tests {
 
     #[test]
     fn quoted_code_cannot_close_its_fence() {
-        let lines = |quote: &str| Lines { path: "a.md".into(), start: 1, end: 2, quote: quote.into(), diff: false };
+        let lines =
+            |quote: &str| Lines { path: "a.md".into(), start: 1, end: 2, quote: quote.into(), ..Lines::default() };
         assert!(
             about_lines(Path::new("/p"), &lines("a"))
                 .starts_with("/p/a.md, lines 1 to 2, as the learner sees them:\n```\na\n```\n")
@@ -447,6 +483,24 @@ mod tests {
             let checked = diagram::check(&format!("```mermaid{source}```"), |_| true);
             assert!(checked.problems.is_empty(), "{:?}", checked.problems);
         }
+    }
+
+    #[test]
+    fn many_questions_are_shortened_and_the_newest_stay() {
+        assert_eq!(questions(&[Talk::default()]), None);
+        let ask = |text: String| Talk {
+            messages: vec![
+                Message { from: Speaker::You, text },
+                Message { from: Speaker::Tutor, text: "Because.".into() },
+            ],
+            lines: Some(Lines { path: "a.rs".into(), quote: "\n    a + b\n}".into(), ..Lines::default() }),
+            ..Talk::default()
+        };
+        let mut talks: Vec<_> = (0..=MAX_QUESTIONS).map(|number| ask(format!("Why\n{number}?"))).collect();
+        talks.push(ask("é".repeat(MAX_QUESTION + 1)));
+        let text = questions(&talks).unwrap();
+        assert!(text.contains("- a.rs, at \"a + b\": Why 2?\n") && !text.contains("Why 1?"), "{text}");
+        assert!(text.ends_with(&format!(": {}…", "é".repeat(MAX_QUESTION))) && !text.contains("Because"), "{text}");
     }
 
     #[test]

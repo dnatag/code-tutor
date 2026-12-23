@@ -12,7 +12,7 @@ use tutor_core::{Error, FactCheck, Lines, Progress, Question, Speaker, Tutor};
 use crate::app::App;
 
 fn body_of_add() -> Lines {
-    Lines { path: "src/lib.rs".into(), start: 2, end: 3, quote: "    a + b\n}".into(), diff: false }
+    Lines { path: "src/lib.rs".into(), start: 2, end: 3, quote: "    a + b\n}".into(), ..Lines::default() }
 }
 
 #[tokio::test]
@@ -395,11 +395,40 @@ async fn a_lesson_can_be_written_again() {
     assert_eq!(app.tutor.conversation("lesson").messages.len(), 2);
     assert_eq!(app.progress(), [Progress::Started, Progress::Started]);
     let overview = app.tutor.overview();
-    assert!(overview.threads.is_empty());
+    assert_eq!(overview.threads.len(), 1, "the question about its code stays");
     assert_eq!(overview.reading.as_deref(), Some("lesson"));
     assert_eq!(app.tutor.conversation(&second).messages.len(), 2, "the other lesson stays");
     app.restart().await;
     assert_eq!(app.tutor.conversation("lesson").messages.len(), 2);
+}
+
+#[tokio::test]
+async fn a_question_goes_on_with_the_lesson_that_was_written_again() {
+    for options in ["", "--fork"] {
+        let (mut app, _) = App::studied(options).await;
+        let question = app.tutor.overview().threads[0].id.clone();
+        let told = app.say(&question, "echo").await;
+        assert!(!told.contains("This conversation so far"), "its session goes on: {told}");
+        app.tutor.rebuild_lesson("lesson").await.unwrap();
+        app.answer("lesson").await;
+        let told = app.say(&question, "echo").await;
+        for part in ["Teach me lesson 1", "This conversation so far:\n\nLEARNER:\nSummarize these lines", "a + b"] {
+            assert!(told.contains(part), "{part} is missing: {told}");
+        }
+        assert!(!told.contains("It overflows"), "the old lesson is gone: {told}");
+    }
+}
+
+#[tokio::test]
+async fn later_lessons_know_what_was_asked_about_lines() {
+    let (mut app, second) = App::studied("").await;
+    app.restart().await;
+    let told = app.say(&second, "echo").await;
+    assert!(told.contains("- src/lib.rs, at \"a + b\": Summarize these lines"), "{told}");
+    let question = app.tutor.explain(body_of_add(), &Question::Own("echo".into()), Some(&second)).await.unwrap();
+    let told = app.answer(&question.id).await;
+    let (rules, _) = told.split_once("The lesson they are reading:").unwrap();
+    assert!(!rules.contains("also asked about these lines"), "only lessons get the list: {rules}");
 }
 
 #[tokio::test]

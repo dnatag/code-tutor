@@ -701,7 +701,7 @@ impl Shared {
             if failed_again {
                 state.saved.restore();
             } else if rebuilt.is_some() {
-                state.saved.replaced = None;
+                state.keep_rebuilt(id);
             }
             if let (Some(title), Some(lesson)) = (title, state.saved.course.iter_mut().find(|it| it.id == id))
                 && lesson.title.is_empty()
@@ -834,6 +834,9 @@ impl Shared {
         if !others.is_empty() {
             let title = if talk.lines.is_some() { "The lesson they are reading" } else { "The other lessons so far" };
             parts.push(format!("{title}:\n\n{}", prompt::history(&others)));
+        }
+        if state.planned(&talk.id).is_some() {
+            parts.extend(prompt::questions(&state.saved.talks));
         }
         let earlier = talk.messages.split_last().map(|(_, earlier)| earlier).unwrap_or_default();
         if !earlier.is_empty() {
