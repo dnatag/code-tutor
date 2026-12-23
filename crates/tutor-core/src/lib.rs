@@ -31,4 +31,6 @@ pub use project::{Project, SourceFile};
 pub use prompt::Question;
 pub use sandbox::can_sandbox;
 pub use store::{Lines, Message, RecentProject, Speaker, Store};
-pub use tutor::{Answering, Choice, Conversation, Event, Models, Overview, Settings, Thread, Tutor};
+pub use tutor::{
+    Answering, Choice, Conversation, Correction, Event, FactCheck, Models, Overview, Settings, Thread, Tutor,
+};

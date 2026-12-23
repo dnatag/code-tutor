@@ -80,7 +80,8 @@ impl State {
     pub fn begin_ahead(&mut self) -> Option<Begun> {
         let reading = self.reading()?;
         // The next lesson can't build on one that is still being written, and that one's end calls this again.
-        if self.one_lesson
+        if self.closing
+            || self.one_lesson
             || self.is_working_ahead()
             || self.turns.contains_key(&reading.id)
             || reading.title.is_empty()
@@ -89,6 +90,10 @@ impl State {
         }
         if self.saved.course.len() == 1 {
             return self.begin_plan();
+        }
+        // The next lesson builds on this one, so mistakes must be out of it first.
+        if self.is_checking(&reading.id) {
+            return None;
         }
         let next = self.saved.course.iter().position(|lesson| lesson.id == reading.id)? + 1;
         let id = self.saved.course.get(next)?.id.clone();

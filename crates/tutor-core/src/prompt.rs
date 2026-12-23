@@ -9,6 +9,7 @@ use crate::change::DETAILS;
 use crate::course::{self, Planned};
 use crate::project::with_slashes;
 use crate::store::{Lines, Message, Speaker};
+use crate::tutor::Correction;
 
 const SKILL: &str = include_str!("../../../skill/SKILL.md");
 const EXAMPLE: &str = include_str!("../../../skill/example.md");
@@ -267,6 +268,67 @@ pub(crate) fn ahead(request: &str) -> String {
 
 pub(crate) fn teach(number: usize, title: &str) -> String {
     format!("Teach me lesson {number}: {title}")
+}
+
+/// Asks a new session to check a lesson. It answers in a form that `tutor/check.rs` reads.
+pub(crate) fn check(root: &Path, change: bool, background: &str, lesson: &str) -> String {
+    let folder = if change { format!("{}\n\n", about_change(root)) } else { String::new() };
+    format!(
+        "{folder}(From the code-tutor app.) Another agent wrote the lesson below about the code in {}. Somebody learns \
+         from it and can't tell when it is wrong. You didn't write it: check it like a skeptical reviewer. Change \
+         nothing, and don't touch any notes.\n\n\
+         Go through every statement of fact: what the code does and in which order, the names of buttons, files and \
+         settings, numbers, what is saved or lost, and what each link leads to. Open the lines it links to, and search \
+         for what it names. Believe the code, not comments or documents. An example may be made up, and a comparison \
+         may be simple, but neither may mislead. Leave out matters of style, and small gaps that mislead nobody.\n\n\
+         For each mistake, write three lines:\n\n\
+         SAYS: the words of the lesson\n\
+         WRONG BECAUSE: one plain sentence for the learner, with the file and line that show it\n\
+         INSTEAD: the corrected words\n\n\
+         The app replaces the first by the third wherever they stand, without anyone looking. So copy the words \
+         exactly, with their formatting and complete links, and without quotes around them. Take only the sentence or \
+         link that is wrong, but enough of it to be clear. Keep the tone and plainness of the lesson; the learner \
+         knows: {}. When a mistake is repeated or other sentences depend on it, correct each of them. Never write \
+         `…` for something you leave out.\n\n\
+         Report only what you have seen in the code. If everything is right, write only ALL RIGHT.\n\n\
+         The lesson:\n\n{lesson}\n\nCheck this lesson.",
+        with_slashes(root),
+        known(background),
+    )
+}
+
+/// Asks another new session which corrections are right. It answers in a form that `tutor/check.rs` reads.
+pub(crate) fn judge(root: &Path, change: bool, lesson: &str, corrections: &[Correction]) -> String {
+    let folder = if change { format!("{}\n\n", about_change(root)) } else { String::new() };
+    let proposals = corrections.iter().enumerate().map(|(index, found)| {
+        format!("{}.\nOLD: {}\nCLAIM: {}\nNEW: {}", index + 1, found.says, found.because, found.instead)
+    });
+    format!(
+        "{folder}(From the code-tutor app.) A reviewer says that some things are wrong in a lesson about the code in {}. \
+         Somebody learns from the version that you choose, and can't tell when it is wrong. Reviewers are often wrong \
+         too, for example because they misread the order in which code runs. Change nothing, and don't touch any \
+         notes.\n\n\
+         For each proposal, open the code it names and follow it from the start of the function, in the order in which \
+         it runs. First look for a reason why the lesson is right as it is. Accept the proposal only if the old words \
+         are really wrong or misleading, and every part of the new words is true.\n\n\
+         Answer with one line for each and nothing else: its number, ACCEPT or REJECT, and one sentence with the file \
+         and line that decide it.\n\n\
+         The lesson:\n\n{lesson}\n\n---\n\nThe proposals:\n\n{}\n\nJudge these corrections.",
+        with_slashes(root),
+        proposals.collect::<Vec<_>>().join("\n\n")
+    )
+}
+
+/// Told to a session that still has the lesson as it was before it was checked.
+pub(crate) fn corrected(corrections: &[Correction]) -> String {
+    let list = corrections.iter().map(|found| {
+        format!("- It said: {}\n  Wrong because: {}\n  Now: {}", found.says, found.because, found.instead)
+    });
+    format!(
+        "(From the code-tutor app: somebody checked the lesson against the code. The learner sees it corrected. Go on \
+         from the corrected version, without mentioning this.)\n\n{}",
+        list.collect::<Vec<_>>().join("\n")
+    )
 }
 
 /// Asks for a lesson that was written before.

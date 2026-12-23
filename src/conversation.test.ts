@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { expect, test } from "vitest";
+import { factCheckOf } from "./check";
 import { tutorSaid } from "./conversation";
 import { placeOf } from "./links";
 
@@ -31,4 +32,13 @@ test("only a diagram from the app is drawn", () => {
   const drawn = tutorSaid(`\`\`\`diagram\n${JSON.stringify(sequence)}\n\`\`\``);
   expect(drawn.querySelector("a.step")?.getAttribute("href")).toBe("a.rs:1");
   expect(tutorSaid("```diagram\n```").querySelector(".drawing")).not.toBeNull();
+});
+
+test("a correction that isn't in the lesson is shown at once", () => {
+  const found = { says: "Click Go", because: "It says Start.", instead: "Click Start", applied: true };
+  const drawn = (applied: boolean) =>
+    factCheckOf("lesson", { type: "done", corrections: [{ ...found, applied }] }) as HTMLDetailsElement;
+  expect(drawn(true).open).toBe(false);
+  expect(drawn(false).open).toBe(true);
+  expect(drawn(true).textContent).toContain("1 correction");
 });

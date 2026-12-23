@@ -7,7 +7,7 @@ mod changes;
 
 use std::fs;
 
-use tutor_core::{Error, Lines, Progress, Question, Speaker, Tutor};
+use tutor_core::{Error, FactCheck, Lines, Progress, Question, Speaker, Tutor};
 
 use crate::app::App;
 
@@ -406,4 +406,49 @@ async fn a_crash_while_writing_again_loses_nothing() {
     app.reopen().await;
     assert_eq!(app.progress(), [Progress::Done, Progress::Started]);
     assert_eq!(app.tutor.conversation("lesson").messages.len(), 4);
+}
+
+#[tokio::test]
+async fn a_lesson_is_checked_and_corrected() {
+    let mut app = App::new("--wrong --fork").await;
+    app.start().await;
+    app.settled().await;
+    let lesson = app.tutor.conversation("lesson");
+    assert!(lesson.messages[1].text.contains("it adds two small numbers."), "{}", lesson.messages[1].text);
+    let Some(FactCheck::Done { corrections }) = lesson.check else { panic!("{:?}", lesson.check) };
+    assert_eq!(corrections.iter().map(|found| found.applied).collect::<Vec<_>>(), [true, false]);
+
+    // The sessions that know the old text hear about it once.
+    let thread = app.tutor.explain(body_of_add(), &Question::Own("echo".into()), Some("lesson")).await.unwrap();
+    assert!(app.answer(&thread.id).await.contains("The learner sees it corrected"));
+    assert!(app.say("lesson", "echo").await.contains("The learner sees it corrected"));
+    assert_eq!(app.say("lesson", "echo").await, "echo");
+
+    app.restart().await;
+    assert!(matches!(app.tutor.conversation("lesson").check, Some(FactCheck::Done { .. })));
+}
+
+#[tokio::test]
+async fn a_check_that_fails_can_be_done_again() {
+    let mut app = App::new("--no-check").await;
+    app.start().await;
+    app.settled().await;
+    let check = |app: &App| app.tutor.conversation("lesson").check;
+    assert!(matches!(check(&app), Some(FactCheck::Missing { problem: Some(_) })), "{:?}", check(&app));
+    assert_eq!(app.progress().len(), 2, "the course goes on");
+    app.tutor.check_lesson("lesson").unwrap();
+    assert_eq!(check(&app), Some(FactCheck::Running));
+}
+
+#[tokio::test]
+async fn closing_during_a_check_starts_nothing_new() {
+    let mut app = App::new("--slow-check").await;
+    app.start().await;
+    app.until("the plan", |tutor| !tutor.overview().planning).await;
+    assert_eq!(app.tutor.conversation("lesson").check, Some(FactCheck::Running));
+    assert_eq!(app.progress(), [Progress::Started, Progress::New], "the next lesson waits for the check");
+    let started = std::time::Instant::now();
+    app.restart().await;
+    assert!(started.elapsed().as_secs() < 5);
+    assert_eq!(app.tutor.conversation("lesson").check, Some(FactCheck::Missing { problem: None }));
 }

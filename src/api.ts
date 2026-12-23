@@ -8,6 +8,7 @@ import type { Conversation } from "./bindings/Conversation";
 import type { Diagram } from "./bindings/Diagram";
 import type { Flowchart } from "./bindings/Flowchart";
 import type { Event } from "./bindings/Event";
+import type { FactCheck } from "./bindings/FactCheck";
 import type { FileInChange } from "./bindings/FileInChange";
 import type { FoundChange } from "./bindings/FoundChange";
 import type { Lesson } from "./bindings/Lesson";
@@ -24,7 +25,7 @@ import type { SourceFile } from "./bindings/SourceFile";
 import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
-export type { ChangeInfo, ChangeLesson, Diagram, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Source };
+export type { ChangeInfo, ChangeLesson, Diagram, FactCheck, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Source };
 export type { Conversation, Lesson, Overview, Progress, Question, RecentProject, SourceFile, Thread };
 
 export const api = {
@@ -41,6 +42,8 @@ export const api = {
   openLesson: (lesson: string) => invoke<void>("open_lesson", { lesson }),
   /** Finishes a lesson and opens the one after it. Gives that one's id, or null after the last lesson. */
   finishLesson: (lesson: string) => invoke<string | null>("finish_lesson", { lesson }),
+  /** Checks the facts in a lesson. The conversation says how far that is. */
+  checkLesson: (lesson: string) => invoke<void>("check_lesson", { lesson }),
   /** Writes a lesson again. Its conversation and the questions asked in it go, unless that fails. */
   rebuildLesson: (lesson: string) => invoke<void>("rebuild_lesson", { lesson }),
   rebuildCourse: () => invoke<void>("rebuild_course"),

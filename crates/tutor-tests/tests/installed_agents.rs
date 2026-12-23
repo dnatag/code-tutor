@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use tutor_core::{
-    AgentConfig, Changes, FoundChange, Lines, Project, Question, Settings, Source, Store, Tutor, installed_agents,
-    shell_path,
+    AgentConfig, Changes, FactCheck, FoundChange, Lines, Project, Question, Settings, Source, Store, Tutor,
+    installed_agents, shell_path,
 };
 
 #[tokio::test]
@@ -71,6 +71,10 @@ async fn teaches_two_lessons() {
             tutor.overview().course.iter().map(|lesson| &lesson.title).collect::<Vec<_>>()
         );
         println!("{}", tutor.conversation(&id).messages.last().unwrap().text);
+        while tutor.conversation(&id).check == Some(FactCheck::Running) {
+            events.recv().await.unwrap();
+        }
+        println!("\n=== checked after {:?}: {:#?}", started.elapsed(), tutor.conversation(&id).check);
         while tutor.overview().planning {
             events.recv().await.unwrap();
         }

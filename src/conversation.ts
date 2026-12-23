@@ -2,6 +2,7 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { api, type Conversation } from "./api";
+import { factCheckOf } from "./check";
 import { drawingOf } from "./diagram";
 import { make, report, sendOnEnter } from "./dom";
 import { placeOf } from "./links";
@@ -10,7 +11,7 @@ const shown = new Map<string, ConversationView>();
 
 export class ConversationView {
   private refreshes = 0;
-  private now: Conversation = { messages: [], live: null };
+  private now: Conversation = { messages: [], live: null, check: null };
 
   constructor(
     private readonly id: string,
@@ -47,7 +48,8 @@ export class ConversationView {
   private draw() {
     const { view, now } = this;
     const atEnd = view.scrollHeight - view.scrollTop - view.clientHeight < 60;
-    const nodes = now.messages.map(({ from, text }) => (from === "you" ? make("div", "you", text) : tutorSaid(text)));
+    const nodes: HTMLElement[] = now.messages.map(({ from, text }) => (from === "you" ? make("div", "you", text) : tutorSaid(text)));
+    if (now.check) nodes.splice(2, 0, factCheckOf(this.id, now.check)); // After the request and the lesson.
     if (now.live) {
       if (now.live.text) nodes.push(tutorSaid(now.live.text));
       const working = make("div", "working");

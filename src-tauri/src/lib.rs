@@ -28,6 +28,7 @@ pub fn run() {
             commands::plan_course,
             commands::open_lesson,
             commands::finish_lesson,
+            commands::check_lesson,
             commands::rebuild_lesson,
             commands::rebuild_course,
             commands::say,

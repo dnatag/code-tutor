@@ -61,6 +61,11 @@ pub async fn finish_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: 
 }
 
 #[tauri::command]
+pub async fn check_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &str) -> Result<()> {
+    desktop.tutor(&app).await?.check_lesson(lesson)
+}
+
+#[tauri::command]
 pub async fn rebuild_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &str) -> Result<()> {
     desktop.tutor(&app).await?.rebuild_lesson(lesson).await
 }

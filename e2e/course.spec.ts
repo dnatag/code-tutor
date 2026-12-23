@@ -22,6 +22,10 @@ describe("a course", () => {
     await expect($$("#talk .you")).toBeElementsArrayOfSize(1);
   });
 
+  it("checks the facts in the lesson", async () => {
+    await expect($("#talk .check")).toHaveText(expect.stringContaining("Checked against the code"));
+  });
+
   it("opens the code that a lesson links to", async () => {
     await $("#talk a.file").click();
     await expect($("#open")).toHaveText("src/lib.rs");

@@ -25,6 +25,8 @@ The first lesson comes right away. While you read it, the agent plans the rest o
 
 Each lesson ends with a question for you. **Next lesson** finishes the one you are in and starts the next. Click **Lesson 2 of 7** at the top to see the whole course, go back to a lesson or skip ahead. To change the course, say in a lesson what you want to learn.
 
+An agent can be wrong about your code, so each lesson is checked while you read. One new session looks for mistakes, and another has to agree before a correction goes into the lesson. The line under the lesson says what was corrected and why. This finds many mistakes, not all of them, so the links to the code are still the proof.
+
 The round arrow at the top writes the open lesson, or the whole course, again from the code as it is now. The old version goes only when the new one is complete.
 
 Select lines in the code and click **Explain** to ask about them. Type a question, or choose **Summarize**, **Line by line** or **Diagram**. The answer appears under the lines. In a diagram, click a box or a step to go to its line.

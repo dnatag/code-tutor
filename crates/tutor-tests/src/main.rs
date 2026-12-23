@@ -3,6 +3,8 @@
 //! - `Teach me this project.` answers with a short lesson that links to `src/lib.rs`.
 //! - `Teach me this change.` answers with a lesson about a change to `src/lib.rs`, with a diagram.
 //! - `Send the corrected diagrams.` answers with that diagram.
+//! - `Check this lesson.` finds nothing wrong.
+//! - `Judge these corrections.` accepts the first and the third.
 //! - `Plan the rest of the course.` adds a second lesson.
 //! - `Teach me lesson 2: …` answers with a lesson of that name.
 //! - `add a lesson` makes it a course of three lessons, and `make it long` one of five.
@@ -14,6 +16,8 @@
 //!
 //! `--fork` makes it offer copies of sessions, `--sign-in` makes it ask for one, `--no-plan` makes it fail to plan,
 //! `--bad-diagram` makes it draw one that needs a correction, `--hopeless-diagram` one that it can't correct,
+//! `--wrong` makes it find a mistake when it checks a lesson, `--no-check` makes it fail to check,
+//! `--slow-check` makes it never end a check,
 //! `--crash-again` makes it crash when it should write a lesson again,
 //! and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
 
@@ -25,6 +29,9 @@ const LESSON: &str = "```course\nWhat does add do?\n```\n# Lesson 1: What does `
     1. **Add them.** The two numbers become one. [lib.rs:2](src/lib.rs:2)\n\n\
     **Your turn:** what would happen with a very large number?";
 
+const WRONG: &str = "SAYS: it adds two numbers.\nWRONG BECAUSE: they have to be small (src/lib.rs:1).\n\
+    INSTEAD: it adds two small numbers.\n\nSAYS: Add them.\nWRONG BECAUSE: a mistake of the reviewer\n\
+    INSTEAD: Subtract them.\n\nSAYS: words that aren't there\nWRONG BECAUSE: x\nINSTEAD: y";
 const PLAN: &str = "```course\nWhat does add do?\nWho calls add?\n```\nDone";
 const LONG: &str = "Done.\n\n```course\nWhat does add do?\nWho calls add?\nThree\nFour\nFive\n```";
 const MORE: &str = "Added it.\n\n```course\nWhat does add do?\nWho calls add?\nWhat is missing?\n```";
@@ -101,6 +108,16 @@ fn main() -> io::Result<()> {
                         std::process::exit(3);
                     }
                     "echo" => say(session, prompt)?,
+                    "Check this lesson." if has("--slow-check") => {
+                        waiting = Some(id);
+                        continue;
+                    }
+                    "Check this lesson." if has("--no-check") => say(session, "I have no idea.")?,
+                    "Check this lesson." if has("--wrong") && prompt.contains("it adds two numbers.") => {
+                        say(session, WRONG)?;
+                    }
+                    "Check this lesson." => say(session, "ALL RIGHT")?,
+                    "Judge these corrections." => say(session, "1. ACCEPT: yes\n2. REJECT: no\n3. ACCEPT: yes")?,
                     "Plan the rest of the course." if slow => {
                         slow = false;
                         say(session, "Thinking about it")?;

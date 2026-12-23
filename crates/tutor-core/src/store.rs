@@ -9,7 +9,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::course::{FIRST_LESSON, Planned};
-use crate::tutor::Replaced;
+use crate::tutor::{Correction, Replaced};
 use crate::{Error, Project, Result};
 
 const EXTENSION: &str = ".v2.json";
@@ -63,6 +63,12 @@ pub(crate) struct Talk {
     /// What this session was last told the learner knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
+    /// What was wrong in a lesson. None when its facts weren't checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corrections: Option<Vec<Correction>>,
+    /// Whether the session still has to hear about the corrections.
+    #[serde(default)]
+    pub untold: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -4,8 +4,11 @@
 //! outlive its session.
 
 mod ahead;
+mod check;
 mod diagrams;
 mod rebuild;
+
+pub use check::{Correction, FactCheck};
 pub(crate) use rebuild::Replaced;
 
 use std::collections::HashMap;
@@ -21,6 +24,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use self::ahead::PLAN;
+use self::check::Checking;
 use crate::acp::{Agent, ModelSetting, OnProgress, Progress, Session, Workplace};
 use crate::answer::Answer;
 use crate::change::Change;
@@ -33,6 +37,9 @@ use crate::{
 
 /// How long an agent may take to stop.
 const STOP_LIMIT: Duration = Duration::from_secs(10);
+/// How a message ends when its answer isn't complete.
+const STOPPED: &str = "*Stopped.*";
+const FAILED: &str = "**That didn't work.**";
 const FIRST_MESSAGE: &str = "Teach me this project.";
 const FIRST_CHANGE_MESSAGE: &str = "Teach me this change.";
 
@@ -57,6 +64,8 @@ pub struct Conversation {
     pub messages: Vec<Message>,
     /// The answer being written, if there is one.
     pub live: Option<Answering>,
+    /// Whether the facts are right, for a written lesson.
+    pub check: Option<FactCheck>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -162,6 +171,10 @@ struct State {
     open: HashMap<String, Arc<Agent>>,
     /// What each agent last offered, by agent id.
     models: HashMap<String, ModelSetting>,
+    /// Checks of lessons that are under way or failed.
+    checks: HashMap<String, Checking>,
+    /// Set when the project is being closed, so that nothing new begins.
+    closing: bool,
 }
 
 struct Turn {
@@ -315,6 +328,8 @@ impl Tutor {
             turns: HashMap::new(),
             open: HashMap::new(),
             models: HashMap::new(),
+            checks: HashMap::new(),
+            closing: false,
         };
         Ok(Self {
             shared: Arc::new(Shared {
@@ -407,7 +422,7 @@ impl Tutor {
             let text = "*The app closed before this was answered. Ask again to continue.*".to_owned();
             messages.push(Message { from: Speaker::Tutor, text });
         }
-        Conversation { messages, live }
+        Conversation { messages, live, check: state.fact_check(id) }
     }
 
     /// Starts the course. Does nothing when it has already started.
@@ -575,8 +590,12 @@ impl Tutor {
 
     /// Stops every answer and agent, and saves.
     pub async fn close(&self) -> Result<()> {
-        for turn in self.shared.state().turns.values_mut() {
-            turn.cancelled = true;
+        {
+            let mut state = self.shared.state();
+            state.closing = true;
+            for turn in state.turns.values_mut() {
+                turn.cancelled = true;
+            }
         }
         let agents = std::mem::take(&mut *self.shared.agents.lock().await);
         for agent in agents.into_values() {
@@ -651,6 +670,13 @@ impl Shared {
     fn progress(&self, session: &str, progress: Progress) {
         let (event, revised) = {
             let mut state = self.state();
+            if let Some(answer) = state.check_in(session) {
+                match progress {
+                    Progress::Text { message, text } => answer.add(message, &text),
+                    Progress::ToolCall { .. } => answer.tool_ran(),
+                }
+                return;
+            }
             let turn = state.turns.iter_mut().find(|(_, turn)| turn.session.as_deref() == Some(session));
             let Some((id, turn)) = turn else { return };
             if let Some(redrawn) = &mut turn.redrawn {
@@ -706,16 +732,15 @@ impl Shared {
             let problem = match ended {
                 // Stopped while the agent only drew again, so the answer itself is complete.
                 Ok(StopReason::EndTurn) if turn.redrawn.is_some() => None,
-                _ if turn.cancelled => Some("*Stopped.*".to_owned()),
+                _ if turn.cancelled => Some(STOPPED.to_owned()),
                 Ok(StopReason::EndTurn) if !said.is_empty() => None,
                 Ok(StopReason::EndTurn) if turn.course.is_some() => Some("The list of lessons is up to date.".into()),
-                Ok(StopReason::EndTurn) => Some(
-                    "**That didn't work.** The agent finished without an answer. Try again, or pick another model."
-                        .into(),
-                ),
-                Ok(StopReason::Refusal) => Some("**That didn't work.** The agent declined to answer this.".into()),
-                Ok(_) => Some("**That didn't work.** The answer was cut short.".into()),
-                Err(error) => Some(format!("**That didn't work.** {error}.")),
+                Ok(StopReason::EndTurn) => {
+                    Some(format!("{FAILED} The agent finished without an answer. Try again, or pick another model."))
+                }
+                Ok(StopReason::Refusal) => Some(format!("{FAILED} The agent declined to answer this.")),
+                Ok(_) => Some(format!("{FAILED} The answer was cut short.")),
+                Err(error) => Some(format!("{FAILED} {error}.")),
             };
             let (ahead, worked, planned) =
                 (state.is_ahead(id), problem.is_none(), turn.course.is_some() && !turn.cancelled);
@@ -744,16 +769,18 @@ impl Shared {
                 // The learner may have removed this conversation meanwhile.
                 talk.messages.push(Message { from: Speaker::Tutor, text });
             }
+            let check = if worked { state.begin_check(id) } else { None };
             // Under the same lock, so the page never sees a course that seems to have stopped growing. After a
             // failure the learner's next step tries again, because trying at once could go on forever.
             let go_on = if id == PLAN { planned && state.saved.course.len() > 1 } else { worked };
-            (if go_on { state.begin_ahead() } else { None }, new_course, failed_again)
+            (if go_on { state.begin_ahead() } else { None }, new_course, failed_again, check)
         };
-        let (next, new_course, restored) = next;
+        let (next, new_course, restored, check) = next;
         // Before the plan, which reads them. They are about the course that was replaced.
         let cleared = if new_course { self.clear_notes().await } else { Ok(()) };
         self.turn_ended.notify_waiters();
         self.launch_ahead(next);
+        self.launch_check(id, check);
         if let Err(error) = cleared.and(self.save().await)
             && let Some(talk) = self.state().talk_mut(id)
         {
@@ -797,7 +824,10 @@ impl Shared {
                 self.introduction(notes_file, talk, &state, &text)
             } else {
                 let new_background = talk.background.as_deref().unwrap_or_default() != background;
+                let corrections =
+                    talk.corrections.as_ref().or(state.lesson_of(talk).and_then(|it| it.corrections.as_ref()));
                 let news = [
+                    corrections.filter(|_| talk.untold).map(|corrections| prompt::corrected(corrections)),
                     new_background.then(|| prompt::background_changed(&background)),
                     (talk.course != told && !state.one_lesson).then(|| prompt::course_rules(&state.saved.course)),
                     Some(text),
@@ -811,6 +841,7 @@ impl Shared {
         let ended = agent.prompt(&session, prompt).await?;
         if let Some(talk) = self.state().talk_mut(id) {
             talk.background = Some(background);
+            talk.untold = false;
         }
         Ok(ended)
     }
@@ -883,10 +914,12 @@ impl Shared {
             let mut state = self.state();
             let lesson = state.talk(id).and_then(|talk| state.lesson_of(talk));
             let told = lesson.and_then(|lesson| lesson.background.clone()).filter(|_| !fresh);
+            let untold = lesson.is_some_and(|lesson| lesson.untold) && !fresh;
             let talk = state.talk_mut(id).ok_or(Error::NoConversation)?;
             talk.session = Some(session.clone());
             talk.agent = Some(agent.kind().id.clone());
             talk.background = told;
+            talk.untold = untold;
         }
         self.save().await?;
         Ok(Ready { agent, session, fresh })

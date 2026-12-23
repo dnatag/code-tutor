@@ -377,7 +377,7 @@ impl ChangeInfo {
 }
 
 /// The targets of Markdown links and of the boxes in diagrams.
-fn links_of(text: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn links_of(text: &str) -> impl Iterator<Item = &str> {
     let links = text.split("](").skip(1).filter_map(|rest| rest.split(')').next());
     links.chain(text.lines().filter_map(|line| line.trim().strip_prefix("click ")?.split('"').nth(1)))
 }
