@@ -209,6 +209,7 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--faded)
 /* A lesson about a change */
 .about-change :is(#steps, #ahead, #lessons, .course-only) { display: none; }
 .about-change #where { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; }
+#lesson > header button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #changed { margin-left: auto; }
 #background { margin-left: 0; }
 #moved-on { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px 8px 24px; border-bottom: 1px solid var(--rule); color: var(--warning); font-size: 13px; }

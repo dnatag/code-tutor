@@ -11,6 +11,8 @@ const OPENING: &str = "```mermaid";
 const FENCE: &str = "```";
 const MAX_BOXES: usize = 7;
 const MAX_LABEL: usize = 60;
+/// Words that begin another kind of statement.
+const WORDS: [&str; 8] = ["class", "classDef", "click", "direction", "end", "linkStyle", "style", "subgraph"];
 
 /// Boxes with arrows between them. The page chooses where they go.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
@@ -78,7 +80,8 @@ pub(crate) fn replace(text: &str, mut replace: impl FnMut(&str, bool) -> String)
 /// The diagrams of a text for the page, which draws a `diagram` block. It is empty while the agent still writes it.
 pub(crate) fn for_page(text: &str) -> String {
     replace(text, |source, complete| match Diagram::parse(source) {
-        Ok(diagram) if complete => {
+        Ok(mut diagram) if complete => {
+            diagram.arrows.retain(|arrow| arrow.from != arrow.to); // Not checked yet while the answer goes on.
             let json = serde_json::to_string(&diagram).expect("a diagram holds only strings");
             format!("```diagram\n{json}\n```")
         }
@@ -356,6 +359,9 @@ impl Reader<'_> {
             return Err(self.problem("the name of a box"));
         }
         let id = self.take(length).to_owned();
+        if WORDS.contains(&id.as_str()) {
+            return Err(format!("`{id}` can't be the name of a box, because it means something else in Mermaid"));
+        }
         let shape = SHAPES.iter().find(|(open, _)| self.rest.starts_with(open));
         let label = match shape {
             Some((open, close)) => {
@@ -510,6 +516,13 @@ mod tests {
         let written = diagram.to_string();
         let source = written.trim_start_matches(OPENING).trim_end_matches(FENCE);
         assert_eq!(Diagram::parse(source).unwrap(), diagram);
+    }
+
+    #[test]
+    fn a_word_of_mermaid_is_no_name_for_a_box() {
+        for source in ["click[\"Click\"] --> b", "a --> direction[\"Turn\"]"] {
+            assert!(Diagram::parse(&format!("flowchart TD\n{source}")).unwrap_err().contains("name of a box"));
+        }
     }
 
     #[test]

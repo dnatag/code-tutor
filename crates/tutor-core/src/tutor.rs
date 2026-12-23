@@ -363,7 +363,11 @@ impl Tutor {
             change: self.shared.project.change().map(|change| {
                 let lesson = state.talk(FIRST_LESSON).map(|talk| talk.messages.as_slice()).unwrap_or_default();
                 let said = lesson.iter().filter(|message| message.from == Speaker::Tutor);
-                ChangeInfo::new(change, &said.map(|message| message.text.as_str()).collect::<Vec<_>>().join("\n"))
+                ChangeInfo::new(
+                    &self.shared.project,
+                    change,
+                    &said.map(|message| message.text.as_str()).collect::<Vec<_>>().join("\n"),
+                )
             }),
         }
     }
@@ -685,6 +689,9 @@ impl Shared {
         let ended = self.ask(id, text).await;
         if matches!(ended, Ok(StopReason::EndTurn)) {
             self.check_diagrams(id).await;
+        } else if let Some(turn) = self.state().turns.get_mut(id) {
+            // It ended early, so there is nobody to ask for a better diagram.
+            turn.checked = Some(diagram::check(&turn.answer.text(), |link| self.project.has_code(link)).text);
         }
         let next = {
             let mut state = self.state();

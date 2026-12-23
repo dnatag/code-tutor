@@ -371,7 +371,14 @@ fn copy_file(from: &Path, to: &Path, path: &str, is_new: bool) -> io::Result<Opt
     std::os::unix::fs::symlink(&target, &copy)?;
     #[cfg(windows)]
     if source.is_file() {
-        fs::copy(&source, &copy)?; // Making a link needs special rights there.
+        // Making a link needs special rights there, so this copies what it leads to.
+        if looks_secret(&with_slashes(&target)) {
+            return Ok(Some("may hold a password or key"));
+        }
+        if let Some(reason) = too_large(Some(fs::metadata(&source)?.len())) {
+            return Ok(Some(reason));
+        }
+        fs::copy(&source, &copy)?;
     }
     Ok(None)
 }

@@ -7,7 +7,7 @@ mod find;
 mod freeze;
 mod git;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -173,18 +173,20 @@ impl Project {
 
     /// Whether a link such as `src/a.rs:12` leads to a line that exists, in the old version for a removed file.
     pub(crate) fn has_code(&self, link: &str) -> bool {
-        let (path, line) = link.rsplit_once(':').or_else(|| link.rsplit_once("#L")).unwrap_or((link, "1"));
-        let Ok(line) = line.split('-').next().unwrap_or(line).parse::<usize>() else { return false };
-        let path = self.path_in_change(path);
-        let changed = self.change().and_then(|change| change.file(&path));
-        let file = match changed {
-            Some(file) if file.change == FileChange::Removed => self.root().join(DETAILS).join("old").join(&path),
-            _ => match self.locate(&path) {
-                Ok(file) => file,
-                Err(_) => return false,
-            },
-        };
+        let (path, line) = split_link(link);
+        let Ok(line) = line.unwrap_or("1").parse::<usize>() else { return false };
+        let Ok(file) = self.locate_in_change(path) else { return false };
         std::fs::read(file).is_ok_and(|text| (1..=String::from_utf8_lossy(&text).lines().count()).contains(&line))
+    }
+
+    /// The real path of a file, which is the old one when the change removed it.
+    pub(crate) fn locate_in_change(&self, path: &str) -> Result<PathBuf> {
+        let path = self.path_in_change(path);
+        let removed = |file: &ChangedFile| file.change == FileChange::Removed;
+        if self.change().and_then(|change| change.file(&path)).is_some_and(removed) {
+            return self.locate(&format!("{DETAILS}/old/{path}"));
+        }
+        self.locate(&path)
     }
 
     /// The path of a project file, also for a link to its diff or its old version, which agents sometimes make.
@@ -348,8 +350,8 @@ pub struct ChangeInfo {
 
 impl ChangeInfo {
     /// `said` is everything the tutor said in the lesson.
-    pub(crate) fn new(change: &Change, said: &str) -> Self {
-        let linked = linked_paths(said);
+    pub(crate) fn new(project: &Project, change: &Change, said: &str) -> Self {
+        let linked: HashSet<String> = links_of(said).map(|link| project.path_in_change(split_link(link).0)).collect();
         let files = change.files.iter().map(|file| FileInChange {
             path: file.path.clone(),
             moved_from: file.moved_from.clone(),
@@ -357,7 +359,7 @@ impl ChangeInfo {
             added_lines: file.added_lines,
             removed_lines: file.removed_lines,
             set_aside: file.set_aside.clone(),
-            in_lesson: linked.iter().any(|link| leads_to(link, &file.path)),
+            in_lesson: linked.contains(&file.path),
         });
         Self {
             id: change.id.clone(),
@@ -375,20 +377,20 @@ impl ChangeInfo {
     }
 }
 
-/// The targets of Markdown links and of the boxes in diagrams, without line numbers.
-fn linked_paths(text: &str) -> Vec<&str> {
+/// The targets of Markdown links and of the boxes in diagrams.
+fn links_of(text: &str) -> impl Iterator<Item = &str> {
     let links = text.split("](").skip(1).filter_map(|rest| rest.split(')').next());
-    let clicks = text.lines().filter_map(|line| line.trim().strip_prefix("click ")?.split('"').nth(1));
-    let without_line = |target: &'_ str| -> usize {
-        let end = target.rfind(['/', '\\']).map_or(0, |slash| slash + 1);
-        target[end..].find([':', '#']).map_or(target.len(), |at| end + at)
-    };
-    links.chain(clicks).map(|target| &target[..without_line(target)]).collect()
+    links.chain(text.lines().filter_map(|line| line.trim().strip_prefix("click ")?.split('"').nth(1)))
 }
 
-fn leads_to(link: &str, path: &str) -> bool {
-    let link = link.strip_suffix(".diff").unwrap_or(link);
-    link.strip_suffix(path).is_some_and(|before| before.is_empty() || before.ends_with('/'))
+/// Splits `C:/shop/a.rs:12-20`, also with `#L12` or `:12:5`, into the path and the first line, if it names one.
+fn split_link(link: &str) -> (&str, Option<&str>) {
+    let link = link.strip_prefix("file://").unwrap_or(link);
+    let link = link.strip_prefix("./").unwrap_or(link);
+    let name = link.rfind(['/', '\\']).map_or(0, |slash| slash + 1);
+    let Some(end) = link[name..].find([':', '#']).map(|at| name + at) else { return (link, None) };
+    let line = link[end + 1..].trim_start_matches('L');
+    (&link[..end], line.split(|character: char| !character.is_ascii_digit()).next())
 }
 
 /// The numbers of files by what happened to them, for the summary.
@@ -424,11 +426,16 @@ mod tests {
     }
 
     #[test]
-    fn knows_which_files_a_lesson_links_to() {
+    fn knows_where_a_lesson_links_to() {
         let text = "See [a](/copy/src/a.rs:12) and [b](src/b.rs#L3).\n```mermaid\nclick x \"/copy/c.rs:1\"\n```";
-        let linked = linked_paths(text);
-        let has = |path: &str| linked.iter().any(|link| leads_to(link, path));
-        assert!(has("src/a.rs") && has("src/b.rs") && has("c.rs"));
-        assert!(!has("rc/a.rs") && !has("d.rs"));
+        assert_eq!(links_of(text).collect::<Vec<_>>(), ["/copy/src/a.rs:12", "src/b.rs#L3", "/copy/c.rs:1"]);
+        for (link, expected) in [
+            ("src/a.rs:12-20", ("src/a.rs", Some("12"))),
+            ("./src/a.rs:12:5", ("src/a.rs", Some("12"))),
+            ("C:/shop/a.rs#L7-L9", ("C:/shop/a.rs", Some("7"))),
+            (r"C:\shop\a.rs", (r"C:\shop\a.rs", None)),
+        ] {
+            assert_eq!(split_link(link), expected);
+        }
     }
 }

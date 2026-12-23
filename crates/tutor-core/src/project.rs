@@ -87,7 +87,7 @@ impl Project {
             let (lines, numbers) = compare(&old, &new);
             return Ok(SourceFile { path, lines, numbers: Some(numbers) });
         }
-        let file = self.locate(path)?;
+        let file = self.locate_in_change(path)?;
         let action = || format!("read {path}");
         let info = tokio::fs::metadata(&file).await.map_err(Error::io(action()))?;
         if !info.is_file() {
@@ -102,7 +102,7 @@ impl Project {
         }
         let relative = file.strip_prefix(&self.root).expect("locate only returns files under the root");
         Ok(SourceFile {
-            path: with_slashes(relative),
+            path: self.path_in_change(&with_slashes(relative)),
             lines: String::from_utf8_lossy(&bytes).lines().map(str::to_owned).collect(),
             numbers: None,
         })

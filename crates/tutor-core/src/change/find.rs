@@ -122,7 +122,7 @@ impl Repository {
             for main in &self.mains {
                 // Only the branch's own commits: it isn't nearer to a branch that was merged into it.
                 let commits = self.count(main, head, &["--first-parent"]).await?;
-                if nearest.is_none_or(|(least, _)| commits < least) {
+                if nearest.is_none_or(|(least, _)| commits < least) && self.shared(main, head).await?.is_some() {
                     nearest = Some((commits, main));
                 }
             }
@@ -135,9 +135,19 @@ impl Repository {
 
     /// Where the work that ends at `head` left `base`.
     async fn start_from(&self, base: &str, head: &str) -> Result<Start> {
-        let full = format!("{base}^{{commit}}");
-        let commit = self.git.line(&["merge-base", "--end-of-options", &full, head]).await?;
+        let shared = self.shared(base, head).await?;
+        let commit = shared.ok_or_else(|| Error::Git(format!("this work and {base} have no commit in common")))?;
         Ok(Start { base: Some(base.to_owned()), commit, commits: self.count(base, head, &[]).await? })
+    }
+
+    /// The last commit that two branches have in common. A branch such as `gh-pages` often has none.
+    async fn shared(&self, base: &str, head: &str) -> Result<Option<String>> {
+        let base = self.git.line(&["rev-parse", "--verify", "--end-of-options", &format!("{base}^{{commit}}")]).await?;
+        match self.git.line(&["merge-base", &base, head]).await {
+            Ok(commit) => Ok(Some(commit)),
+            Err(Error::Git(_)) => Ok(None), // Both commits exist, so nothing else is wrong.
+            Err(error) => Err(error),
+        }
     }
 
     async fn count(&self, base: &str, head: &str, options: &[&str]) -> Result<usize> {

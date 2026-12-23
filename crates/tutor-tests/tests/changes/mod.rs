@@ -124,6 +124,49 @@ async fn merging_main_does_not_change_where_the_work_began() {
 }
 
 #[tokio::test]
+async fn a_branch_without_a_shared_commit_does_not_hide_the_others() {
+    let app = repository("").await;
+    let shop = app.path("shop");
+    let tree = git(&shop, &["write-tree"]);
+    let pages = git(&shop, &["commit-tree", tree.trim(), "-m", "Pages"]);
+    git(&shop, &["branch", "gh-pages", pages.trim()]);
+    app.write("draft.rs", "x");
+    let list = app.changes().list(&shop).await.unwrap();
+    assert_eq!(list.found.iter().map(|change| change.name.as_str()).collect::<Vec<_>>(), ["main"]);
+    let error = app.changes().freeze(&shop, &list.found[0].source, Some("gh-pages")).await.unwrap_err();
+    assert!(error.to_string().contains("no commit in common"), "{error}");
+}
+
+#[tokio::test]
+async fn only_the_file_that_a_lesson_links_to_is_in_it() {
+    let mut app = repository("").await;
+    let shop = app.path("shop");
+    fs::create_dir_all(shop.join("inner/src")).unwrap();
+    app.write("lib.rs", NEW);
+    app.write("inner/src/lib.rs", NEW);
+    app.write("src/lib.rs", NEW);
+    let id = app.changes().freeze(&shop, &found(&app, "main").await, None).await.unwrap();
+    app.open_change(&id).await;
+    app.start().await;
+    let files = app.tutor.overview().change.unwrap().files;
+    let linked: Vec<_> = files.iter().filter(|file| file.in_lesson).map(|file| file.path.as_str()).collect();
+    assert_eq!(linked, ["src/lib.rs"]);
+}
+
+#[tokio::test]
+async fn a_removed_lock_file_can_still_be_read() {
+    let mut app = repository("").await;
+    let shop = app.path("shop");
+    app.write("Cargo.lock", "x\n");
+    commit(&shop, "Lock");
+    fs::rename(shop.join("Cargo.lock"), app.path("elsewhere")).unwrap();
+    let id = app.changes().freeze(&shop, &found(&app, "main").await, None).await.unwrap();
+    app.open_change(&id).await;
+    let file = app.tutor.read("Cargo.lock").await.unwrap();
+    assert_eq!((file.path.as_str(), file.lines), ("Cargo.lock", vec!["x".to_owned()]));
+}
+
+#[tokio::test]
 async fn a_branch_leaves_out_the_same_files_as_a_folder() {
     let mut app = repository("").await;
     let shop = app.path("shop");
