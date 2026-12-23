@@ -16,8 +16,8 @@
 //!
 //! `--fork` makes it offer copies of sessions, `--sign-in` makes it ask for one, `--no-plan` makes it fail to plan,
 //! `--bad-diagram` makes it draw one that needs a correction, `--hopeless-diagram` one that it can't correct,
-//! `--wrong` makes it find a mistake when it checks a lesson, `--no-check` makes it fail to check,
-//! `--slow-check` makes it never end a check,
+//! `--wrong` makes it find a mistake when it checks a lesson, `--no-check` makes the first check fail,
+//! `--slow-check` makes it never end the first check,
 //! `--crash-again` makes it crash when it should write a lesson again,
 //! and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
 
@@ -34,6 +34,7 @@ const WRONG: &str = "SAYS: it adds two numbers.\nWRONG BECAUSE: they have to be 
     INSTEAD: Subtract them.\n\nSAYS: words that aren't there\nWRONG BECAUSE: x\nINSTEAD: y";
 const PLAN: &str = "```course\nWhat does add do?\nWho calls add?\n```\nDone";
 const LONG: &str = "Done.\n\n```course\nWhat does add do?\nWho calls add?\nThree\nFour\nFive\n```";
+const TURNED: &str = "Done.\n\n```course\nWho calls add?\nWhat does add do?\n```";
 const MORE: &str = "Added it.\n\n```course\nWhat does add do?\nWho calls add?\nWhat is missing?\n```";
 
 /// The first part of a lesson about a change, up to its diagram.
@@ -64,8 +65,11 @@ fn main() -> io::Result<()> {
 
     let mut sessions = 0;
     let mut model = "small".to_owned();
+    let mut effort = "high".to_owned();
+    let broken = has("--broken-model");
     let mut waiting: Option<Value> = None;
     let mut slow = has("--slow-plan");
+    let mut checked = false;
     for line in io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line?)?;
         let (id, params) = (request["id"].clone(), &request["params"]);
@@ -82,14 +86,23 @@ fn main() -> io::Result<()> {
             Some(method @ ("session/new" | "session/fork")) => {
                 sessions += 1;
                 let name = format!("{method}-{sessions}-{}", std::process::id());
-                reply(id, json!({ "sessionId": name, "configOptions": [models(&model)] }))?;
+                reply(id, json!({ "sessionId": name, "configOptions": offered(&model, &effort, broken) }))?;
             }
-            Some("session/set_config_option") if params["value"] == "none" => {
+            Some("session/set_config_option") if params["value"] == "broken" => {
                 send(json!({ "id": id, "error": { "code": -32602, "message": "Unknown model" } }))?;
             }
             Some("session/set_config_option") => {
-                model = params["value"].as_str().unwrap_or_default().to_owned();
-                reply(id, json!({ "configOptions": [models(&model)] }))?;
+                let value = params["value"].as_str().unwrap_or_default().to_owned();
+                if params["configId"] == "effort" {
+                    effort = value;
+                } else {
+                    // Only the large model can think at the highest level.
+                    model = value;
+                    if model != "large" && effort == "max" {
+                        effort = "high".to_owned();
+                    }
+                }
+                reply(id, json!({ "configOptions": offered(&model, &effort, broken) }))?;
             }
             Some("session/prompt") => {
                 let prompt = params["prompt"][0]["text"].as_str().unwrap_or_default();
@@ -108,11 +121,15 @@ fn main() -> io::Result<()> {
                         std::process::exit(3);
                     }
                     "echo" => say(session, prompt)?,
-                    "Check this lesson." if has("--slow-check") => {
+                    "Check this lesson." if has("--slow-check") && !checked => {
+                        checked = true;
                         waiting = Some(id);
                         continue;
                     }
-                    "Check this lesson." if has("--no-check") => say(session, "I have no idea.")?,
+                    "Check this lesson." if has("--no-check") && !checked => {
+                        checked = true;
+                        say(session, "I have no idea.")?;
+                    }
                     "Check this lesson." if has("--wrong") && prompt.contains("it adds two numbers.") => {
                         say(session, WRONG)?;
                     }
@@ -127,6 +144,7 @@ fn main() -> io::Result<()> {
                     "Plan the rest of the course." if has("--no-plan") => say(session, "I have no idea.")?,
                     "Plan the rest of the course." => say(session, PLAN)?,
                     "add a lesson" => say(session, MORE)?,
+                    "turn it around" => say(session, TURNED)?,
                     "make it long" => say(session, LONG)?,
                     "Teach me this change." => {
                         let bad = has("--bad-diagram") || has("--hopeless-diagram");
@@ -151,7 +169,8 @@ fn main() -> io::Result<()> {
                         say(session, SEQUENCE)?;
                     }
                     _ if prompt.lines().any(|line| line == "echo") => say(session, prompt)?,
-                    _ => say(session, &format!("Answered with the {model} model."))?,
+                    _ if effort == "high" => say(session, &format!("Answered with the {model} model."))?,
+                    _ => say(session, &format!("Answered with the {model} model and {effort} thinking."))?,
                 }
                 reply(id, json!({ "stopReason": "end_turn" }))?;
             }
@@ -166,12 +185,26 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-fn models(current: &str) -> Value {
-    let options = [json!({ "value": "small", "name": "Small" }), json!({ "value": "large", "name": "Large" })];
-    json!({
-        "id": "model", "name": "Model", "category": "model",
-        "type": "select", "currentValue": current, "options": options,
-    })
+fn offered(model: &str, effort: &str, broken: bool) -> Value {
+    let select = |id: &str, name: &str, category: &str, current: &str, choices: &[(&str, &str)]| {
+        let choices: Vec<_> = choices.iter().map(|(value, name)| json!({ "value": value, "name": name })).collect();
+        json!({
+            "id": id, "name": name, "category": category,
+            "type": "select", "currentValue": current, "options": choices,
+        })
+    };
+    let mut models = vec![("small", "Small"), ("large", "Large")];
+    if broken {
+        models.push(("broken", "Broken"));
+    }
+    let mut levels = vec![("low", "Low"), ("high", "High")];
+    if model == "large" {
+        levels.push(("max", "Max"));
+    }
+    json!([
+        select("model", "Model", "model", model, &models),
+        select("effort", "Effort", "thought_level", effort, &levels),
+    ])
 }
 
 fn say(session: &Value, text: &str) -> io::Result<()> {

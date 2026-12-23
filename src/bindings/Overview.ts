@@ -23,7 +23,11 @@ reading: string | null, background: string,
 /**
  * Whether the system stops agents from changing the project.
  */
-sandboxed: boolean, agent: string, model: string | null, agents: Array<Choice>, threads: Array<Thread>, 
+sandboxed: boolean, agent: string, 
+/**
+ * The names of the model and thinking level in use, if known.
+ */
+model: string | null, thinking: string | null, agents: Array<Choice>, threads: Array<Thread>, 
 /**
  * Set when this is a lesson about a change, and not a course.
  */

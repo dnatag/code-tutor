@@ -20,7 +20,7 @@ use tokio::sync::{oneshot, watch};
 use tokio::time::timeout;
 
 use crate::sandbox::{may_run, sandboxed};
-use crate::tutor::{Choice, Models};
+use crate::tutor::{AgentOptions, Choice, Setting};
 use crate::{AgentKind, Error, Result};
 
 /// The first start of an adapter may have to download it.
@@ -63,14 +63,7 @@ type Banners = Arc<Mutex<HashSet<String>>>;
 
 pub(crate) struct Session {
     pub id: String,
-    pub models: Option<ModelSetting>,
-}
-
-/// The setting that picks a session's model.
-#[derive(Debug, Clone)]
-pub(crate) struct ModelSetting {
-    config: String,
-    pub models: Models,
+    pub options: AgentOptions,
 }
 
 impl Agent {
@@ -161,7 +154,7 @@ impl Agent {
         if let Some(banner) = banner(made.meta.as_ref()) {
             self.banners.lock().expect("nothing panics while holding this lock").insert(banner);
         }
-        Ok(Session { id: made.session_id.to_string(), models: model_setting(made.config_options) })
+        Ok(Session { id: made.session_id.to_string(), options: offered_options(made.config_options) })
     }
 
     pub fn can_fork(&self) -> bool {
@@ -171,7 +164,7 @@ impl Agent {
     /// A new session that remembers everything said in this one.
     pub async fn fork(&self, session: &str) -> Result<Session> {
         let made = self.call(ForkSessionRequest::new(session.to_owned(), &self.root)).await?;
-        Ok(Session { id: made.session_id.to_string(), models: model_setting(made.config_options) })
+        Ok(Session { id: made.session_id.to_string(), options: offered_options(made.config_options) })
     }
 
     /// Makes an earlier session usable again. `None` when the agent can't, whatever the reason: the
@@ -184,15 +177,15 @@ impl Agent {
         } else {
             return None;
         };
-        Some(Session { id: session.to_owned(), models: model_setting(options) })
+        Some(Session { id: session.to_owned(), options: offered_options(options) })
     }
 
-    /// Changes a session's model and returns the setting as the agent now reports it.
-    pub async fn use_model(&self, session: &str, setting: &ModelSetting, model: &str) -> Result<ModelSetting> {
-        let value = SessionConfigValueId::new(model);
-        let request = SetSessionConfigOptionRequest::new(session.to_owned(), setting.config.clone(), value);
-        let changed = self.call(request).await?;
-        Ok(model_setting(Some(changed.config_options)).unwrap_or_else(|| setting.clone()))
+    /// Changes a setting of a session, and returns what the agent then offers.
+    pub async fn set(&self, session: &str, setting: &str, value: &str) -> Result<AgentOptions> {
+        let value = SessionConfigValueId::new(value);
+        let changed =
+            self.call(SetSessionConfigOptionRequest::new(session.to_owned(), setting.to_owned(), value)).await?;
+        Ok(offered_options(Some(changed.config_options)))
     }
 
     /// Answers arrive through `OnProgress`. This waits, however long it takes, until the turn is over.
@@ -284,21 +277,27 @@ fn banner(meta: Option<&Meta>) -> Option<String> {
     Some(meta?.get("piAcp")?.get("startupInfo")?.as_str()?.to_owned())
 }
 
-fn model_setting(options: Option<Vec<SessionConfigOption>>) -> Option<ModelSetting> {
-    let option = options?.into_iter().find(|option| {
-        option.category == Some(SessionConfigOptionCategory::Model) || option.id.to_string() == "model"
-    })?;
-    let SessionConfigKind::Select(select) = option.kind else { return None };
-    let options = match select.options {
-        SessionConfigSelectOptions::Ungrouped(options) => options,
-        SessionConfigSelectOptions::Grouped(groups) => groups.into_iter().flat_map(|group| group.options).collect(),
+fn offered_options(offered: Option<Vec<SessionConfigOption>>) -> AgentOptions {
+    let offered = offered.unwrap_or_default();
+    let find = |category: SessionConfigOptionCategory| offered.iter().find(|o| o.category.as_ref() == Some(&category));
+    let model = find(SessionConfigOptionCategory::Model)
+        .or_else(|| offered.iter().find(|option| option.id.to_string() == "model"));
+    AgentOptions {
+        model: model.and_then(setting),
+        thinking: find(SessionConfigOptionCategory::ThoughtLevel).and_then(setting),
+    }
+}
+
+/// None for something that isn't chosen from a list.
+fn setting(option: &SessionConfigOption) -> Option<Setting> {
+    let SessionConfigKind::Select(select) = &option.kind else { return None };
+    let offered: Vec<_> = match &select.options {
+        SessionConfigSelectOptions::Ungrouped(options) => options.iter().collect(),
+        SessionConfigSelectOptions::Grouped(groups) => groups.iter().flat_map(|group| &group.options).collect(),
         _ => return None,
     };
-    let choices = options.into_iter().map(|option| Choice { value: option.value.to_string(), name: option.name });
-    Some(ModelSetting {
-        config: option.id.to_string(),
-        models: Models { current: Some(select.current_value.to_string()), choices: choices.collect() },
-    })
+    let choices = offered.into_iter().map(|one| Choice { value: one.value.to_string(), name: one.name.clone() });
+    Some(Setting { id: option.id.to_string(), current: select.current_value.to_string(), choices: choices.collect() })
 }
 
 #[cfg(all(test, windows))]

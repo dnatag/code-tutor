@@ -321,7 +321,7 @@ pub(crate) fn judge(root: &Path, change: bool, lesson: &str, corrections: &[Corr
 
 /// Told to a session that still has the lesson as it was before it was checked.
 pub(crate) fn corrected(corrections: &[Correction]) -> String {
-    let list = corrections.iter().map(|found| {
+    let list = corrections.iter().filter(|found| found.applied).map(|found| {
         format!("- It said: {}\n  Wrong because: {}\n  Now: {}", found.says, found.because, found.instead)
     });
     format!(

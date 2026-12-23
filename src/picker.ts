@@ -1,5 +1,5 @@
 import type { Choice } from "./api";
-import { $, make, report } from "./dom";
+import { $, make, moveBeside, report } from "./dom";
 
 const dialog = $<HTMLDialogElement>("picker");
 const search = $<HTMLInputElement>("search");
@@ -15,7 +15,7 @@ export async function pick(near: HTMLElement, label: string, load: () => Promise
   search.setAttribute("aria-label", label);
   list.replaceChildren(make("p", "hint", "Loading…"));
   dialog.showModal();
-  moveBeside(near);
+  moveBeside(dialog, near);
 
   let choices: Choice[] = [];
   let current: string | null = null;
@@ -61,14 +61,6 @@ export async function pick(near: HTMLElement, label: string, load: () => Promise
     dialog.close();
     report(error);
   }
-}
-
-function moveBeside(near: HTMLElement) {
-  const box = near.getBoundingClientRect();
-  dialog.style.left = `${Math.max(8, Math.min(box.left, innerWidth - dialog.offsetWidth - 8))}px`;
-  const below = box.top < innerHeight / 2;
-  dialog.style.top = below ? `${box.bottom + 6}px` : "auto";
-  dialog.style.bottom = below ? "auto" : `${innerHeight - box.top + 6}px`;
 }
 
 dialog.addEventListener("mousedown", (event) => {

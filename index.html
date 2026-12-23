@@ -56,8 +56,7 @@
       <form id="say" class="composer">
         <textarea id="reply" rows="2" aria-label="Your reply" placeholder="Answer, ask, or say “I’m lost” or “Let me work it out”"></textarea>
         <div class="tools">
-          <button id="agent" class="quiet" type="button" title="Choose an agent"></button>
-          <button id="model" class="quiet" type="button" title="Choose a model"></button>
+          <button id="assistant" class="quiet" type="button" title="Choose who answers" aria-haspopup="dialog"></button>
           <button class="send" type="submit" aria-label="Send">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 19V5" /></svg>
           </button>
@@ -78,6 +77,11 @@
     </section>
     <button id="explain" class="primary" type="button" hidden>Explain</button>
     <dialog id="picker"><input id="search" autocomplete="off" spellcheck="false" /><div id="choices"></div></dialog>
+    <dialog id="assistants" aria-label="Who answers">
+      <div id="agents" role="group" aria-label="Agent"></div>
+      <div id="offers"><input id="find-model" autocomplete="off" spellcheck="false" /><div id="models"></div></div>
+      <div id="levels" role="group" aria-label="Thinking"></div>
+    </dialog>
     <dialog id="changes" aria-labelledby="changes-title">
       <header>
         <h1 id="changes-title">Teach me what changed</h1>

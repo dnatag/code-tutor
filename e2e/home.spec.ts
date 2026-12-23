@@ -33,7 +33,12 @@ describe("the home page", () => {
   });
 
   it("offers the agent from agents.toml", async () => {
-    await $("#agent").click();
-    await expect($(".choice=My agent")).toBeDisplayed();
+    await $("#assistant").click();
+    await $("#agents").$("button=My agent").click();
+    // It can't start, which must not get in the way of choosing another one.
+    await expect($("#models .hint")).toHaveText(expect.stringContaining("My agent"));
+    await browser.waitUntil(async () => !(await $("#models .hint").getText()).startsWith("Asking"));
+    await $("#agents").$("button=scripted-agent").click();
+    await expect($("#models .offer.at")).toBeDisplayed();
   });
 });

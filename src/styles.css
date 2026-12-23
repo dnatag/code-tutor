@@ -288,6 +288,30 @@ dialog::backdrop { background: none; }
 .choice { display: block; width: 100%; padding: 7px 14px; overflow: hidden; border: 0; border-radius: 0; background: none; text-align: left; text-overflow: ellipsis; }
 .choice:is(:hover, .at) { background: var(--wash); }
 .choice.current { color: var(--pen); font-weight: 700; }
+#assistants { position: fixed; inset: auto; width: min(640px, calc(100vw - 16px)); height: min(400px, 60vh); margin: 0; overflow: hidden; }
+#assistants[open] { display: flex; }
+#assistants.busy { cursor: progress; }
+#assistants.busy > * { opacity: 0.6; pointer-events: none; }
+:is(#agents, #levels) { flex: none; width: 128px; padding: 6px 0; overflow: auto; }
+#agents { border-right: 1px solid var(--rule); }
+#levels { border-left: 1px solid var(--rule); }
+#levels p { margin: 4px 14px; color: var(--faded); font-size: 12px; }
+#agents .used::after { content: " ●"; color: var(--pen); font-size: 9px; vertical-align: 1px; }
+#agents [aria-pressed="true"] { background: var(--wash); font-weight: 700; }
+:is(#models, #levels) .choice[aria-pressed="true"] { color: var(--pen); font-weight: 700; }
+#offers { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+#find-model { width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--rule); background: none; }
+#find-model:focus-visible { outline: none; }
+#models { flex: 1; overflow: auto; }
+#models .hint { margin: 16px auto; padding: 0 14px; }
+.offer { display: flex; align-items: center; }
+.offer:is(:hover, .at) { background: var(--wash); }
+.offer .choice { flex: 1; min-width: 0; }
+.offer .choice:hover { background: none; }
+.offer small { margin-left: 8px; color: var(--faded); font-weight: 400; }
+.star { flex: none; padding: 4px 12px; border: 0; background: none; color: var(--faded); opacity: 0; }
+.star[aria-pressed="true"] { color: var(--marker-edge); }
+.offer:is(:hover, .at) .star, .star[aria-pressed="true"] { opacity: 1; }
 #about { width: min(440px, calc(100vw - 16px)); padding: 20px; }
 :is(#about, #rebuilding)::backdrop { background: #0004; }
 #rebuilding { width: min(480px, calc(100vw - 16px)); padding: 18px 8px 16px; }

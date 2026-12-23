@@ -33,7 +33,7 @@ Select lines in the code and click **Explain** to ask about them. Type a questio
 
 From lesson 2 on, a lesson begins with a short question about an earlier one, to answer in your head or in the chat. Say "Let me work it out" to be guided with questions and hints instead of getting the answer.
 
-Pick the agent and model under the message box. Only agents that are installed are offered.
+The button under the message box says who answers: the agent, its model and how long it thinks first. Click it to change them. Only agents that are installed are offered. Star the models you use often to find them under **Favorites**.
 
 ## Learn what changed
 
@@ -59,6 +59,7 @@ command = ["goose", "acp"]
 [[agent]]               # a change to a built-in one
 id = "opencode"
 model = "some/model"    # used if the agent offers it, until you pick another
+thinking = "high"       # the same, for how long it thinks first
 ```
 
 The built-in ids are `opencode`, `pi`, `omp`, `claude` and `codex`. To try an agent once, set `CODE_TUTOR_AGENT="my-agent --acp"` instead.

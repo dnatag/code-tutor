@@ -17,6 +17,8 @@ pub struct AgentKind {
     pub command: Vec<String>,
     /// Used until the learner picks a model. Without one, the agent uses its own default.
     pub model: Option<String>,
+    /// How long it thinks before it answers, in the same way.
+    pub thinking: Option<String>,
 }
 
 enum Start {
@@ -80,6 +82,7 @@ struct Entry {
     name: Option<String>,
     command: Option<Vec<String>>,
     model: Option<String>,
+    thinking: Option<String>,
 }
 
 impl AgentConfig {
@@ -123,6 +126,7 @@ impl AgentConfig {
                 name: entry.name.clone().unwrap_or_else(|| id.clone()),
                 command: command.ok_or_else(|| format!("\"{id}\" isn't built in, so it needs a command"))?,
                 model: entry.model.clone(),
+                thinking: entry.thinking.clone(),
             });
         }
         if let Some(id) = file.default.iter().chain(&file.hide).find(|id| !ids.contains(id.as_str())) {
@@ -161,6 +165,7 @@ pub fn installed_agents(path: &str, custom: Option<&str>, config: &AgentConfig) 
             name: own.and_then(|own| own.name.clone()).unwrap_or_else(|| known.name.to_owned()),
             command: own.and_then(|own| own.command.clone()).or_else(|| built_in(known))?,
             model: own.and_then(|own| own.model.clone()).or_else(|| known.model.map(str::to_owned)),
+            thinking: own.and_then(|own| own.thinking.clone()),
         })
     });
     let mut agents: Vec<AgentKind> = known.chain(config.added.iter().cloned()).collect();
@@ -173,7 +178,7 @@ fn custom_agent(line: &str) -> Option<AgentKind> {
     let command: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
     let file = Path::new(command.first()?).file_name()?.to_string_lossy();
     let name = file.strip_suffix(EXE_SUFFIX).unwrap_or(&file).to_owned();
-    Some(AgentKind { id: format!("custom:{}", command.join(" ")), name, command, model: None })
+    Some(AgentKind { id: format!("custom:{}", command.join(" ")), name, command, model: None, thinking: None })
 }
 
 #[cfg(test)]
@@ -225,11 +230,11 @@ mod tests {
 
     #[test]
     fn the_file_adds_agents_and_changes_built_in_ones() {
-        let config =
-            "[[agent]]\nid = 'goose'\ncommand = ['goose', 'acp']\n\n[[agent]]\nid = 'opencode'\nmodel = 'mine'";
+        let config = "[[agent]]\nid = 'goose'\ncommand = ['goose', 'acp']\n\n[[agent]]\nid = 'opencode'\nmodel = 'mine'\nthinking = 'max'";
         let found = agents(&["opencode"], None, config);
         assert_eq!(found[0].command, ["opencode", "acp"]);
         assert_eq!((found[0].name.as_str(), found[0].model.as_deref()), ("OpenCode", Some("mine")));
+        assert_eq!(found[0].thinking.as_deref(), Some("max"));
         assert_eq!((found[1].name.as_str(), found[1].command.join(" ").as_str()), ("goose", "goose acp"));
 
         let own_command = "[[agent]]\nid = 'claude'\ncommand = ['/opt/claude-acp']";

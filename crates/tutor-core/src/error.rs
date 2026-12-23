@@ -9,6 +9,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     #[error("Open a project first")]
     NoProject,
+    #[error("The project was closed")]
+    Closed,
     #[error("There is no folder at {0}")]
     NoFolder(String),
     #[error("There is no file at {0}")]
@@ -34,8 +36,8 @@ pub enum Error {
     AgentTimeout { name: String },
     #[error("{name} failed: {reason}")]
     Agent { name: String, reason: String },
-    #[error("This agent doesn't offer a choice of models")]
-    NoModels,
+    #[error("{0} doesn't offer that")]
+    NotOffered(String),
 
     #[error("Install Git first, to see what changed")]
     NoGit,
@@ -60,7 +62,7 @@ pub enum Error {
     LessonIsPermanent,
     #[error("Wait for this answer, or stop it first")]
     StillAnswering,
-    #[error("Wait for the current answer before changing the agent or model")]
+    #[error("Wait for the current answer before you change who answers")]
     AgentBusy,
 
     #[error("Could not {action}: {source}")]

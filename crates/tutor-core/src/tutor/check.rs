@@ -3,15 +3,18 @@
 //! with each of them before it goes into the lesson.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use agent_client_protocol::v1::schema::StopReason;
 use serde::{Deserialize, Serialize};
+use tokio::time::timeout;
 use ts_rs::TS;
+use uuid::Uuid;
 
 use super::{FAILED, STOPPED, Shared, State, Tutor};
 use crate::answer::Answer;
 use crate::change::links_of;
-use crate::store::Speaker;
+use crate::store::{Speaker, Talk};
 use crate::{Error, Event, Result, diagram, prompt};
 
 /// Something that a lesson said and that isn't so.
@@ -44,12 +47,24 @@ pub enum FactCheck {
 /// A check that isn't complete, by the id of its lesson.
 pub(super) enum Checking {
     Running {
+        /// Tells it from an earlier check of the same lesson, which may still be ending.
+        check: Uuid,
         /// Known once the agent is ready.
         session: Option<String>,
         answer: Answer,
     },
     Failed(String),
 }
+
+/// A check that has begun, and what it is about.
+pub(super) struct BegunCheck {
+    check: Uuid,
+    id: String,
+    lesson: String,
+}
+
+/// How long a reviewer may take. The next lesson waits for it.
+const LIMIT: Duration = Duration::from_secs(10 * 60);
 
 impl State {
     /// The text of a lesson, if it was written to the end.
@@ -75,35 +90,44 @@ impl State {
         })
     }
 
-    /// Returns the lesson to check, unless that is done or under way.
-    pub fn begin_check(&mut self, id: &str) -> Option<String> {
+    /// Begins to check a lesson, unless that is done or under way.
+    pub fn begin_check(&mut self, id: &str) -> Option<BegunCheck> {
         if self.closing || self.is_checking(id) || self.talk(id)?.corrections.is_some() {
             return None;
         }
         let lesson = self.lesson_text(id)?.to_owned();
-        self.checks.insert(id.to_owned(), Checking::Running { session: None, answer: Answer::default() });
-        Some(lesson)
+        let check = Uuid::new_v4();
+        self.checks.insert(id.to_owned(), Checking::Running { check, session: None, answer: Answer::default() });
+        Some(BegunCheck { check, id: id.to_owned(), lesson })
+    }
+
+    /// Whether this check still counts. It doesn't when the lesson is being written again or the project is closed.
+    fn is_under_way(&self, begun: &BegunCheck) -> bool {
+        let running = self.checks.get(&begun.id);
+        !self.closing && matches!(running, Some(Checking::Running { check, .. }) if *check == begun.check)
+    }
+
+    pub fn is_check(&self, session: &str) -> bool {
+        self.checks
+            .values()
+            .any(|check| matches!(check, Checking::Running { session: Some(own), .. } if own == session))
     }
 
     /// The answer of the check that has this session.
     pub fn check_in(&mut self, session: &str) -> Option<&mut Answer> {
         self.checks.values_mut().find_map(|check| match check {
-            Checking::Running { session: Some(own), answer } if own == session => Some(answer),
+            Checking::Running { session: Some(own), answer, .. } if own == session => Some(answer),
             _ => None,
         })
     }
 
     fn end_check(
         &mut self,
-        id: &str,
-        lesson: &str,
+        BegunCheck { id, lesson, .. }: &BegunCheck,
         checked: std::result::Result<Vec<Correction>, String>,
         has_code: impl Fn(&str) -> bool,
     ) {
         self.checks.remove(id);
-        if self.lesson_text(id) != Some(lesson) {
-            return; // It was written again meanwhile.
-        }
         let mut corrections = match checked {
             Ok(corrections) => corrections,
             Err(problem) => {
@@ -112,14 +136,24 @@ impl State {
             }
         };
         let text = apply(lesson, &mut corrections, has_code);
-        if let Some(planned) = self.saved.course.iter_mut().find(|planned| planned.id == id) {
+        if let Some(planned) = self.saved.course.iter_mut().find(|planned| planned.id == *id) {
             for correction in corrections.iter().filter(|correction| correction.applied) {
                 planned.title = planned.title.replace(&correction.says, &correction.instead);
             }
         }
+        if corrections.iter().any(|correction| correction.applied) {
+            // Also the sessions about some lines, which know the lesson from before.
+            let knows = |talk: &Talk| {
+                talk.session.is_some()
+                    && (talk.id == *id || (talk.lines.is_some() && self.lesson_of(talk).is_some_and(|it| it.id == *id)))
+            };
+            let told_wrong: Vec<bool> = self.saved.talks.iter().map(knows).collect();
+            for (talk, wrong) in self.saved.talks.iter_mut().zip(told_wrong) {
+                talk.untold |= wrong;
+            }
+        }
         if let Some(talk) = self.talk_mut(id) {
             talk.messages[1].text = text;
-            talk.untold = !corrections.is_empty();
             talk.corrections = Some(corrections);
         }
     }
@@ -131,44 +165,61 @@ impl Tutor {
         if self.shared.state().planned(id).is_none() {
             return Err(Error::NoLesson);
         }
-        let lesson = self.shared.state().begin_check(id);
-        self.shared.launch_check(id, lesson);
+        let begun = self.shared.state().begin_check(id);
+        self.shared.launch_check(begun);
         Ok(())
     }
 }
 
 impl Shared {
-    pub(super) fn launch_check(self: &Arc<Self>, id: &str, lesson: Option<String>) {
-        let Some(lesson) = lesson else { return };
-        let (shared, id) = (Arc::clone(self), id.to_owned());
+    /// Forgets checks that no longer matter, and stops them.
+    pub(super) fn drop_checks(&self, goes: impl Fn(&str) -> bool) {
+        let mut state = self.state();
+        let State { checks, open, .. } = &mut *state;
+        for (_, check) in checks.extract_if(|lesson, _| goes(lesson)) {
+            if let Checking::Running { session: Some(session), .. } = check
+                && let Some(agent) = open.get(&session)
+            {
+                agent.cancel(&session).ok(); // Then it goes on for nothing, but nobody reads it.
+            }
+        }
+    }
+
+    pub(super) fn launch_check(self: &Arc<Self>, begun: Option<BegunCheck>) {
+        let Some(begun) = begun else { return };
+        let shared = Arc::clone(self);
         tokio::spawn(async move {
-            (shared.on_event)(Event::Changed { talk: id.clone() });
-            let checked = shared.check(&id, &lesson).await;
+            (shared.on_event)(Event::Changed { talk: begun.id.clone() });
+            let checked = shared.check(&begun).await;
             // The next lesson builds on this one, so it waited. Under the same lock, as at the end of a turn.
             let next = {
                 let mut state = shared.state();
-                state.end_check(&id, &lesson, checked, |link| shared.project.has_code(link));
+                if !state.is_under_way(&begun) {
+                    return;
+                }
+                state.end_check(&begun, checked, |link| shared.project.has_code(link));
                 state.begin_ahead()
             };
             shared.launch_ahead(next);
             if let Err(error) = shared.save().await {
-                shared.state().checks.insert(id.clone(), Checking::Failed(error.to_string()));
+                shared.state().checks.insert(begun.id.clone(), Checking::Failed(error.to_string()));
             }
-            (shared.on_event)(Event::Changed { talk: id });
+            (shared.on_event)(Event::Changed { talk: begun.id });
             (shared.on_event)(Event::Course);
         });
     }
 
     /// The error is for the learner.
-    async fn check(self: &Arc<Self>, id: &str, lesson: &str) -> std::result::Result<Vec<Correction>, String> {
+    async fn check(self: &Arc<Self>, begun: &BegunCheck) -> std::result::Result<Vec<Correction>, String> {
+        let lesson = &begun.lesson;
         let change = self.project.change().is_some();
         let request = prompt::check(self.project.root(), change, &self.state().background, lesson);
-        let mut found = self.ask_reviewer(id, request, read).await?;
+        let mut found = self.ask_reviewer(begun, request, read).await?;
         if !found.is_empty() {
             // Reviewers misread code too, and a false correction is worse than none. So another one, who
             // hasn't made up its mind, has to agree.
             let request = prompt::judge(self.project.root(), change, lesson, &found);
-            let accepted = self.ask_reviewer(id, request, accepted).await?;
+            let accepted = self.ask_reviewer(begun, request, accepted).await?;
             let mut number = 0;
             found.retain(|_| {
                 number += 1;
@@ -181,7 +232,7 @@ impl Shared {
     /// Asks in a session of its own. `read` gives None for an answer that isn't one.
     async fn ask_reviewer<T>(
         self: &Arc<Self>,
-        id: &str,
+        begun: &BegunCheck,
         request: String,
         read: impl Fn(&str) -> Option<T>,
     ) -> std::result::Result<T, String> {
@@ -190,12 +241,26 @@ impl Shared {
             let made = agent.create().await?;
             let session = made.id.clone();
             self.prepare(&agent, made).await?;
-            let running = Checking::Running { session: Some(session.clone()), answer: Answer::default() };
-            self.state().checks.insert(id.to_owned(), running);
-            let ended = agent.prompt(&session, request).await;
+            {
+                let mut state = self.state();
+                if !state.is_under_way(begun) {
+                    state.open.remove(&session);
+                    return Ok(None);
+                }
+                let (check, session) = (begun.check, Some(session.clone()));
+                state.checks.insert(begun.id.clone(), Checking::Running { check, session, answer: Answer::default() });
+            }
+            let ended = timeout(LIMIT, agent.prompt(&session, request)).await;
+            if ended.is_err() {
+                agent.cancel(&session)?;
+            }
             let mut state = self.state();
             state.open.remove(&session);
-            Ok::<_, Error>(match (ended?, state.checks.get(id)) {
+            let ended = ended.map_err(|_| Error::AgentTimeout { name: agent.kind().name.clone() })??;
+            if !state.is_under_way(begun) {
+                return Ok(None);
+            }
+            Ok::<_, Error>(match (ended, state.checks.get(&begun.id)) {
                 (StopReason::EndTurn, Some(Checking::Running { answer, .. })) => Some(answer.text()),
                 _ => None,
             })
@@ -230,12 +295,25 @@ fn read(answer: &str) -> Option<Vec<Correction>> {
             }
             None => line,
         };
-        if let (Some(part), Some(last)) = (part, found.last_mut()) {
+        if let (Some(at), Some(last)) = (part, found.last_mut()) {
+            if at == 2 && line.trim().is_empty() && !last[at].trim().is_empty() {
+                part = None; // What follows is no longer the new text.
+                continue;
+            }
+            let part = at;
             last[part].push_str(line);
             last[part].push('\n');
         }
     }
-    if found.is_empty() && !answer.contains("ALL RIGHT") {
+    if found.is_empty() {
+        let line = |line: &str| line.trim_end_matches(['*', '.', ' ']).to_lowercase();
+        let all_right =
+            answer.lines().map(line).any(|line| line.ends_with("all right") && !line.ends_with("not all right"));
+        return all_right.then(Vec::new);
+    }
+    // A part may be missing. Without the new text, the old one would be deleted.
+    found.retain(|parts| parts.iter().all(|part| !part.trim().is_empty()));
+    if found.is_empty() {
         return None;
     }
     let corrections = found.into_iter().map(|parts| {
@@ -246,7 +324,7 @@ fn read(answer: &str) -> Option<Vec<Correction>> {
         };
         Correction { says, because, instead, applied: false }
     });
-    Some(corrections.filter(|found| !found.says.is_empty() && found.says != found.instead).collect())
+    Some(corrections.filter(|found| found.says != found.instead).collect())
 }
 
 /// The numbers of the corrections that the second reviewer agrees with. None when it judged nothing.
@@ -275,7 +353,7 @@ fn apply(lesson: &str, corrections: &mut [Correction], has_code: impl Fn(&str) -
     for correction in corrections {
         let Correction { says, instead, applied, .. } = correction;
         let better = text.replace(says.as_str(), instead);
-        let links_work = links_of(instead).all(|link| says.contains(link) || has_code(link));
+        let links_work = links_of(&better).all(|link| links_of(&text).any(|old| old == link) || has_code(link));
         let problems = |text: &str| diagram::check(text, &has_code).problems.len();
         *applied = better != text && links_work && problems(&better) <= problems(&text);
         if *applied {
@@ -300,6 +378,10 @@ mod tests {
         assert_eq!((found[1].says.as_str(), found[1].because.as_str()), ("[a.rs:1](a.rs:1)", "it is\nlower."));
         assert_eq!(read("Fine. ALL RIGHT").unwrap(), []);
         assert_eq!(read("I had no time."), None);
+        assert_eq!(read("This is not all right."), None);
+        assert_eq!(read("SAYS: a\nWRONG BECAUSE: b"), None, "nothing to put there");
+        let found = read("SAYS: a\nWRONG BECAUSE: b\nINSTEAD: c\n\nI read every file.").unwrap();
+        assert_eq!(found[0].instead, "c");
     }
 
     #[test]

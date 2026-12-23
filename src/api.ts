@@ -13,7 +13,7 @@ import type { FileInChange } from "./bindings/FileInChange";
 import type { FoundChange } from "./bindings/FoundChange";
 import type { Lesson } from "./bindings/Lesson";
 import type { Lines } from "./bindings/Lines";
-import type { Models } from "./bindings/Models";
+import type { AgentOptions } from "./bindings/AgentOptions";
 import type { Numbers } from "./bindings/Numbers";
 import type { Overview } from "./bindings/Overview";
 import type { Progress } from "./bindings/Progress";
@@ -25,7 +25,7 @@ import type { SourceFile } from "./bindings/SourceFile";
 import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
-export type { ChangeInfo, ChangeLesson, Diagram, FactCheck, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Source };
+export type { AgentOptions, ChangeInfo, ChangeLesson, Diagram, FactCheck, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Source };
 export type { Conversation, Lesson, Overview, Progress, Question, RecentProject, SourceFile, Thread };
 
 export const api = {
@@ -52,9 +52,9 @@ export const api = {
     invoke<Thread>("explain", { lines, question, lesson }),
   stop: (talk: string) => invoke<void>("stop", { talk }),
   remove: (talk: string) => invoke<void>("remove", { talk }),
-  models: () => invoke<Models>("models"),
-  useModel: (model: string) => invoke<void>("use_model", { model }),
-  useAgent: (agent: string) => invoke<void>("use_agent", { agent }),
+  agentOptions: (agent: string) => invoke<AgentOptions>("agent_options", { agent }),
+  chooseAgent: (agent: string, model: string | null, thinking: string | null) =>
+    invoke<void>("choose_agent", { agent, model, thinking }),
   useBackground: (text: string) => invoke<string>("use_background", { text }),
   /** Unfinished work in the project's repository, and the lessons about it. */
   changes: () => invoke<ChangeList>("changes"),

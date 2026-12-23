@@ -13,7 +13,7 @@ export function connectRebuild(change: ChangeInfo | null) {
   $("rebuild").onclick = () => {
     title.textContent = change ? "This lesson, from the newest version" : openLessonName();
     note.textContent = change
-      ? "Copies the change again. This lesson stays under What changed."
+      ? "If the work has moved on, that becomes a new lesson, and this one stays under What changed."
       : "Removes its chat and the questions you asked about the code in it.";
     dialog.showModal();
   };
@@ -31,6 +31,9 @@ export function connectRebuild(change: ChangeInfo | null) {
     lesson.disabled = course.disabled = false;
   };
   lesson.onclick = () =>
-    rebuild(() => (change ? api.teachChange(change.source, change.base) : api.rebuildLesson(openLesson()!)));
+    rebuild(async () => {
+      if (change && !(await api.changeIsCurrent())) await api.teachChange(change.source, change.base);
+      else await api.rebuildLesson(openLesson()!);
+    });
   course.onclick = () => rebuild(api.rebuildCourse);
 }

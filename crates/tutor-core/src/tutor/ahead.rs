@@ -81,6 +81,7 @@ impl State {
         let reading = self.reading()?;
         // The next lesson can't build on one that is still being written, and that one's end calls this again.
         if self.closing
+            || self.choosing
             || self.one_lesson
             || self.is_working_ahead()
             || self.turns.contains_key(&reading.id)

@@ -78,6 +78,9 @@ pub(crate) struct Saved {
     /// The model picked for each agent.
     #[serde(default)]
     pub models: std::collections::BTreeMap<String, String>,
+    /// The thinking level picked for each agent.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub thinking: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub course: Vec<Planned>,
     /// The lesson that was opened last.
@@ -212,11 +215,12 @@ mod tests {
         let (file, saved) = store.find(&projects[0]).await.unwrap();
         assert!(saved.is_none());
         let root = projects[0].root().to_owned();
-        let models = Default::default();
+        let (models, thinking) = Default::default();
         file.save(&Saved {
             root,
             agent: "pi".into(),
             models,
+            thinking,
             course: vec![],
             reading: None,
             talks: vec![],

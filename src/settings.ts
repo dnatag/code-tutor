@@ -1,14 +1,12 @@
-// What the learner can choose: agent, model, background, and how the page is divided.
+// What the learner can choose: who answers, their background, and how the page is divided.
 import { api, type Overview } from "./api";
 import { $, report } from "./dom";
-import { pick } from "./picker";
+import { connectAssistants, nameOf } from "./assistants";
 
 let overview: Overview;
 
 function draw() {
-  const agent = overview.agents.find((choice) => choice.value === overview.agent);
-  $("agent").textContent = agent?.name ?? overview.agent;
-  $("model").textContent = overview.model?.split("/").at(-1) ?? "Default model";
+  $("assistant").textContent = nameOf(overview);
 }
 
 /** Shows the agent and model in use, which may turn out to be another than the one asked for. */
@@ -24,14 +22,7 @@ export async function saveBackground(text: string) {
 export function connectSettings(project: Overview) {
   overview = project;
   draw();
-  const agent = $("agent");
-  const model = $("model");
-  agent.onclick = () =>
-    pick(agent, "Choose an agent", async () => ({ current: overview.agent, choices: overview.agents }), (value) =>
-      api.useAgent(value).then(reloadSettings).catch(report),
-    );
-  model.onclick = () =>
-    pick(model, "Choose a model", api.models, (value) => api.useModel(value).then(reloadSettings).catch(report));
+  connectAssistants(() => overview, reloadSettings);
 
   const about = $<HTMLDialogElement>("about");
   const known = $<HTMLInputElement>("known");

@@ -1,14 +1,35 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "identifier": "io.github.dnatag.code-tutor.e2e",
-  "build": { "beforeBuildCommand": "npm run build -- --mode e2e" },
+  "build": {
+    "beforeBuildCommand": "npm run build -- --mode e2e"
+  },
   "app": {
     "withGlobalTauri": true,
     "security": {
       "capabilities": [
         "main",
-        { "identifier": "e2e", "windows": ["main"], "permissions": ["wdio:default", "wdio-webdriver:default"] }
+        {
+          "identifier": "e2e",
+          "windows": [
+            "main"
+          ],
+          "permissions": [
+            "wdio:default",
+            "wdio-webdriver:default"
+          ]
+        }
       ]
-    }
+    },
+    "windows": [
+      {
+        "title": "code-tutor",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 760,
+        "minHeight": 480,
+        "incognito": true
+      }
+    ]
   }
 }

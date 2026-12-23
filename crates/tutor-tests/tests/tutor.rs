@@ -112,7 +112,7 @@ async fn an_answer_can_be_stopped() {
     let writing = |tutor: &Tutor| tutor.conversation("lesson").live.is_some_and(|live| !live.text.is_empty());
     app.until("some text", writing).await;
     assert!(matches!(app.tutor.say("lesson", "Hello?").await, Err(Error::StillAnswering)));
-    assert!(matches!(app.tutor.use_model("large").await, Err(Error::AgentBusy)));
+    assert!(matches!(app.tutor.choose(&app.tutor.overview().agent, Some("large"), None).await, Err(Error::AgentBusy)));
     app.tutor.stop("lesson").unwrap();
     assert_eq!(app.answer("lesson").await, "Thinking about it\n\n*Stopped.*");
 }
@@ -142,18 +142,45 @@ async fn an_agent_that_needs_a_sign_in_says_so() {
 }
 
 #[tokio::test]
-async fn the_chosen_model_is_used_now_and_after_a_restart() {
+async fn the_chosen_model_and_thinking_are_used_now_and_after_a_restart() {
     let mut app = App::new("").await;
     app.start().await;
-    let models = app.tutor.models().await.unwrap();
-    assert_eq!(models.current.as_deref(), Some("small"));
-    assert_eq!(models.choices.len(), 2);
-    app.tutor.use_model("large").await.unwrap();
-    assert_eq!(app.say("lesson", "Next").await, "Answered with the large model.");
+    let agent = app.tutor.overview().agent;
+    let options = app.tutor.options(&agent).await.unwrap();
+    assert_eq!(options.model.unwrap().current, "small");
+    assert_eq!(options.thinking.unwrap().choices.len(), 2);
+    assert!(matches!(app.tutor.choose(&agent, None, Some("max")).await, Err(Error::NotOffered(_))));
+
+    app.tutor.choose(&agent, Some("large"), None).await.unwrap();
+    assert_eq!(app.tutor.options(&agent).await.unwrap().thinking.unwrap().choices.len(), 3, "the model decides");
+    app.tutor.choose(&agent, None, Some("max")).await.unwrap();
+    assert_eq!(app.say("lesson", "Next").await, "Answered with the large model and max thinking.");
+    let in_use = |app: &App| (app.tutor.overview().model.unwrap(), app.tutor.overview().thinking.unwrap());
+    assert_eq!(in_use(&app), ("Large".into(), "Max".into()));
+
     app.restart().await;
-    assert_eq!(app.tutor.overview().model.as_deref(), Some("large"));
+    assert_eq!(in_use(&app), ("large".into(), "max".into()), "the agent hasn't told the names yet");
+    assert_eq!(app.say("lesson", "Next").await, "Answered with the large model and max thinking.");
+
+    app.tutor.choose(&agent, Some("small"), None).await.unwrap();
+    assert_eq!(app.say("lesson", "Next").await, "Answered with the small model.");
+    assert_eq!(in_use(&app), ("Small".into(), "High".into()), "it can't think at the chosen level");
+    assert!(matches!(app.tutor.choose("none", None, None).await, Err(Error::UnknownAgent)));
+}
+
+#[tokio::test]
+async fn looking_at_another_agent_changes_nothing() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    app.add_agent("mine", "small");
+    app.restart().await;
+    let before = app.tutor.overview();
+    app.tutor.options("mine").await.unwrap();
+    assert_eq!(app.tutor.overview(), before);
+    app.tutor.choose("mine", Some("large"), None).await.unwrap();
+    assert_eq!(app.tutor.overview().agent, "mine");
     assert_eq!(app.say("lesson", "Next").await, "Answered with the large model.");
-    assert!(matches!(app.tutor.use_agent("none").await, Err(Error::UnknownAgent)));
 }
 
 #[tokio::test]
@@ -163,14 +190,14 @@ async fn an_agent_from_the_file_teaches_with_its_model() {
     app.settled().await;
     app.add_agent("mine", "large");
     app.restart().await;
-    app.tutor.use_agent("mine").await.unwrap();
+    app.tutor.choose("mine", None, None).await.unwrap();
     assert_eq!(app.say("lesson", "Next").await, "Answered with the large model.");
-    assert_eq!(app.tutor.overview().model.as_deref(), Some("large"));
+    assert_eq!(app.tutor.overview().model.as_deref(), Some("Large"));
 
     app.add_agent("mine", "gone");
     app.restart().await;
     assert_eq!(app.say("lesson", "Next").await, "Answered with the small model.");
-    assert_eq!(app.tutor.overview().model.as_deref(), Some("small"), "the page shows the model that answers");
+    assert_eq!(app.tutor.overview().model.as_deref(), Some("Small"), "the page shows the model that answers");
 }
 
 #[tokio::test]
@@ -286,18 +313,19 @@ async fn work_ahead_never_stands_in_the_learners_way() {
     assert_eq!(app.say("lesson", "Hm").await, "Answered with the small model.");
     let thinking = |tutor: &Tutor| tutor.conversation("plan").live.is_some_and(|live| !live.text.is_empty());
     app.until("the plan", thinking).await;
-    app.tutor.use_model("large").await.unwrap();
+    app.tutor.choose(&app.tutor.overview().agent, Some("large"), None).await.unwrap();
     app.settled().await;
     assert_eq!(app.progress(), [Progress::Started, Progress::Ready], "the plan started again with the new model");
 }
 
 #[tokio::test]
 async fn work_ahead_goes_on_when_the_model_cannot_be_changed() {
-    let mut app = App::new("--slow-plan").await;
+    let mut app = App::new("--slow-plan --broken-model").await;
     app.start().await;
     let thinking = |tutor: &Tutor| tutor.conversation("plan").live.is_some_and(|live| !live.text.is_empty());
     app.until("the plan", thinking).await;
-    assert!(matches!(app.tutor.use_model("none").await, Err(Error::Agent { .. })));
+    let agent = app.tutor.overview().agent;
+    assert!(matches!(app.tutor.choose(&agent, Some("broken"), None).await, Err(Error::Agent { .. })));
     app.settled().await;
     assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
 }
@@ -438,6 +466,58 @@ async fn a_check_that_fails_can_be_done_again() {
     assert_eq!(app.progress().len(), 2, "the course goes on");
     app.tutor.check_lesson("lesson").unwrap();
     assert_eq!(check(&app), Some(FactCheck::Running));
+}
+
+#[tokio::test]
+async fn questions_asked_before_the_check_hear_about_it_too() {
+    let mut app = App::new("--no-check --wrong").await;
+    app.start().await;
+    app.settled().await;
+    let thread = app.tutor.explain(body_of_add(), &Question::Own("echo".into()), Some("lesson")).await.unwrap();
+    app.answer(&thread.id).await;
+    app.tutor.check_lesson("lesson").unwrap();
+    app.settled().await;
+    let told = app.say(&thread.id, "echo").await;
+    assert!(told.contains("Now: it adds two small numbers."), "{told}");
+    assert!(!told.contains("Now: y"), "the learner doesn't see that one: {told}");
+    assert!(!app.say(&thread.id, "echo").await.contains("The learner sees it corrected"));
+}
+
+#[tokio::test]
+async fn a_lesson_written_again_gets_its_own_check() {
+    let mut app = App::new("--slow-check").await;
+    app.start().await;
+    app.until("the plan", |tutor| !tutor.overview().planning).await;
+    assert_eq!(app.tutor.conversation("lesson").check, Some(FactCheck::Running));
+    app.tutor.rebuild_lesson("lesson").await.unwrap();
+    app.answer("lesson").await;
+    app.settled().await;
+    assert_eq!(app.tutor.conversation("lesson").check, Some(FactCheck::Done { corrections: vec![] }));
+    assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
+}
+
+#[tokio::test]
+async fn a_lesson_written_ahead_goes_with_the_one_before_it() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    let second = app.tutor.overview().course[1].id.clone();
+    app.tutor.rebuild_lesson("lesson").await.unwrap();
+    assert!(app.tutor.conversation(&second).messages.is_empty());
+    app.answer("lesson").await;
+    app.settled().await;
+    assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
+}
+
+#[tokio::test]
+async fn a_course_in_another_order_can_start_again() {
+    let (mut app, _) = App::studied("").await;
+    app.say("lesson", "turn it around").await;
+    assert_eq!(app.tutor.overview().course[1].id, "lesson");
+    app.tutor.rebuild_course().await.unwrap();
+    app.answer("lesson").await;
+    app.settled().await;
+    assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
 }
 
 #[tokio::test]

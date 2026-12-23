@@ -151,6 +151,12 @@ async fn only_the_file_that_a_lesson_links_to_is_in_it() {
     let files = app.tutor.overview().change.unwrap().files;
     let linked: Vec<_> = files.iter().filter(|file| file.in_lesson).map(|file| file.path.as_str()).collect();
     assert_eq!(linked, ["src/lib.rs"]);
+
+    app.settled().await;
+    app.say("lesson", "echo").await;
+    app.tutor.rebuild_lesson("lesson").await.unwrap();
+    assert!(app.answer("lesson").await.starts_with("# What happens to a large sum?"));
+    assert_eq!(app.tutor.conversation("lesson").messages.len(), 2);
 }
 
 #[cfg(unix)]

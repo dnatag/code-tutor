@@ -32,5 +32,6 @@ pub use prompt::Question;
 pub use sandbox::can_sandbox;
 pub use store::{Lines, Message, RecentProject, Speaker, Store};
 pub use tutor::{
-    Answering, Choice, Conversation, Correction, Event, FactCheck, Models, Overview, Settings, Thread, Tutor,
+    AgentOptions, Answering, Choice, Conversation, Correction, Event, FactCheck, Overview, Setting, Settings, Thread,
+    Tutor,
 };

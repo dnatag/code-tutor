@@ -4,13 +4,13 @@
 use std::path::Path;
 
 use tutor_core::{
-    AgentConfig, Changes, FactCheck, FoundChange, Lines, Project, Question, Settings, Source, Store, Tutor,
-    installed_agents, shell_path,
+    AgentConfig, AgentOptions, Changes, FactCheck, FoundChange, Lines, Project, Question, Settings, Source, Store,
+    Tutor, installed_agents, shell_path,
 };
 
 #[tokio::test]
 #[ignore = "needs real agents, and may download their adapters"]
-async fn every_installed_agent_starts_and_lists_its_models() {
+async fn every_installed_agent_starts_and_lists_its_options() {
     let folder = tempfile::tempdir().unwrap();
     let search_path = shell_path().await;
     let agents = installed_agents(&search_path, None, &AgentConfig::default());
@@ -24,8 +24,15 @@ async fn every_installed_agent_starts_and_lists_its_models() {
             on_event: Box::new(|_| {}),
         };
         let tutor = Tutor::open(Project::open(folder.path()).unwrap(), settings).await.unwrap();
-        match tutor.models().await {
-            Ok(models) => println!("{}: {} models, now {:?}", agent.name, models.choices.len(), models.current),
+        match tutor.options(&agent.id).await {
+            Ok(AgentOptions { model: Some(model), thinking }) => {
+                let levels =
+                    thinking.map(|levels| levels.choices.into_iter().map(|level| level.name).collect::<Vec<_>>());
+                let names: Vec<_> = model.choices.iter().take(4).map(|choice| &choice.name).collect();
+                println!("{}: {} models, now {}, like {names:?}", agent.name, model.choices.len(), model.current);
+                println!("    thinking: {levels:?}");
+            }
+            Ok(options) => failed.push(format!("{}: {options:?}", agent.name)),
             Err(error) => failed.push(format!("{}: {error}", agent.name)),
         }
         tutor.close().await.unwrap();

@@ -6,9 +6,11 @@
 mod ahead;
 mod check;
 mod diagrams;
+mod options;
 mod rebuild;
 
 pub use check::{Correction, FactCheck};
+pub use options::{AgentOptions, Choice, Setting};
 pub(crate) use rebuild::Replaced;
 
 use std::collections::HashMap;
@@ -25,7 +27,7 @@ use uuid::Uuid;
 
 use self::ahead::PLAN;
 use self::check::Checking;
-use crate::acp::{Agent, ModelSetting, OnProgress, Progress, Session, Workplace};
+use crate::acp::{Agent, OnProgress, Progress, Workplace};
 use crate::answer::Answer;
 use crate::change::Change;
 use crate::course::{self, FIRST_LESSON, Planned};
@@ -83,26 +85,6 @@ pub struct Thread {
     pub lines: Lines,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[ts(export)]
-pub struct Choice {
-    pub value: String,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
-#[ts(export)]
-pub struct Models {
-    pub current: Option<String>,
-    pub choices: Vec<Choice>,
-}
-
-impl Models {
-    fn offers(&self, model: &str) -> bool {
-        self.choices.iter().any(|choice| choice.value == model)
-    }
-}
-
 /// What the page needs to show a project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
@@ -118,7 +100,9 @@ pub struct Overview {
     /// Whether the system stops agents from changing the project.
     pub sandboxed: bool,
     pub agent: String,
+    /// The names of the model and thinking level in use, if known.
     pub model: Option<String>,
+    pub thinking: Option<String>,
     pub agents: Vec<Choice>,
     pub threads: Vec<Thread>,
     /// Set when this is a lesson about a change, and not a course.
@@ -170,11 +154,13 @@ struct State {
     /// Sessions that are ready to use, by session id.
     open: HashMap<String, Arc<Agent>>,
     /// What each agent last offered, by agent id.
-    models: HashMap<String, ModelSetting>,
+    options: HashMap<String, AgentOptions>,
     /// Checks of lessons that are under way or failed.
     checks: HashMap<String, Checking>,
     /// Set when the project is being closed, so that nothing new begins.
     closing: bool,
+    /// Set while who answers is being changed, so that nothing begins with the old choice.
+    choosing: bool,
 }
 
 struct Turn {
@@ -237,20 +223,6 @@ impl State {
         true
     }
 
-    /// The model that the learner picked, or else the one that the agent is set up with.
-    fn wanted_model(&self, kind: &AgentKind) -> Option<String> {
-        self.saved.models.get(&kind.id).or(kind.model.as_ref()).cloned()
-    }
-
-    /// The wanted model, unless the agent turned out not to offer it and uses another one.
-    fn model_in_use(&self, kind: &AgentKind) -> Option<String> {
-        let wanted = self.wanted_model(kind)?;
-        match self.models.get(&kind.id) {
-            Some(setting) if !setting.models.offers(&wanted) => setting.models.current.clone(),
-            _ => Some(wanted),
-        }
-    }
-
     fn is_open(&self, session: &str, agent: &Arc<Agent>) -> bool {
         self.open.get(session).is_some_and(|owner| Arc::ptr_eq(owner, agent))
     }
@@ -311,6 +283,7 @@ impl Tutor {
             root: project.root().to_owned(),
             agent: first.id.clone(),
             models: Default::default(),
+            thinking: Default::default(),
             course: Vec::new(),
             reading: None,
             talks: Vec::new(),
@@ -327,9 +300,10 @@ impl Tutor {
             background,
             turns: HashMap::new(),
             open: HashMap::new(),
-            models: HashMap::new(),
+            options: HashMap::new(),
             checks: HashMap::new(),
             closing: false,
+            choosing: false,
         };
         Ok(Self {
             shared: Arc::new(Shared {
@@ -351,6 +325,7 @@ impl Tutor {
         let state = self.shared.state();
         let agent = &state.saved.agent;
         let kind = self.shared.kinds.iter().find(|kind| kind.id == *agent);
+        let (model, thinking) = kind.map(|kind| state.in_use(kind)).unwrap_or_default();
         let threads = state
             .saved
             .talks
@@ -373,7 +348,8 @@ impl Tutor {
             background: state.background.clone(),
             sandboxed: can_sandbox(),
             agent: agent.clone(),
-            model: kind.and_then(|kind| state.model_in_use(kind)),
+            model,
+            thinking,
             agents: self
                 .shared
                 .kinds
@@ -539,55 +515,6 @@ impl Tutor {
         Ok(background)
     }
 
-    pub async fn use_agent(&self, id: &str) -> Result<()> {
-        if !self.shared.kinds.iter().any(|kind| kind.id == id) {
-            return Err(Error::UnknownAgent);
-        }
-        if self.shared.state().is_answering_learner() {
-            return Err(Error::AgentBusy);
-        }
-        self.shared.stop_ahead().await?;
-        self.shared.state().saved.agent = id.to_owned();
-        self.shared.work_ahead();
-        self.shared.save().await
-    }
-
-    /// The models the current agent offers. May have to start it.
-    pub async fn models(&self) -> Result<Models> {
-        Ok(self.shared.model_setting().await?.map(|(_, setting)| setting.models).unwrap_or_default())
-    }
-
-    pub async fn use_model(&self, model: &str) -> Result<()> {
-        if self.shared.state().is_answering_learner() {
-            return Err(Error::AgentBusy);
-        }
-        self.shared.stop_ahead().await?;
-        let changed = self.change_model(model).await;
-        self.shared.work_ahead(); // Also with the old model, when the change failed.
-        changed?;
-        self.shared.save().await
-    }
-
-    async fn change_model(&self, model: &str) -> Result<()> {
-        let (agent, mut setting) = self.shared.model_setting().await?.ok_or(Error::NoModels)?;
-        let sessions: Vec<String> = {
-            let state = self.shared.state();
-            let sessions = state.saved.talks.iter().filter_map(|talk| talk.session.clone());
-            sessions.filter(|session| state.is_open(session, &agent)).collect()
-        };
-        for session in sessions {
-            setting = agent.use_model(&session, &setting, model).await?;
-        }
-        setting.models.current = Some(model.to_owned());
-        {
-            let mut state = self.shared.state();
-            let id = agent.kind().id.clone();
-            state.saved.models.insert(id.clone(), model.to_owned());
-            state.models.insert(id, setting);
-        }
-        Ok(())
-    }
-
     /// Stops every answer and agent, and saves.
     pub async fn close(&self) -> Result<()> {
         {
@@ -744,7 +671,7 @@ impl Shared {
             };
             let (ahead, worked, planned) =
                 (state.is_ahead(id), problem.is_none(), turn.course.is_some() && !turn.cancelled);
-            let rebuilt = state.saved.replaced.as_ref().filter(|replaced| replaced.lesson == id);
+            let rebuilt = state.saved.replaced.as_ref().filter(|replaced| replaced.lesson.id == id);
             let new_course = worked && rebuilt.is_some_and(|replaced| replaced.course.is_some());
             let failed_again = !worked && rebuilt.is_some();
             let earlier = "This is still the earlier version, because writing it again failed.";
@@ -776,15 +703,18 @@ impl Shared {
             (if go_on { state.begin_ahead() } else { None }, new_course, failed_again, check)
         };
         let (next, new_course, restored, check) = next;
-        // Before the plan, which reads them. They are about the course that was replaced.
-        let cleared = if new_course { self.clear_notes().await } else { Ok(()) };
+        let mut problem = self.save().await.err().map(|error| format!("**This answer isn't saved.** {error}."));
+        // The notes are about the course that was replaced. After saving, because until then it may come back, and
+        // before the plan, which reads them.
+        if new_course && problem.is_none() {
+            problem = self.clear_notes().await.err().map(|error| format!("{error}."));
+        }
         self.turn_ended.notify_waiters();
         self.launch_ahead(next);
-        self.launch_check(id, check);
-        if let Err(error) = cleared.and(self.save().await)
+        self.launch_check(check);
+        if let Some(text) = problem
             && let Some(talk) = self.state().talk_mut(id)
         {
-            let text = format!("**This answer isn't saved.** {error}.");
             talk.messages.push(Message { from: Speaker::Tutor, text });
         }
         (self.on_event)(Event::Changed { talk: id.to_owned() });
@@ -810,7 +740,7 @@ impl Shared {
     async fn ask(self: &Arc<Self>, id: &str, text: String) -> Result<StopReason> {
         let Ready { agent, session, fresh } = self.session_for(id).await?;
         let notes_file = self.notes_file().await?;
-        let (prompt, background) = {
+        let (prompt, background, untold) = {
             let mut state = self.state();
             let background = state.background.clone();
             let turn = state.turns.get_mut(id).ok_or(Error::NoConversation)?;
@@ -835,15 +765,19 @@ impl Shared {
                 news.into_iter().flatten().collect::<Vec<_>>().join("\n\n")
             };
             // Before the answer, because the answer may change the course.
-            state.talk_mut(id).ok_or(Error::NoConversation)?.course = told;
-            (prompt, background)
+            let talk = state.talk_mut(id).ok_or(Error::NoConversation)?;
+            talk.course = told;
+            // Also before it, because a check may end meanwhile and find something new.
+            (prompt, background, std::mem::take(&mut talk.untold))
         };
-        let ended = agent.prompt(&session, prompt).await?;
+        let ended = agent.prompt(&session, prompt).await;
         if let Some(talk) = self.state().talk_mut(id) {
-            talk.background = Some(background);
-            talk.untold = false;
+            match ended {
+                Ok(_) => talk.background = Some(background),
+                Err(_) => talk.untold |= untold,
+            }
         }
-        Ok(ended)
+        ended
     }
 
     /// The first prompt of a session, with everything the agent missed.
@@ -925,11 +859,18 @@ impl Shared {
         Ok(Ready { agent, session, fresh })
     }
 
-    /// The agent in use, started if needed.
     async fn current_agent(self: &Arc<Self>) -> Result<Arc<Agent>> {
         let id = self.state().saved.agent.clone();
+        self.agent(&id).await
+    }
+
+    /// This agent, started if needed.
+    async fn agent(self: &Arc<Self>, id: &str) -> Result<Arc<Agent>> {
         let mut agents = self.agents.lock().await;
-        if let Some(agent) = agents.get(&id)
+        if self.state().closing {
+            return Err(Error::Closed); // Nobody would stop it.
+        }
+        if let Some(agent) = agents.get(id)
             && agent.is_running()
         {
             return Ok(Arc::clone(agent));
@@ -950,37 +891,7 @@ impl Shared {
             }
         });
         let agent = Arc::new(Agent::start(kind, &place, on_progress).await?);
-        agents.insert(id, Arc::clone(&agent));
+        agents.insert(id.to_owned(), Arc::clone(&agent));
         Ok(agent)
-    }
-
-    /// Remembers a session as ready, with the learner's model.
-    async fn prepare(&self, agent: &Arc<Agent>, session: Session) -> Result<()> {
-        let kind = agent.kind();
-        let wanted = self.state().wanted_model(kind);
-        let mut models = session.models;
-        if let (Some(setting), Some(wanted)) = (&models, wanted)
-            && setting.models.offers(&wanted)
-            && setting.models.current.as_ref() != Some(&wanted)
-        {
-            models = Some(agent.use_model(&session.id, setting, &wanted).await?);
-        }
-        let mut state = self.state();
-        state.open.insert(session.id, Arc::clone(agent));
-        if let Some(setting) = models {
-            state.models.insert(kind.id.clone(), setting);
-        }
-        Ok(())
-    }
-
-    /// The current agent's model setting. Agents list their models only once a session exists.
-    async fn model_setting(self: &Arc<Self>) -> Result<Option<(Arc<Agent>, ModelSetting)>> {
-        let agent = self.current_agent().await?;
-        if !self.state().models.contains_key(&agent.kind().id) {
-            let session = agent.create().await?;
-            self.prepare(&agent, session).await?;
-        }
-        let setting = self.state().models.get(&agent.kind().id).cloned();
-        Ok(setting.map(|setting| (agent, setting)))
     }
 }

@@ -4,7 +4,8 @@ use std::path::Path;
 
 use tauri::{AppHandle, State};
 use tutor_core::{
-    ChangeList, Conversation, Lines, Models, Overview, Question, RecentProject, Result, Source, SourceFile, Thread,
+    AgentOptions, ChangeList, Conversation, Lines, Overview, Question, RecentProject, Result, Source, SourceFile,
+    Thread,
 };
 
 use crate::desktop::Desktop;
@@ -102,18 +103,19 @@ pub async fn remove(app: AppHandle, desktop: State<'_, Desktop>, talk: &str) -> 
 }
 
 #[tauri::command]
-pub async fn models(app: AppHandle, desktop: State<'_, Desktop>) -> Result<Models> {
-    desktop.tutor(&app).await?.models().await
+pub async fn agent_options(app: AppHandle, desktop: State<'_, Desktop>, agent: &str) -> Result<AgentOptions> {
+    desktop.tutor(&app).await?.options(agent).await
 }
 
 #[tauri::command]
-pub async fn use_model(app: AppHandle, desktop: State<'_, Desktop>, model: &str) -> Result<()> {
-    desktop.tutor(&app).await?.use_model(model).await
-}
-
-#[tauri::command]
-pub async fn use_agent(app: AppHandle, desktop: State<'_, Desktop>, agent: &str) -> Result<()> {
-    desktop.tutor(&app).await?.use_agent(agent).await
+pub async fn choose_agent(
+    app: AppHandle,
+    desktop: State<'_, Desktop>,
+    agent: &str,
+    model: Option<&str>,
+    thinking: Option<&str>,
+) -> Result<()> {
+    desktop.tutor(&app).await?.choose(agent, model, thinking).await
 }
 
 #[tauri::command]

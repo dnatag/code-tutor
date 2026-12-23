@@ -63,10 +63,21 @@ describe("a course", () => {
     await expect($("#talk")).toHaveText(expect.stringContaining("Answered with the small model."));
   });
 
-  it("changes the model for the next answer", async () => {
-    await $("#model").click();
-    await $(".choice=Large").click();
-    await expect($("#model")).toHaveText("large");
+  it("changes the model and the thinking for the next answer", async () => {
+    await expect($("#assistant")).toHaveText("scripted-agent · Small · High");
+    await $("#assistant").click();
+    const model = $("#models").$("button*=Large");
+    await model.click();
+    await expect(model).toHaveAttribute("aria-pressed", "true");
+    await $("#levels").$("button=Max").click(); // Only the large model has it.
+    await expect($("#assistant")).toHaveText("scripted-agent · Large · Max");
+    await expect($("#assistants.busy")).not.toExist(); // It takes no clicks until then.
+    await $("#models .offer.at .star").click();
+    await $("#agents").$("button*=Favorites").click();
+    await expect($$("#models .offer")).toBeElementsArrayOfSize(1);
+    await browser.saveScreenshot(join(import.meta.dirname, "output", "assistants.png"));
+    await $("#models").$("button*=Large").click(); // The one in use, so there is nothing more to choose.
+    await expect($("#assistants")).not.toBeDisplayed();
   });
 
   it("stops an answer", async () => {

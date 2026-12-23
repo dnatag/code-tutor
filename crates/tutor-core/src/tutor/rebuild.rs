@@ -12,27 +12,31 @@ use crate::{Error, Result, prompt};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Replaced {
     /// The lesson being written. When it is complete, the rest of this isn't needed any more.
-    pub lesson: String,
-    done: bool,
+    pub lesson: Planned,
     /// Set when the whole course is replaced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub course: Option<Vec<Planned>>,
+    /// The lesson that was open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reading: Option<String>,
     talks: Vec<Talk>,
+    /// Where the talks were, because the transcript that a new session gets is in this order.
+    at: usize,
 }
 
 impl Saved {
     /// Brings back what a rebuild was replacing. Questions asked meanwhile stay.
     pub(super) fn restore(&mut self) {
-        let Some(Replaced { lesson, done, course, talks }) = self.replaced.take() else { return };
+        let Some(Replaced { lesson, course, reading, talks, at }) = self.replaced.take() else { return };
         let whole = course.is_some();
-        self.talks.retain(|talk| talk.lines.is_some() || (!whole && talk.id != lesson));
-        // First, because the transcript that a new session gets is in this order.
-        self.talks.splice(0..0, talks);
+        self.talks.retain(|talk| talk.lines.is_some() || (!whole && talk.id != lesson.id));
+        let at = at.min(self.talks.len());
+        self.talks.splice(at..at, talks);
         if let Some(course) = course {
             self.course = course;
-        }
-        for planned in self.course.iter_mut().filter(|planned| planned.id == lesson) {
-            planned.done = done;
+            self.reading = reading;
+        } else if let Some(planned) = self.course.iter_mut().find(|planned| planned.id == lesson.id) {
+            *planned = lesson;
         }
     }
 }
@@ -46,11 +50,19 @@ impl State {
         if busy || self.saved.replaced.is_some() {
             return Err(Error::StillAnswering);
         }
-        let done = self.saved.course[at].done;
+        // A lesson that was written ahead builds on the old one, and nobody has seen it.
+        for ahead in self.saved.course.iter_mut().filter(|lesson| !whole && lesson.prepared && lesson.id != id) {
+            ahead.prepared = false;
+            self.saved.talks.retain(|talk| talk.id != ahead.id);
+        }
+        let lesson = self.saved.course[at].clone();
+        let first = self.saved.talks.iter().position(&goes).unwrap_or_default();
         let talks = self.saved.talks.extract_if(.., |talk| goes(talk)).collect();
         let fresh = || vec![Planned::new(FIRST_LESSON, "")];
         let course = whole.then(|| std::mem::replace(&mut self.saved.course, fresh()));
-        self.saved.replaced = Some(Replaced { lesson: id.to_owned(), done, course, talks });
+        let at = if whole { 0 } else { at };
+        let reading = self.saved.reading.take();
+        self.saved.replaced = Some(Replaced { lesson, course, reading, talks, at: first });
         let lesson = &mut self.saved.course[at];
         (lesson.done, lesson.prepared) = (false, false);
         self.saved.reading = Some(id.to_owned());
@@ -75,19 +87,25 @@ impl Tutor {
         if self.shared.state().is_answering_learner() {
             return Err(Error::StillAnswering);
         }
-        self.shared.stop_ahead().await?;
-        let begun = self.rebuild(FIRST_LESSON, true).await;
-        if begun.is_err() {
-            self.shared.work_ahead();
-        }
-        begun
+        self.rebuild(FIRST_LESSON, true).await
     }
 
     async fn rebuild(&self, id: &str, whole: bool) -> Result<()> {
-        let request = self.shared.state().begin_again(id, whole)?;
-        let begun = self.answer(id, request).await;
+        self.shared.stop_ahead().await?;
+        let begun = self.shared.state().begin_again(id, whole);
+        let begun = match begun {
+            Ok(request) => {
+                self.shared.drop_checks(|lesson| whole || lesson == id);
+                let begun = self.answer(id, request).await;
+                if begun.is_err() {
+                    self.shared.state().saved.restore();
+                }
+                begun
+            }
+            Err(error) => Err(error),
+        };
         if begun.is_err() {
-            self.shared.state().saved.restore();
+            self.shared.work_ahead();
         }
         begun
     }
