@@ -44,7 +44,7 @@ impl Question {
         match self {
             Self::Summary => {
                 "Summarize these lines, in place of going line by line: what they do together and why the \
-                              code needs them, in at most three short sentences. No diagram."
+                              code needs them, in at most three short sentences."
                     .to_owned()
             }
             Self::LineByLine => "Explain these lines.".to_owned(),
@@ -62,16 +62,23 @@ impl Question {
 }
 
 /// Added to every message about some lines.
-pub(crate) fn side_rules() -> String {
+pub(crate) fn side_rules(can_draw: bool) -> String {
+    let drawing = if can_draw {
+        format!(
+            "\n\nMost answers need no diagram. Unless they ask for one, draw one only when the lines make different \
+             parts act on each other in at least four steps, such as calls and their answers, messages, or things that \
+             wait for each other. Then put one sequence diagram right after your first sentence, and don't repeat in \
+             words what it shows. To compare a few cases or values, use a small table with at most three \
+             columns.\n\n{}",
+            sequence_rules()
+        )
+    } else {
+        String::new()
+    };
     format!(
         "\n\n(From the code-tutor app: this is a side question, shown directly under these lines in the code. Answer \
          only this. Do not start with a link to these lines, do not continue the course, and do not touch the \
-         notes.\n\n\
-         Most answers need no diagram. Unless they ask for one, draw one only when the lines make different parts act \
-         on each other in at least four steps, such as calls and their answers, messages, or things that wait for each \
-         other. Then put one sequence diagram right after your first sentence, and don't repeat in words what it shows. \
-         To compare a few cases or values, use a small table with at most three columns.\n\n{})",
-        sequence_rules()
+         notes.{drawing})"
     )
 }
 
@@ -338,6 +345,11 @@ mod tests {
                 .starts_with("/p/a.md, lines 1 to 2, as the learner sees them:\n```\na\n```\n")
         );
         assert!(about_lines(Path::new("/p"), &lines("````js")).contains("\n`````\n````js\n`````"));
+    }
+
+    #[test]
+    fn a_summary_says_nothing_about_drawing() {
+        assert!(!side_rules(false).contains("diagram") && side_rules(true).contains("sequenceDiagram"));
     }
 
     #[test]

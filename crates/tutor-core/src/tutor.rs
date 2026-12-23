@@ -471,7 +471,7 @@ impl Tutor {
             let mut state = self.shared.state();
             state.begin(id, text.to_owned())?;
             let about_lines = state.talk(id).is_some_and(|talk| talk.lines.is_some());
-            if about_lines { format!("{text}{}", prompt::side_rules()) } else { text.to_owned() }
+            if about_lines { format!("{text}{}", prompt::side_rules(true)) } else { text.to_owned() }
         };
         self.answer(id, prompt).await
     }
@@ -485,7 +485,7 @@ impl Tutor {
             return Err(Error::EmptyMessage);
         }
         let about = prompt::about_lines(self.shared.project.root(), &lines);
-        let text = format!("{asked}\n\n{about}{}", prompt::side_rules());
+        let text = format!("{asked}\n\n{about}{}", prompt::side_rules(*question != Question::Summary));
         let id = Uuid::new_v4().to_string();
         {
             let mut state = self.shared.state();

@@ -43,7 +43,7 @@ pub struct Step {
 impl Sequence {
     /// Reads a Mermaid sequence diagram. The error says what to change, in words for the agent.
     pub(super) fn parse(source: &str) -> Result<Self, String> {
-        let lines = source.lines().map(|line| line.trim().trim_end_matches(';').trim_end());
+        let lines = source.lines().map(|line| without_end(line.trim()));
         let mut sequence = Self::default();
         for line in lines.filter(|line| !line.is_empty() && !line.starts_with("%%")).skip(1) {
             sequence.read(line)?;
@@ -55,6 +55,20 @@ impl Sequence {
     }
 
     fn read(&mut self, line: &str) -> Result<(), String> {
+        let (word, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        // Such a word can also be the short name of a part, with an arrow after it.
+        if !rest.trim_start().starts_with(['-', '<']) {
+            match word {
+                "create" => return self.read(rest.trim_start()),
+                "participant" | "actor" | "boundary" | "collections" | "control" | "database" | "entity" | "queue" => {
+                    let (id, label) = rest.split_once(" as ").map_or((rest, None), |(id, label)| (id, Some(label)));
+                    let id = id.split_once('@').map_or(id, |(id, _)| id); // After it comes how the part looks.
+                    self.add(&name(id)?, label.map(|label| plain(unquoted(label.trim()))));
+                    return Ok(());
+                }
+                _ => {}
+            }
+        }
         let (who, text) = line.split_once(':').map_or((line, None), |(who, text)| (who, Some(text)));
         let arrow = ARROWS.iter().find_map(|arrow| Some((*arrow, who.split_once(arrow)?)));
         if let (Some((arrow, (from, to))), Some(text)) = (arrow, text) {
@@ -67,14 +81,7 @@ impl Sequence {
             self.steps.push(Step { from, to, label: plain(&label), reply: arrow.contains("--"), link });
             return Ok(());
         }
-        let (word, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
         match word {
-            "participant" | "actor" => {
-                let (id, label) = rest.split_once(" as ").map_or((rest, None), |(id, label)| (id, Some(label)));
-                self.add(&name(id)?, label.map(|label| plain(label.trim().trim_matches('"'))));
-                Ok(())
-            }
-            "create" => self.read(rest),
             // How it looks, or how long a part is busy.
             "activate" | "deactivate" | "autonumber" | "destroy" | "title" | "title:" => Ok(()),
             "alt" | "and" | "box" | "break" | "critical" | "else" | "end" | "loop" | "Note" | "note" | "opt"
@@ -132,7 +139,7 @@ impl Sequence {
 /// As Mermaid, in the form that [`Sequence::parse`] can read.
 impl Display for Sequence {
     fn fmt(&self, out: &mut Formatter<'_>) -> fmt::Result {
-        let escaped = |text: &str| text.replace(';', "#59;");
+        let escaped = |text: &str| text.replace(';', "#59;").replace('"', "#quot;");
         writeln!(out, "sequenceDiagram")?;
         for Part { id, label } in &self.parts {
             writeln!(out, "  participant {id} as {}", escaped(label))?;
@@ -146,6 +153,19 @@ impl Display for Sequence {
         }
         Ok(())
     }
+}
+
+/// The line without a semicolon at its end, unless that belongs to one of Mermaid's codes, such as `#59;`.
+fn without_end(line: &str) -> &str {
+    let Some(rest) = line.strip_suffix(';') else { return line };
+    let code = rest
+        .rsplit_once('#')
+        .is_some_and(|(_, code)| !code.is_empty() && code.chars().all(|character| character.is_ascii_alphanumeric()));
+    if code { line } else { rest.trim_end() }
+}
+
+fn unquoted(text: &str) -> &str {
+    text.strip_prefix('"').and_then(|text| text.strip_suffix('"')).unwrap_or(text)
 }
 
 /// The name of a part, if it can be written again without being taken for something else.
@@ -219,6 +239,25 @@ mod tests {
     fn what_it_writes_can_be_read_again() {
         let sequence = Sequence::parse(GOOD).unwrap();
         assert_eq!(Sequence::parse(&sequence.to_string()).unwrap(), sequence);
+        let mut sequence = sequence;
+        sequence.parts[0].label = "\"One\" -> two: \"three\"".into();
+        sequence.parts[1].label = "Done;".into();
+        sequence.steps[1].label = "x = 1;".into();
+        assert_eq!(Sequence::parse(&sequence.to_string()).unwrap(), sequence);
+    }
+
+    #[test]
+    fn reads_every_way_to_name_a_part() {
+        for line in [
+            "participant D as Store",
+            "database D as \"Store\"",
+            "create queue D as Store;",
+            "participant D@{ \"type\": \"database\" } as Store",
+        ] {
+            let sequence = Sequence::parse(&format!("sequenceDiagram\n{line}\nD->>D: Wait")).unwrap();
+            assert_eq!(sequence.parts, [Part { id: "D".into(), label: "Store".into() }], "{line}");
+        }
+        assert_eq!(steps("database ->> actor: Rows")[0].from, "database");
     }
 
     #[test]

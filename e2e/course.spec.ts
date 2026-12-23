@@ -135,7 +135,7 @@ describe("a course", () => {
     await browser.saveScreenshot("e2e/output/asking.png");
     await $("#asking").$("button=Diagram").click();
     await expect($$(".thread .step")).toBeElementsArrayOfSize(10);
-    await expect($(".thread .names")).toHaveText(expect.stringContaining("Database"));
+    await expect($(".thread .names:last-child")).toHaveText(expect.stringContaining("Database"));
     await browser.saveScreenshot("e2e/output/sequence.png");
     // Also with little room for the code. What doesn't fit can be scrolled to.
     await browser.execute(() => document.documentElement.style.setProperty("--lesson", "62vw"));

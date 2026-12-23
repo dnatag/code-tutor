@@ -16,7 +16,9 @@ test("a link can't run code", () => {
 });
 
 test("only a diagram from the app is drawn", () => {
-  for (const text of ["not json", "{}", '"boxes"']) {
+  const lost = '{"parts":[],"steps":[{"from":"A","to":"A","label":"Wait","reply":false,"link":null}]}';
+  const script = '{"parts":[{"id":"A","label":"A"}],"steps":[{"from":"A","to":"A","label":"Wait","reply":false,"link":"javascript:alert(1)"}]}';
+  for (const text of ["not json", "null", "{}", '"boxes"', lost, script]) {
     expect(tutorSaid(`\`\`\`diagram\n${text}\n\`\`\``).querySelector("pre")?.textContent.trim()).toBe(text);
   }
   const sequence = { parts: [{ id: "A", label: "App" }], steps: [{ from: "A", to: "A", label: "Wait", reply: false, link: "a.rs:1" }] };

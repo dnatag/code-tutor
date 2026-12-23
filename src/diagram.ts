@@ -1,18 +1,30 @@
 import type { Diagram } from "./api";
 import { flowchartOf } from "./flowchart";
+import { placeOf } from "./links";
 import { sequenceOf } from "./sequence";
+
+type Flowchart = Extract<Diagram, { boxes: unknown }>;
+type Sequence = Extract<Diagram, { steps: unknown }>;
 
 /** Draws what Rust has read and checked. Null for any other text, because an agent may use the same name for a code
  *  block of its own. */
 export function drawingOf(text: string): HTMLElement | null {
-  let diagram: Partial<Record<string, unknown>> | null;
   try {
-    diagram = JSON.parse(text);
+    const { boxes, arrows, parts, steps } = JSON.parse(text) as Partial<Flowchart & Sequence>;
+    if (boxes && arrows && fits(boxes, arrows, boxes)) return flowchartOf({ boxes, arrows });
+    if (parts && steps && fits(parts, steps, steps)) return sequenceOf({ parts, steps });
   } catch {
-    return null;
+    // Not from Rust.
   }
-  const has = (...lists: string[]) => lists.every((list) => Array.isArray(diagram?.[list]));
-  if (has("boxes", "arrows")) return flowchartOf(diagram as Extract<Diagram, { boxes: unknown }>);
-  if (has("parts", "steps")) return sequenceOf(diagram as Extract<Diagram, { steps: unknown }>);
   return null;
+}
+
+type Way = { from: string; to: string };
+/** Whether everything leads from and to something that is there, and links only to code. */
+function fits(places: { id: string }[], ways: Way[], linked: { link: string | null }[]) {
+  const ids = new Set(places.map(({ id }) => id));
+  return (
+    ways.every(({ from, to }) => ids.has(from) && ids.has(to)) &&
+    linked.every(({ link }) => link === null || placeOf(link) !== null)
+  );
 }
