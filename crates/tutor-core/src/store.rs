@@ -36,6 +36,9 @@ pub struct Lines {
     pub start: usize,
     pub end: usize,
     pub quote: String,
+    /// Whether `quote` is part of a diff, and the numbers count its lines and not those of the file.
+    #[serde(default)]
+    pub diff: bool,
 }
 
 /// A conversation: a lesson, or a question about some lines.

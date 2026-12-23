@@ -37,6 +37,17 @@ pub enum Error {
     #[error("This agent doesn't offer a choice of models")]
     NoModels,
 
+    #[error("Install Git first, to see what changed")]
+    NoGit,
+    #[error("This folder isn't in a Git repository, so there is nothing to compare it with")]
+    NotInGit,
+    #[error("Git couldn't do this: {0}")]
+    Git(String),
+    #[error("Nothing has changed there")]
+    NothingChanged,
+    #[error("That change no longer exists")]
+    NoChange,
+
     #[error("The message is empty")]
     EmptyMessage,
     #[error("Keep your background under {0} characters")]

@@ -7,7 +7,9 @@ mod acp;
 mod agents;
 mod answer;
 mod background;
+mod change;
 mod course;
+mod diagram;
 mod environment;
 mod error;
 mod notes;
@@ -18,7 +20,11 @@ mod store;
 mod tutor;
 
 pub use agents::{AgentConfig, AgentKind, installed_agents};
+pub use change::{
+    ChangeInfo, ChangeLesson, ChangeList, Changes, FileChange, FileInChange, FoundChange, LeftOut, Numbers, Source,
+};
 pub use course::{Lesson, Progress};
+pub use diagram::{Arrow, BoxState, Diagram, DiagramBox};
 pub use environment::shell_path;
 pub use error::{Error, Result};
 pub use project::{Project, SourceFile};

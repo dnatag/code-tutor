@@ -5,7 +5,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::time::timeout;
-use tutor_core::{AgentConfig, Event, Progress, Project, Settings, Speaker, Store, Tutor, installed_agents};
+use tutor_core::{AgentConfig, Changes, Event, Progress, Project, Settings, Speaker, Store, Tutor, installed_agents};
 
 /// A project, its saved state, and an app that has it open.
 pub struct App {
@@ -16,18 +16,27 @@ pub struct App {
 }
 
 async fn open(folder: &TempDir, options: &str) -> (Tutor, UnboundedReceiver<Event>) {
+    let project = Project::open(&folder.path().join("shop")).unwrap();
+    open_project(folder, options, project, Store::new(folder.path().join("state"))).await
+}
+
+async fn open_project(
+    folder: &TempDir,
+    options: &str,
+    project: Project,
+    store: Store,
+) -> (Tutor, UnboundedReceiver<Event>) {
     let (sender, events) = unbounded_channel();
     let command = format!("{} {options}", env!("CARGO_BIN_EXE_scripted-agent"));
     let config = AgentConfig::read(&folder.path().join("state/agents.toml")).await.unwrap();
     let settings = Settings {
         // Without a PATH, only the scripted agent and what a test writes to the file are offered.
         agents: installed_agents("", Some(&command), &config),
-        store: Store::new(folder.path().join("state")),
+        store,
         notes: folder.path().join("notes"),
         search_path: std::env::var("PATH").unwrap(),
         on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
     };
-    let project = Project::open(&folder.path().join("shop")).unwrap();
     (Tutor::open(project, settings).await.unwrap(), events)
 }
 
@@ -43,6 +52,21 @@ impl App {
     pub async fn restart(&mut self) {
         self.tutor.close().await.unwrap();
         (self.tutor, self.events) = open(&self.folder, self.options).await;
+    }
+
+    /// Opens a frozen change in place of the project.
+    pub async fn open_change(&mut self, id: &str) {
+        self.tutor.close().await.unwrap();
+        let (project, store) = self.changes().open(id).await.unwrap();
+        (self.tutor, self.events) = open_project(&self.folder, self.options, project, store).await;
+    }
+
+    pub fn changes(&self) -> Changes {
+        Changes::new(self.folder.path().join("state/changes"), std::env::var("PATH").unwrap())
+    }
+
+    pub fn path(&self, path: &str) -> PathBuf {
+        dunce::canonicalize(self.folder.path()).unwrap().join(path)
     }
 
     pub async fn until(&mut self, what: &str, done: impl Fn(&Tutor) -> bool) {

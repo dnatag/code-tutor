@@ -41,7 +41,10 @@ pub(crate) type OnProgress = Arc<dyn Fn(&str, Progress) + Send + Sync>;
 /// Where an agent works.
 pub(crate) struct Workplace<'a> {
     pub root: &'a Path,
-    pub notes: &'a Path,
+    /// The only folder it may write. None when it has nothing to write.
+    pub notes: Option<&'a Path>,
+    /// Other folders it must not change, wherever they are.
+    pub protected: &'a [PathBuf],
     pub search_path: &'a str,
 }
 
@@ -72,7 +75,7 @@ pub(crate) struct ModelSetting {
 
 impl Agent {
     pub async fn start(kind: &AgentKind, place: &Workplace<'_>, on_progress: OnProgress) -> Result<Self> {
-        let command = sandboxed(&found(&kind.command, place.search_path), place.root, place.notes);
+        let command = sandboxed(&found(&kind.command, place.search_path), place);
         let (program, arguments) = command.split_first().expect("every agent has a command");
         let process = AcpAgent::new(AcpAgentConfig::new(program).args(arguments).env("PATH", place.search_path));
 
@@ -82,7 +85,7 @@ impl Agent {
         let (ready_sender, ready) = oneshot::channel();
         let connection = {
             let banners = Arc::clone(&banners);
-            let (root, notes) = (place.root.to_owned(), place.notes.to_owned());
+            let (root, notes) = (place.root.to_owned(), place.notes.map(Path::to_owned));
             Client
                 .v1()
                 .name("code-tutor")
@@ -95,7 +98,7 @@ impl Agent {
                 )
                 .on_receive_request(
                     async move |request: RequestPermissionRequest, responder, _| {
-                        responder.respond(permission(&request, &root, &notes))
+                        responder.respond(permission(&request, &root, notes.as_deref()))
                     },
                     acp::on_receive_request!(),
                 )
@@ -249,7 +252,7 @@ fn report(news: &SessionNotification, banners: &Banners, on_progress: &OnProgres
     on_progress(&news.session_id.to_string(), progress);
 }
 
-fn permission(request: &RequestPermissionRequest, root: &Path, notes: &Path) -> RequestPermissionResponse {
+fn permission(request: &RequestPermissionRequest, root: &Path, notes: Option<&Path>) -> RequestPermissionResponse {
     let wanted = if may_run(&request.tool_call.fields, root, notes) {
         PermissionOptionKind::AllowOnce
     } else {

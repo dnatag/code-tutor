@@ -1,11 +1,13 @@
 //! Reading the project's files. Nothing here writes to the project.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ignore::WalkBuilder;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::change::{Change, DETAILS, FileChange, Numbers, compare};
 use crate::{Error, Result};
 
 const MAX_BYTES: u64 = 1_500_000;
@@ -21,6 +23,8 @@ pub(crate) fn with_slashes(path: &Path) -> String {
 #[derive(Debug, Clone)]
 pub struct Project {
     root: PathBuf,
+    /// Set when this is a frozen copy of a change.
+    change: Option<Arc<Change>>,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -29,6 +33,9 @@ pub struct SourceFile {
     /// Relative to the project.
     pub path: String,
     pub lines: Vec<String>,
+    /// For a file that a change touched, the numbers of each line in both versions. `lines` then has the removed
+    /// lines too.
+    pub numbers: Option<Vec<Numbers>>,
 }
 
 impl Project {
@@ -38,7 +45,23 @@ impl Project {
         if !root.is_dir() {
             return Err(missing());
         }
-        Ok(Self { root })
+        Ok(Self { root, change: None })
+    }
+
+    /// Opens the only folder in `copy`, which is named after the project.
+    pub(crate) fn frozen(copy: &Path, change: Change) -> Result<Self> {
+        let mut folders = std::fs::read_dir(copy).map_err(Error::io("open the copy"))?;
+        let folder = folders.next().ok_or(Error::NoChange)?.map_err(Error::io("open the copy"))?;
+        Ok(Self { change: Some(Arc::new(change)), ..Self::open(&folder.path())? })
+    }
+
+    /// The learner's own folder: for a frozen copy, the one that was open when it was made.
+    pub fn original(&self) -> &Path {
+        self.change().map_or(&self.root, |change| &change.project)
+    }
+
+    pub(crate) fn change(&self) -> Option<&Change> {
+        self.change.as_deref()
     }
 
     pub fn root(&self) -> &Path {
@@ -51,7 +74,7 @@ impl Project {
     }
 
     /// The real path of a file in the project. Symlinks are followed before checking.
-    fn locate(&self, path: &str) -> Result<PathBuf> {
+    pub(crate) fn locate(&self, path: &str) -> Result<PathBuf> {
         let real = dunce::canonicalize(self.root.join(path)).map_err(|_| Error::NoFile(path.to_owned()))?;
         if !real.starts_with(&self.root) {
             return Err(Error::OutsideProject(path.to_owned()));
@@ -60,6 +83,10 @@ impl Project {
     }
 
     pub async fn read(&self, path: &str) -> Result<SourceFile> {
+        if let Some((path, old, new)) = self.both_versions(path).await? {
+            let (lines, numbers) = compare(&old, &new);
+            return Ok(SourceFile { path, lines, numbers: Some(numbers) });
+        }
         let file = self.locate(path)?;
         let action = || format!("read {path}");
         let info = tokio::fs::metadata(&file).await.map_err(Error::io(action()))?;
@@ -77,21 +104,24 @@ impl Project {
         Ok(SourceFile {
             path: with_slashes(relative),
             lines: String::from_utf8_lossy(&bytes).lines().map(str::to_owned).collect(),
+            numbers: None,
         })
     }
 
-    /// Every file that git would not ignore.
+    /// Every file that git would not ignore. For a change also the ones it removed.
     pub fn files(&self) -> Vec<String> {
         let mut files: Vec<String> = WalkBuilder::new(&self.root)
             .hidden(false)
             .require_git(false)
-            .filter_entry(|entry| entry.file_name() != ".git")
+            .filter_entry(|entry| entry.file_name() != ".git" && entry.file_name() != DETAILS)
             .build()
             .filter_map(|entry| entry.ok()) // A folder we may not read has nothing to offer.
             .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
             .filter_map(|entry| Some(with_slashes(entry.path().strip_prefix(&self.root).ok()?)))
             .take(MAX_FILES)
             .collect();
+        let changed = self.change().into_iter().flat_map(|change| &change.files);
+        files.extend(changed.filter(|file| file.change == FileChange::Removed).map(|file| file.path.clone()));
         files.sort();
         files
     }

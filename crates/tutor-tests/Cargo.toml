@@ -16,6 +16,7 @@ path = "src/main.rs"
 serde_json.workspace = true
 
 [dev-dependencies]
+dunce = "1"
 tempfile.workspace = true
 tokio.workspace = true
 tutor-core.workspace = true

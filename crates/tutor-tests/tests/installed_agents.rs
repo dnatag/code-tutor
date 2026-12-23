@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use tutor_core::{AgentConfig, Project, Settings, Store, Tutor, installed_agents, shell_path};
+use tutor_core::{AgentConfig, Changes, FoundChange, Project, Settings, Store, Tutor, installed_agents, shell_path};
 
 #[tokio::test]
 #[ignore = "needs real agents, and may download their adapters"]
@@ -83,4 +83,26 @@ async fn teaches_two_lessons() {
         println!("\n=== {text}\n{}", tutor.conversation(&last).messages.last().unwrap().text);
     }
     tutor.close().await.unwrap();
+}
+
+/// Prints the unfinished work in the repository CODE_TUTOR_PROJECT, and how long finding and copying it takes:
+/// `CODE_TUTOR_PROJECT=~/git/shop cargo test -p tutor-tests --test installed_agents lists -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "needs a repository"]
+async fn lists_changes() {
+    let project = std::env::var("CODE_TUTOR_PROJECT").unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let changes = Changes::new(folder.path().to_owned(), shell_path().await);
+    let started = std::time::Instant::now();
+    let list = changes.list(Path::new(&project)).await.unwrap();
+    println!("{} changes after {:?}", list.found.len(), started.elapsed());
+    for change in list.found.iter().take(12) {
+        let FoundChange { name, base, commits, uncommitted_files, .. } = change;
+        let started = std::time::Instant::now();
+        let id = changes.freeze(Path::new(&project), &change.source, None).await.unwrap();
+        let (copy, _) = changes.open(&id).await.unwrap();
+        let took = started.elapsed();
+        println!("{name}: since {base:?}, {commits} commits, {uncommitted_files} uncommitted, copied in {took:?}");
+        println!("    {} files in {}", copy.files().len(), copy.root().display());
+    }
 }

@@ -36,6 +36,11 @@ pub fn run() {
             commands::use_model,
             commands::use_agent,
             commands::use_background,
+            commands::changes,
+            commands::teach_change,
+            commands::open_change,
+            commands::delete_change,
+            commands::change_is_current,
         ])
         .build(tauri::generate_context!())
         .expect("the app's own configuration is valid")

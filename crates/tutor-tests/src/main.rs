@@ -1,6 +1,8 @@
 //! An ACP agent without a model, for tests. What it does depends on the last line of the prompt:
 //!
 //! - `Teach me this project.` answers with a short lesson that links to `src/lib.rs`.
+//! - `Teach me this change.` answers with a lesson about a change to `src/lib.rs`, with a diagram.
+//! - `Send the corrected diagrams.` answers with that diagram.
 //! - `Plan the rest of the course.` adds a second lesson.
 //! - `Teach me lesson 2: …` answers with a lesson of that name.
 //! - `add a lesson` makes it a course of three lessons, and `make it long` one of five.
@@ -10,6 +12,7 @@
 //! - Anything else gets a short answer.
 //!
 //! `--fork` makes it offer copies of sessions, `--sign-in` makes it ask for one, `--no-plan` makes it fail to plan,
+//! `--bad-diagram` makes it draw one that needs a correction, `--hopeless-diagram` one that it can't correct,
 //! and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
 
 use std::io::{self, BufRead, Write};
@@ -23,6 +26,17 @@ const LESSON: &str = "```course\nWhat does add do?\n```\n# Lesson 1: What does `
 const PLAN: &str = "```course\nWhat does add do?\nWho calls add?\n```\nDone";
 const LONG: &str = "Done.\n\n```course\nWhat does add do?\nWho calls add?\nThree\nFour\nFive\n```";
 const MORE: &str = "Added it.\n\n```course\nWhat does add do?\nWho calls add?\nWhat is missing?\n```";
+
+/// The first part of a lesson about a change, up to its diagram.
+const CHANGE: &str = "```course\nWhat happens to a large sum?\n```\n# What happens to a large sum?\n\n\
+    **In one sentence:** a sum that is too large now stops at the largest number.\n\n**How it is built:**\n\n";
+const DIAGRAM: &str = "```mermaid\nflowchart TD\n  T[\"Add up all prices\"] --> A[\"Add two numbers\"]:::changed\n  \
+    A --> Q{\"Is it too large?\"}:::new\n  Q -->|yes| M[\"Use the largest number\"]:::new\n  Q -->|no| S[\"Use the sum\"]\n  \
+    click T \"src/lib.rs:1\"\n  click A \"src/lib.rs:1\"\n  click Q \"src/lib.rs:2\"\n  click M \"src/lib.rs:2\"\n  \
+    click S \"src/lib.rs:2\"\n```";
+const BAD_DIAGRAM: &str = "```mermaid\nflowchart TD\n  A[add(a, b)] --> B\n```";
+const CHANGE_END: &str = "\n\n**Before and now:** 200 + 100 stopped the program. Now it gives 255. \
+    [lib.rs:2](src/lib.rs:2)\n\n**Your turn:** what would happen to a sum of exactly 255?";
 
 fn main() -> io::Result<()> {
     let options: Vec<String> = std::env::args().skip(1).collect();
@@ -82,6 +96,13 @@ fn main() -> io::Result<()> {
                     "Plan the rest of the course." => say(session, PLAN)?,
                     "add a lesson" => say(session, MORE)?,
                     "make it long" => say(session, LONG)?,
+                    "Teach me this change." => {
+                        let bad = has("--bad-diagram") || has("--hopeless-diagram");
+                        let diagram = if bad { BAD_DIAGRAM } else { DIAGRAM };
+                        say(session, &format!("{CHANGE}{diagram}{CHANGE_END}"))?;
+                    }
+                    "Send the corrected diagrams." if has("--hopeless-diagram") => say(session, BAD_DIAGRAM)?,
+                    "Send the corrected diagrams." => say(session, DIAGRAM)?,
                     "Teach me this project." => {
                         say(session, "Let me look at the code.")?;
                         let call =

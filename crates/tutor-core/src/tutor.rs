@@ -4,6 +4,7 @@
 //! outlive its session.
 
 mod ahead;
+mod diagrams;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,16 +21,18 @@ use uuid::Uuid;
 use self::ahead::PLAN;
 use crate::acp::{Agent, ModelSetting, OnProgress, Progress, Session, Workplace};
 use crate::answer::Answer;
+use crate::change::Change;
 use crate::course::{self, FIRST_LESSON, Planned};
 use crate::store::{SaveFile, Saved, Talk};
 use crate::{
-    AgentKind, Error, Lesson, Lines, Message, Project, Result, SourceFile, Speaker, Store, background, can_sandbox,
-    notes, prompt,
+    AgentKind, ChangeInfo, Error, Lesson, Lines, Message, Project, Result, SourceFile, Speaker, Store, background,
+    can_sandbox, diagram, notes, prompt,
 };
 
 /// How long an agent may take to stop.
 const STOP_LIMIT: Duration = Duration::from_secs(10);
 const FIRST_MESSAGE: &str = "Teach me this project.";
+const FIRST_CHANGE_MESSAGE: &str = "Teach me this change.";
 
 /// Something the page should know about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -105,6 +108,8 @@ pub struct Overview {
     pub model: Option<String>,
     pub agents: Vec<Choice>,
     pub threads: Vec<Thread>,
+    /// Set when this is a lesson about a change, and not a course.
+    pub change: Option<ChangeInfo>,
 }
 
 /// What a tutor needs besides the project.
@@ -143,6 +148,8 @@ struct Shared {
 
 /// Everything that changes while teaching. Decisions that depend on each other take the lock once.
 struct State {
+    /// Whether this is about a change, which has one lesson and never another one ahead.
+    one_lesson: bool,
     saved: Saved,
     background: String,
     /// Answers being written, by conversation.
@@ -161,6 +168,10 @@ struct Turn {
     /// The last course given in this answer.
     course: Option<Vec<String>>,
     cancelled: bool,
+    /// What the agent answers when it is asked for better diagrams. The learner doesn't see it.
+    redrawn: Option<Answer>,
+    /// The answer after its diagrams were checked.
+    checked: Option<String>,
 }
 
 /// A session that is ready for a prompt.
@@ -196,6 +207,11 @@ impl State {
             return false;
         }
         let Saved { course, talks, .. } = &mut self.saved;
+        if self.one_lesson {
+            // Later lists are a mistake of the agent: there is nothing to add to.
+            let named = course.first_mut().filter(|lesson| lesson.title.is_empty()).zip(titles.into_iter().next());
+            return named.map(|(lesson, title)| lesson.title = title).is_some();
+        }
         course::revise(course, titles, |lesson| talks.iter().any(|talk| talk.id == lesson));
         let told = course::titles(course);
         if let Some(talk) = self.talk_mut(id) {
@@ -229,7 +245,15 @@ impl State {
         }
         let talk = self.talk_mut(id).ok_or(Error::NoConversation)?;
         talk.messages.push(Message { from: Speaker::You, text: shown });
-        let turn = Turn { answer: Answer::default(), doing: "Starting", session: None, course: None, cancelled: false };
+        let turn = Turn {
+            answer: Answer::default(),
+            doing: "Starting",
+            session: None,
+            course: None,
+            cancelled: false,
+            redrawn: None,
+            checked: None,
+        };
         self.turns.insert(id.to_owned(), turn);
         Ok(())
     }
@@ -278,7 +302,14 @@ impl Tutor {
             saved.agent = first.id.clone();
         }
         ahead::forget_unfinished(&mut saved);
-        let state = State { saved, background, turns: HashMap::new(), open: HashMap::new(), models: HashMap::new() };
+        let state = State {
+            one_lesson: project.change().is_some(),
+            saved,
+            background,
+            turns: HashMap::new(),
+            open: HashMap::new(),
+            models: HashMap::new(),
+        };
         Ok(Self {
             shared: Arc::new(Shared {
                 project,
@@ -329,7 +360,16 @@ impl Tutor {
                 .map(|kind| Choice { value: kind.id.clone(), name: kind.name.clone() })
                 .collect(),
             threads: threads.collect(),
+            change: self.shared.project.change().map(|change| {
+                let lesson = state.talk(FIRST_LESSON).map(|talk| talk.messages.as_slice()).unwrap_or_default();
+                let said = lesson.iter().filter(|message| message.from == Speaker::Tutor);
+                ChangeInfo::new(change, &said.map(|message| message.text.as_str()).collect::<Vec<_>>().join("\n"))
+            }),
         }
+    }
+
+    pub fn project(&self) -> &Project {
+        &self.shared.project
     }
 
     pub async fn files(&self) -> Vec<String> {
@@ -346,7 +386,13 @@ impl Tutor {
     pub fn conversation(&self, id: &str) -> Conversation {
         let state = self.shared.state();
         let mut messages = state.talk(id).map(|talk| talk.messages.clone()).unwrap_or_default();
-        let live = state.turns.get(id).map(|turn| Answering { text: turn.answer.text(), doing: turn.doing.to_owned() });
+        for message in messages.iter_mut().filter(|message| message.from == Speaker::Tutor) {
+            message.text = diagram::for_page(&message.text);
+        }
+        let live = state.turns.get(id).map(|turn| Answering {
+            text: diagram::for_page(turn.checked.as_ref().unwrap_or(&turn.answer.text())),
+            doing: turn.doing.to_owned(),
+        });
         if live.is_none() && messages.last().is_some_and(|last| last.from == Speaker::You) {
             let text = "*The app closed before this was answered. Ask again to continue.*".to_owned();
             messages.push(Message { from: Speaker::Tutor, text });
@@ -356,6 +402,7 @@ impl Tutor {
 
     /// Starts the course. Does nothing when it has already started.
     pub async fn start(&self) -> Result<()> {
+        let first = if self.shared.project.change().is_some() { FIRST_CHANGE_MESSAGE } else { FIRST_MESSAGE };
         {
             let mut state = self.shared.state();
             if !state.saved.course.is_empty() {
@@ -363,9 +410,9 @@ impl Tutor {
             }
             state.saved.course.push(Planned::new(FIRST_LESSON, ""));
             state.saved.talks.push(Talk { id: FIRST_LESSON.to_owned(), ..Talk::default() });
-            state.begin(FIRST_LESSON, FIRST_MESSAGE.to_owned())?;
+            state.begin(FIRST_LESSON, first.to_owned())?;
         }
-        self.answer(FIRST_LESSON, FIRST_MESSAGE.to_owned()).await
+        self.answer(FIRST_LESSON, first.to_owned()).await
     }
 
     /// Plans the lessons after the first one, if that didn't happen by itself.
@@ -597,6 +644,13 @@ impl Shared {
             let mut state = self.state();
             let turn = state.turns.iter_mut().find(|(_, turn)| turn.session.as_deref() == Some(session));
             let Some((id, turn)) = turn else { return };
+            if let Some(redrawn) = &mut turn.redrawn {
+                match progress {
+                    Progress::Text { message, text } => redrawn.add(message, &text),
+                    Progress::ToolCall { .. } => redrawn.tool_ran(),
+                }
+                return;
+            }
             match progress {
                 Progress::Text { message, text } => {
                     turn.answer.add(message, &text);
@@ -607,7 +661,8 @@ impl Shared {
                     turn.doing = if writes { "Saving notes" } else { "Reading the code" };
                 }
             }
-            let event = Event::Live { talk: id.clone(), text: turn.answer.text(), doing: turn.doing.to_owned() };
+            let text = diagram::for_page(&turn.answer.text());
+            let event = Event::Live { talk: id.clone(), text, doing: turn.doing.to_owned() };
             let course = turn.answer.course();
             let id = id.clone();
             let revised = match course {
@@ -628,11 +683,16 @@ impl Shared {
     async fn run(self: Arc<Self>, id: &str, text: String) {
         (self.on_event)(Event::Changed { talk: id.to_owned() });
         let ended = self.ask(id, text).await;
+        if matches!(ended, Ok(StopReason::EndTurn)) {
+            self.check_diagrams(id).await;
+        }
         let next = {
             let mut state = self.state();
             let Some(turn) = state.turns.remove(id) else { return };
-            let said = turn.answer.text();
+            let said = turn.checked.unwrap_or_else(|| turn.answer.text());
             let problem = match ended {
+                // Stopped while the agent only drew again, so the answer itself is complete.
+                Ok(StopReason::EndTurn) if turn.redrawn.is_some() => None,
                 _ if turn.cancelled => Some("*Stopped.*".to_owned()),
                 Ok(StopReason::EndTurn) if !said.is_empty() => None,
                 Ok(StopReason::EndTurn) if turn.course.is_some() => Some("The list of lessons is up to date.".into()),
@@ -677,7 +737,10 @@ impl Shared {
 
     async fn ask(self: &Arc<Self>, id: &str, text: String) -> Result<StopReason> {
         let Ready { agent, session, fresh } = self.session_for(id).await?;
-        let notes_file = self.notes_file.get_or_try_init(|| notes::file_for(&self.notes, &self.project)).await?;
+        let notes_file = match self.project.change() {
+            Some(_) => None, // It would mix with what the notes say about the project.
+            None => Some(self.notes_file.get_or_try_init(|| notes::file_for(&self.notes, &self.project)).await?),
+        };
         let (prompt, background) = {
             let mut state = self.state();
             let background = state.background.clone();
@@ -689,12 +752,12 @@ impl Shared {
             let talk = state.talk(id).ok_or(Error::NoConversation)?;
             let told = state.planned(id).map(|_| course::titles(&state.saved.course));
             let prompt = if fresh {
-                self.introduction(notes_file, talk, &state, &text)
+                self.introduction(notes_file.map(PathBuf::as_path), talk, &state, &text)
             } else {
                 let new_background = talk.background.as_deref().unwrap_or_default() != background;
                 let news = [
                     new_background.then(|| prompt::background_changed(&background)),
-                    (talk.course != told).then(|| prompt::course_rules(&state.saved.course)),
+                    (talk.course != told && !state.one_lesson).then(|| prompt::course_rules(&state.saved.course)),
                     Some(text),
                 ];
                 news.into_iter().flatten().collect::<Vec<_>>().join("\n\n")
@@ -711,13 +774,15 @@ impl Shared {
     }
 
     /// The first prompt of a session, with everything the agent missed.
-    fn introduction(&self, notes_file: &Path, talk: &Talk, state: &State, text: &str) -> String {
+    fn introduction(&self, notes_file: Option<&Path>, talk: &Talk, state: &State, text: &str) -> String {
         let root = self.project.root();
         let mut parts = vec![prompt::instructions(root, notes_file, &state.background)];
         let others: Vec<Message> = if talk.lines.is_some() {
             state.lesson_of(talk).map(|lesson| lesson.messages.clone()).unwrap_or_default()
         } else {
-            if talk.id != PLAN {
+            if state.one_lesson {
+                parts.push(prompt::change_rules(root));
+            } else if talk.id != PLAN {
                 parts.push(prompt::course_rules(&state.saved.course));
             }
             let lessons = state.saved.talks.iter().filter(|other| other.lines.is_none() && other.id != talk.id);
@@ -792,7 +857,13 @@ impl Shared {
             return Ok(Arc::clone(agent));
         }
         let kind = self.kinds.iter().find(|kind| kind.id == id).ok_or(Error::UnknownAgent)?;
-        let place = Workplace { root: self.project.root(), notes: &self.notes, search_path: &self.search_path };
+        let change = self.project.change();
+        let place = Workplace {
+            root: self.project.root(),
+            notes: change.is_none().then_some(&self.notes),
+            protected: &change.map(Change::originals).unwrap_or_default(),
+            search_path: &self.search_path,
+        };
         // Weak, because the agent is owned by what it reports to.
         let listener: Weak<Self> = Arc::downgrade(self);
         let on_progress: OnProgress = Arc::new(move |session, progress| {

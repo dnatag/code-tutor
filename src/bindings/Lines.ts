@@ -3,4 +3,8 @@
 /**
  * The lines a question is about, as they were when it was asked.
  */
-export type Lines = { path: string, start: number, end: number, quote: string, };
+export type Lines = { path: string, start: number, end: number, quote: string, 
+/**
+ * Whether `quote` is part of a diff, and the numbers count its lines and not those of the file.
+ */
+diff: boolean, };

@@ -3,7 +3,9 @@
 use std::path::Path;
 
 use tauri::{AppHandle, State};
-use tutor_core::{Conversation, Lines, Models, Overview, RecentProject, Result, SourceFile, Thread};
+use tutor_core::{
+    ChangeList, Conversation, Lines, Models, Overview, RecentProject, Result, Source, SourceFile, Thread,
+};
 
 use crate::desktop::Desktop;
 
@@ -102,4 +104,41 @@ pub async fn use_agent(app: AppHandle, desktop: State<'_, Desktop>, agent: &str)
 #[tauri::command]
 pub async fn use_background(app: AppHandle, desktop: State<'_, Desktop>, text: &str) -> Result<String> {
     desktop.tutor(&app).await?.use_background(text).await
+}
+
+/// Unfinished work in the project's repository, and the lessons about it.
+#[tauri::command]
+pub async fn changes(app: AppHandle, desktop: State<'_, Desktop>) -> Result<ChangeList> {
+    let tutor = desktop.tutor(&app).await?;
+    desktop.changes().await.list(tutor.project().original()).await
+}
+
+/// Copies a change and opens it in place of the project. The lesson starts with `start_course`.
+#[tauri::command]
+pub async fn teach_change(
+    app: AppHandle,
+    desktop: State<'_, Desktop>,
+    source: Source,
+    base: Option<&str>,
+) -> Result<()> {
+    let tutor = desktop.tutor(&app).await?;
+    let id = desktop.changes().await.freeze(tutor.project().original(), &source, base).await?;
+    desktop.open_change(&app, &id).await
+}
+
+#[tauri::command]
+pub async fn open_change(app: AppHandle, desktop: State<'_, Desktop>, id: &str) -> Result<()> {
+    desktop.open_change(&app, id).await
+}
+
+#[tauri::command]
+pub async fn delete_change(desktop: State<'_, Desktop>, id: &str) -> Result<()> {
+    desktop.changes().await.delete(id).await
+}
+
+/// Whether the original of the open change is still as it was when it was copied.
+#[tauri::command]
+pub async fn change_is_current(app: AppHandle, desktop: State<'_, Desktop>) -> Result<bool> {
+    let tutor = desktop.tutor(&app).await?;
+    desktop.changes().await.is_current(tutor.project()).await
 }

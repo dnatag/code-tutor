@@ -2,6 +2,8 @@
 
 #[cfg(test)]
 mod app;
+#[cfg(test)]
+mod changes;
 
 use std::fs;
 
@@ -10,7 +12,7 @@ use tutor_core::{Error, Lines, Progress, Speaker, Tutor};
 use crate::app::App;
 
 fn body_of_add() -> Lines {
-    Lines { path: "src/lib.rs".into(), start: 2, end: 3, quote: "    a + b\n}".into() }
+    Lines { path: "src/lib.rs".into(), start: 2, end: 3, quote: "    a + b\n}".into(), diff: false }
 }
 
 #[tokio::test]

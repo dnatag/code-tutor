@@ -60,7 +60,7 @@ impl State {
 
     /// Begins to plan the lessons after the first one, unless that is done or under way.
     pub fn begin_plan(&mut self) -> Option<Begun> {
-        if self.saved.course.len() != 1 || self.is_working_ahead() {
+        if self.one_lesson || self.saved.course.len() != 1 || self.is_working_ahead() {
             return None;
         }
         self.saved.talks.push(Talk { id: PLAN.to_owned(), ..Talk::default() });
@@ -80,7 +80,11 @@ impl State {
     pub fn begin_ahead(&mut self) -> Option<Begun> {
         let reading = self.reading()?;
         // The next lesson can't build on one that is still being written, and that one's end calls this again.
-        if self.is_working_ahead() || self.turns.contains_key(&reading.id) || reading.title.is_empty() {
+        if self.one_lesson
+            || self.is_working_ahead()
+            || self.turns.contains_key(&reading.id)
+            || reading.title.is_empty()
+        {
             return None;
         }
         if self.saved.course.len() == 1 {
