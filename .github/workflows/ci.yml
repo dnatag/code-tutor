@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/teach-changes]
   pull_request:
 
 permissions:
@@ -51,6 +51,14 @@ jobs:
       - name: End-to-end tests (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum npm run e2e
+      - name: Installer
+        if: runner.os == 'Windows'
+        run: npm run tauri build -- --bundles nsis
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: windows-installer
+          path: target/release/bundle/nsis/*.exe
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
