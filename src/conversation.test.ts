@@ -17,9 +17,15 @@ test("a link can't run code", () => {
 
 test("only a diagram from the app is drawn", () => {
   const lost = '{"parts":[],"steps":[{"from":"A","to":"A","label":"Wait","reply":false,"link":null}]}';
-  const script = '{"parts":[{"id":"A","label":"A"}],"steps":[{"from":"A","to":"A","label":"Wait","reply":false,"link":"javascript:alert(1)"}]}';
-  for (const text of ["not json", "null", "{}", '"boxes"', lost, script]) {
+  const linking = (link: string) =>
+    JSON.stringify({ parts: [{ id: "A", label: "A" }], steps: [{ from: "A", to: "A", label: "Wait", reply: false, link }] });
+  const unsafe = ["javascript:alert(1)", " javascript:alert(1)", "javascript:0;alert(1)", "java\tscript:alert(1)", "data:0,abc", "https://x.org"];
+  const nameless = '{"boxes":[{"id":"","label":"A","decision":false,"state":"same","link":null}],"arrows":[]}';
+  for (const text of ["not json", "null", "{}", '"boxes"', lost, nameless, ...unsafe.map(linking)]) {
     expect(tutorSaid(`\`\`\`diagram\n${text}\n\`\`\``).querySelector("pre")?.textContent.trim()).toBe(text);
+  }
+  for (const link of ["/x/a.rs:1", "C:/x/a.rs:1", "a.rs:1"]) {
+    expect(tutorSaid(`\`\`\`diagram\n${linking(link)}\n\`\`\``).querySelector("a.step")).not.toBeNull();
   }
   const sequence = { parts: [{ id: "A", label: "App" }], steps: [{ from: "A", to: "A", label: "Wait", reply: false, link: "a.rs:1" }] };
   const drawn = tutorSaid(`\`\`\`diagram\n${JSON.stringify(sequence)}\n\`\`\``);

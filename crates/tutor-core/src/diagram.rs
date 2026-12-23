@@ -48,9 +48,24 @@ pub(crate) fn replace(text: &str, mut replace: impl FnMut(&str, bool) -> String)
     parts.join("\n")
 }
 
+/// The text without `diagram` blocks of the agent's own, because the page trusts those to come from here.
+fn without_drawings(text: &str) -> String {
+    let lines = text.lines().map(|line| {
+        let fence = ["```", "~~~"].iter().filter_map(|fence| line.find(fence)).min();
+        let (before, after) = line.split_at(fence.unwrap_or(line.len()));
+        let language = after.trim_start_matches(['`', '~']).trim_start();
+        if language.starts_with("diagram") {
+            format!("{before}{}text", &after[..after.len() - language.len()])
+        } else {
+            line.to_owned()
+        }
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
 /// The diagrams of a text for the page, which draws a `diagram` block. It is empty while the agent still writes it.
 pub(crate) fn for_page(text: &str) -> String {
-    replace(text, |source, complete| match Diagram::parse(source) {
+    replace(&without_drawings(text), |source, complete| match Diagram::parse(source) {
         Ok(mut diagram) if complete => {
             if let Diagram::Flowchart(chart) = &mut diagram {
                 chart.arrows.retain(|arrow| arrow.from != arrow.to); // Not checked yet while the answer goes on.
@@ -188,6 +203,17 @@ mod tests {
         let corrected = correct(&text, &corrections, |_| true);
         assert!(corrected.contains("Open a file") && corrected.contains("Fixed"), "{corrected}");
         assert!(!correct(&text, "Sorry.", |_| true).contains("a(b)"));
+    }
+
+    #[test]
+    fn a_drawing_of_the_agents_own_is_only_text() {
+        for (written, shown) in [
+            ("```diagram\n{}\n```", "```text\n{}\n```"),
+            ("- ~~~~ diagram x\n  {}", "- ~~~~ text\n  {}"),
+            ("A diagram: `x` é", "A diagram: `x` é"),
+        ] {
+            assert_eq!(for_page(written), shown);
+        }
     }
 
     #[test]

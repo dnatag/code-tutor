@@ -56,8 +56,9 @@ impl Sequence {
 
     fn read(&mut self, line: &str) -> Result<(), String> {
         let (word, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
-        // Such a word can also be the short name of a part, with an arrow after it.
-        if !rest.trim_start().starts_with(['-', '<']) {
+        // Such a word can also begin the name of a part, with an arrow after it.
+        let declared = rest.split(" as ").next().unwrap_or_default();
+        if !["->", "-)", "--x"].iter().any(|arrow| declared.contains(arrow)) {
             match word {
                 "create" => return self.read(rest.trim_start()),
                 "participant" | "actor" | "boundary" | "collections" | "control" | "database" | "entity" | "queue" => {
@@ -174,6 +175,7 @@ fn name(text: &str) -> Result<String, String> {
     let good = |character: char| character.is_alphanumeric() || matches!(character, '_' | '-' | '.' | ' ');
     if text.starts_with(|first: char| first.is_alphanumeric() || first == '_')
         && !text.ends_with('-')
+        && !text.contains(" as ")
         && text.chars().all(good)
     {
         return Ok(text.to_owned());
@@ -258,6 +260,7 @@ mod tests {
             assert_eq!(sequence.parts, [Part { id: "D".into(), label: "Store".into() }], "{line}");
         }
         assert_eq!(steps("database ->> actor: Rows")[0].from, "database");
+        assert_eq!(steps("database pool-->>App: Rows")[0].from, "database pool");
     }
 
     #[test]
@@ -268,6 +271,7 @@ mod tests {
         assert!(problem("A->>B").contains("expected a step"));
         assert!(problem("Store::save->>B: hi").contains("expected a step"));
         assert!(problem("save()->>B: hi").contains("can't name a part"));
+        assert!(problem("A->>Read as JSON: hi").contains("can't name a part"));
         assert!(problem("participant A").contains("no steps"));
     }
 
