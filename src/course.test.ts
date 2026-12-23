@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { Lesson, Progress } from "./api";
 
-document.body.innerHTML = '<div id="contents"></div><button id="next"></button>';
-const { aheadOf, nextStep } = await import("./course");
+document.body.innerHTML = (await import("../index.html?raw")).default;
+const { api } = await import("./api");
+const { aheadOf, continueCourse, nextStep, openLesson, reloadCourse } = await import("./course");
 
 const lesson = (id: string, progress: Progress): Lesson => ({ id, title: `About ${id}`, progress });
 const course = (planning: boolean, ...lessons: Lesson[]) => ({ lessons, planning });
@@ -27,4 +28,17 @@ test("says what the agent does ahead", () => {
   expect(aheadOf(course(false, first, lesson("b", "writing")), "a")).toBe("Writing lesson 2");
   expect(aheadOf(course(false, first, lesson("b", "ready")), "a")).toBe("Lesson 2 is ready");
   expect(aheadOf(course(false, first, lesson("b", "new")), "a")).toBe("");
+});
+
+test("opens the first lesson although news about the course arrives meanwhile", async () => {
+  const course = [lesson("a", "started")];
+  const overview = { course, planning: false, reading: "a", change: null };
+  vi.spyOn(api, "overview").mockImplementation(async () => overview as never);
+  vi.spyOn(api, "openLesson").mockResolvedValue(undefined as never);
+  vi.spyOn(api, "conversation").mockResolvedValue({ messages: [], live: null } as never);
+  const starting = continueCourse();
+  const news = reloadCourse();
+  expect(await starting).toBe(true);
+  await news;
+  expect(openLesson()).toBe("a");
 });

@@ -18,8 +18,6 @@ type Course = { lessons: Lesson[]; planning: boolean };
 let course: Course = { lessons: [], planning: false };
 /** Set when the page shows the lesson about a change. */
 let change: ChangeInfo | null = null;
-/** The lesson to continue with when the page opens. */
-let reading: string | null = null;
 let open: string | null = null;
 let view: ConversationView | null = null;
 
@@ -119,13 +117,14 @@ export async function reloadCourse() {
   const overview = await api.overview();
   if (turn !== reloads) return; // A newer reload is on its way.
   course = { lessons: overview?.course ?? [], planning: overview?.planning ?? false };
-  reading = overview?.reading ?? null;
   change = overview?.change ?? null;
   draw();
 }
 
 /** Shows the lesson where the learner stopped. False when the course hasn't started. */
 export async function continueCourse(): Promise<boolean> {
+  // Asked here, because a reload gives way to a newer one before it has an answer.
+  const reading = (await api.overview())?.reading ?? null;
   if (reading) await show(reading);
   return reading !== null;
 }

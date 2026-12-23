@@ -62,7 +62,6 @@ async function showCourse(project: Overview) {
 }
 
 async function showCourseSoFar() {
-  await reloadCourse();
   showStarted(await continueCourse());
 }
 
