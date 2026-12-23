@@ -1,6 +1,7 @@
 //! The coding agents that can teach: the built-in ones, changed by the learner's own `agents.toml`.
 
 use std::collections::HashSet;
+use std::env::consts::EXE_SUFFIX;
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -170,7 +171,8 @@ pub fn installed_agents(path: &str, custom: Option<&str>, config: &AgentConfig) 
 
 fn custom_agent(line: &str) -> Option<AgentKind> {
     let command: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
-    let name = Path::new(command.first()?).file_name()?.to_string_lossy().into_owned();
+    let file = Path::new(command.first()?).file_name()?.to_string_lossy();
+    let name = file.strip_suffix(EXE_SUFFIX).unwrap_or(&file).to_owned();
     Some(AgentKind { id: format!("custom:{}", command.join(" ")), name, command, model: None })
 }
 

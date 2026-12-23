@@ -4,7 +4,7 @@ A desktop app that teaches you your own codebase: short lessons on the left, the
 
 It works with any coding agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com). OpenCode, Pi, omp, Claude Code and Codex are built in.
 
-**Status:** early. There are no downloads yet, so you build it yourself. It has only been used on macOS.
+**Status:** early. There are no downloads yet, so you build it yourself. It is used on macOS, and tested automatically on Linux and Windows.
 
 ## Run it
 

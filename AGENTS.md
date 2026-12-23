@@ -49,4 +49,5 @@ Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NO
 - Lessons about a commit, a branch or uncommitted changes.
 - Signed builds, updates and installers.
 - Progress doesn't sync between computers.
-- Not tried on a large project, on Linux or on Windows.
+- Nothing but the agent's own settings protects the project on Linux and Windows.
+- Not tried on a large project, or by a person on Linux or Windows.
