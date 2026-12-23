@@ -65,6 +65,11 @@ export const config: WebdriverIO.Config = {
     for (const project of ["shop", "till"]) cpSync(join(import.meta.dirname, "shop"), join(run, project), { recursive: true });
     changeTill();
   },
+  // Choosing the only window stops the service from looking for the active one before every command. That question gets
+  // no answer when the page is just being loaded again, and then the service waits 30 s, longer than a test does.
+  async before() {
+    await browser.switchToWindow(await browser.getWindowHandle());
+  },
   async afterTest(test, _context, { passed }) {
     const name = test.title.replaceAll(/\W+/g, "-");
     await browser.saveScreenshot(join(output, `${passed ? "" : "FAILED-"}${name}.png`));
