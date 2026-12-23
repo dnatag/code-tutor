@@ -9,7 +9,7 @@ use ts_rs::TS;
 
 const OPENING: &str = "```mermaid";
 const FENCE: &str = "```";
-const MAX_BOXES: usize = 9;
+const MAX_BOXES: usize = 7;
 const MAX_LABEL: usize = 60;
 
 /// Boxes with arrows between them. The page chooses where they go.

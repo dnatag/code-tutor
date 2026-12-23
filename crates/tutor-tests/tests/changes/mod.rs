@@ -103,6 +103,50 @@ async fn work_that_began_on_develop_is_compared_with_develop() {
 }
 
 #[tokio::test]
+async fn merging_main_does_not_change_where_the_work_began() {
+    let mut app = repository("").await;
+    let shop = app.path("shop");
+    git(&shop, &["switch", "--quiet", "--create", "develop"]);
+    app.write("a.rs", "a\n");
+    commit(&shop, "On develop");
+    git(&shop, &["switch", "--quiet", "--create", "feature"]);
+    app.write("b.rs", "b\n");
+    commit(&shop, "On the feature");
+    git(&shop, &["switch", "--quiet", "main"]);
+    app.write("c.rs", "c\n");
+    commit(&shop, "On main");
+    git(&shop, &["switch", "--quiet", "feature"]);
+    git(&shop, &["merge", "--quiet", "--no-edit", "main"]);
+
+    let id = app.changes().freeze(&shop, &found(&app, "feature").await, None).await.unwrap();
+    app.open_change(&id).await;
+    assert_eq!(app.tutor.overview().change.unwrap().base.as_deref(), Some("develop"));
+}
+
+#[tokio::test]
+async fn a_branch_leaves_out_the_same_files_as_a_folder() {
+    let mut app = repository("").await;
+    let shop = app.path("shop");
+    git(&shop, &["switch", "--quiet", "--create", "feature"]);
+    fs::create_dir(shop.join(".code-tutor")).unwrap();
+    app.write(".code-tutor/summary.md", "Not ours\n");
+    fs::write(shop.join("big.bin"), vec![b'x'; 21 << 20]).unwrap();
+    app.write("src/lib.rs", NEW);
+    commit(&shop, "Everything");
+    let head = git(&shop, &["rev-parse", "HEAD"]);
+    git(&shop, &["update-index", "--add", "--cacheinfo", &format!("160000,{},nested", head.trim())]);
+    git(&shop, &["commit", "--quiet", "--message", "Another repository"]);
+    git(&shop, &["switch", "--quiet", "main"]);
+
+    let id = app.changes().freeze(&shop, &found(&app, "feature").await, None).await.unwrap();
+    app.open_change(&id).await;
+    let change = app.tutor.overview().change.unwrap();
+    let left_out: Vec<_> = change.left_out.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(left_out, [".code-tutor/summary.md", "big.bin", "nested"]);
+    assert_eq!(change.files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>(), ["src/lib.rs"]);
+}
+
+#[tokio::test]
 async fn a_frozen_change_has_everything_and_never_moves() {
     let mut app = repository("").await;
     let shop = app.path("shop");
@@ -271,7 +315,12 @@ async fn the_agent_is_told_about_the_change_and_not_about_the_course_or_notes() 
     let id = app.changes().list(&app.path("shop")).await.unwrap().lessons[0].id.clone();
     app.open_change(&id).await;
     let told = app.say("lesson", "echo").await;
-    assert!(told.contains("one lesson about one change") && told.contains("there are no notes"), "{told}");
+    assert!(
+        told.contains("It is about one change")
+            && told.contains("Write one lesson")
+            && told.contains("there are no notes"),
+        "{told}"
+    );
     assert!(!told.contains("The course now"));
     assert!(!app.path("notes/shop.md").exists());
 
@@ -280,6 +329,9 @@ async fn the_agent_is_told_about_the_change_and_not_about_the_course_or_notes() 
     let thread = app.tutor.explain(lines, "echo", Some("lesson")).await.unwrap();
     let told = app.answer(&thread.id).await;
     assert!(told.contains("```diff\n-    a + b\n+ ") && told.contains("lines with + the new ones"), "{told}");
+    // After this comes the lesson, which echoed what it was told itself.
+    let (rules, _) = told.split_once("The lesson they are reading:").unwrap();
+    assert!(rules.contains("a frozen copy") && !rules.contains("Write one lesson"), "{rules}");
 }
 
 #[tokio::test]

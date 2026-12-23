@@ -42,6 +42,9 @@ pub(super) struct Plan<'a> {
     home: PathBuf,
     source: Source,
     name: String,
+    branch: Option<String>,
+    /// What the learner chose to compare it with.
+    base: Option<String>,
     head: String,
     start: Start,
     state: String,
@@ -103,15 +106,13 @@ impl<'a> Plan<'a> {
             }
         };
         let (head, state, uncommitted_files) = state_of(&repository.git, source).await?;
-        let start = match base {
-            Some(base) => repository.start_from(base, &head).await?,
-            None => repository.start(&head, branch.as_deref()).await?,
-        };
+        let start = repository.start(&head, branch.as_deref(), base).await?;
         if start.commit == head && uncommitted_files == 0 {
             return Err(Error::NothingChanged);
         }
         let (project, home) = (project.to_owned(), home_of(repository).await?);
-        Ok(Self { repository, project, home, source: source.clone(), name, head, start, state })
+        let (source, base) = (source.clone(), base.map(str::to_owned));
+        Ok(Self { repository, project, home, source, name, branch, base, head, start, state })
     }
 
     pub fn is_same_as(&self, change: &Change) -> bool {
@@ -123,37 +124,44 @@ impl<'a> Plan<'a> {
     }
 
     /// Copies the change to `folder`, which must not exist yet.
-    pub async fn copy(self, id: String, folder: &Path) -> Result<()> {
+    pub async fn copy(mut self, id: String, folder: &Path) -> Result<()> {
         let copy = folder.join("copy").join(self.repository.name());
         let mut attempt = 1;
-        let (state, uncommitted_files, head, left_out, unsettled) = loop {
-            let (_, before, _) = state_of(&self.repository.git, &self.source).await?;
+        let (state, uncommitted_files, files, left_out, unsettled) = loop {
+            let (head, before, _) = state_of(&self.repository.git, &self.source).await?;
+            if head != self.head {
+                self.start = self.repository.start(&head, self.branch.as_deref(), self.base.as_deref()).await?;
+                self.head = head;
+            }
             fs::create_dir_all(copy.join(DETAILS)).map_err(Error::io("make a folder for the copy"))?;
             let left_out = match &self.source {
                 Source::Folder { path } => self.copy_folder(Path::new(path), &copy).await?,
                 Source::Branch { .. } => self.copy_commit(folder, &copy).await?,
             };
-            let (head, after, files) = state_of(&self.repository.git, &self.source).await?;
+            let files = self.changed_files(folder, &copy, &left_out).await?;
+            let (_, after, uncommitted_files) = state_of(&self.repository.git, &self.source).await?;
             if before == after || attempt == ATTEMPTS {
-                break (after.clone(), files, head, left_out, before != after);
+                // The state from before the copy, so that a change during it counts as one that came later.
+                let unsettled = before != after;
+                break (before, uncommitted_files, files, left_out, unsettled);
             }
             attempt += 1;
             fs::remove_dir_all(&copy).map_err(Error::io("start the copy again"))?;
         };
-        let files = self.changed_files(folder, &copy, &left_out).await?;
         if files.is_empty() && left_out.is_empty() {
             return Err(Error::NothingChanged);
         }
-        let messages = if self.start.commit == head {
+        let messages = if self.start.commit == self.head {
             String::new()
         } else {
-            let range = format!("{}..{head}", self.start.commit);
+            let range = format!("{}..{}", self.start.commit, self.head);
             self.repository.git.run(&["log", "--no-merges", "--max-count=200", "--format=%h %s%n%n%b", &range]).await?
         };
         let change = Change {
             id,
             project: self.project,
             repository: self.home,
+            worktrees: self.repository.worktrees.iter().map(|worktree| worktree.path.clone()).collect(),
             source: self.source,
             name: self.name,
             base: self.start.base,
@@ -204,8 +212,20 @@ impl<'a> Plan<'a> {
         let head = &self.head;
         let git = self.repository.git.with_index(folder.join("index"));
         git.run(&["read-tree", head]).await?;
-        git.run(&["checkout-index", "--all", "--quiet", "--force", &prefix(copy)]).await?;
         let mut left_out = Vec::new();
+        let mut wanted = String::new();
+        for line in git.list(&["ls-tree", "-r", "-z", "--long", "--full-tree", head]).await? {
+            // Such as `100644 blob 1234abcd     120<tab>src/lib.rs`, without a size for another repository.
+            let Some((facts, path)) = line.split_once('\t') else { continue };
+            let size = facts.split_whitespace().last().and_then(|size| size.parse().ok());
+            if let Some(reason) = unwanted(path).or(if size.is_none() { Some(REPOSITORY) } else { too_large(size) }) {
+                left_out.push(LeftOut { path: path.to_owned(), reason: reason.to_owned() });
+            } else {
+                wanted.push_str(path);
+                wanted.push('\0');
+            }
+        }
+        git.run_with(&["checkout-index", "--quiet", "--force", "-z", "--stdin", &prefix(copy)], &wanted).await?;
         for link in links_in(copy).map_err(Error::io("check the copy"))? {
             let target = fs::read_link(copy.join(&link)).unwrap_or_default();
             if !stays_inside(&link, &target) {
@@ -278,8 +298,9 @@ impl<'a> Plan<'a> {
         found: &BTreeMap<String, (FileChange, Option<String>)>,
     ) -> Result<()> {
         fs::create_dir_all(old).map_err(Error::io("save the old files"))?;
-        let paths = found.iter().filter(|(_, (change, _))| *change != FileChange::Added);
-        let paths: String = paths.map(|(path, (_, from))| format!("{}\0", from.as_ref().unwrap_or(path))).collect();
+        let changed = found.iter().filter(|(_, (change, _))| *change != FileChange::Added);
+        let paths = changed.map(|(path, (_, from))| from.as_ref().unwrap_or(path));
+        let paths: String = paths.filter(|path| unwanted(path).is_none()).map(|path| format!("{path}\0")).collect();
         if paths.is_empty() {
             return Ok(());
         }
@@ -298,11 +319,27 @@ fn prefix(folder: &Path) -> String {
 }
 
 const OUTSIDE: &str = "a link that leads out of the project";
+const REPOSITORY: &str = "another repository";
+
+/// Why a path can't be in a copy, whatever is in the file.
+fn unwanted(path: &str) -> Option<&'static str> {
+    if path == DETAILS || path.starts_with(&format!("{DETAILS}/")) {
+        Some("code-tutor uses this name itself")
+    } else if path.contains(char::REPLACEMENT_CHARACTER) {
+        Some("its name isn't valid text")
+    } else {
+        None
+    }
+}
+
+fn too_large(size: Option<u64>) -> Option<&'static str> {
+    size.is_some_and(|size| size > MAX_FILE).then_some("too large")
+}
 
 /// Copies one file. Returns the reason when it is left out.
 fn copy_file(from: &Path, to: &Path, path: &str, is_new: bool) -> io::Result<Option<&'static str>> {
-    if path == DETAILS || path.starts_with(&format!("{DETAILS}/")) {
-        return Ok(Some("code-tutor uses this name itself"));
+    if let Some(reason) = unwanted(path) {
+        return Ok(Some(reason));
     }
     if is_new && looks_secret(path) {
         return Ok(Some("may hold a password or key"));
@@ -310,10 +347,10 @@ fn copy_file(from: &Path, to: &Path, path: &str, is_new: bool) -> io::Result<Opt
     let source = from.join(path);
     let info = fs::symlink_metadata(&source)?;
     if info.is_dir() {
-        return Ok(Some("another repository"));
+        return Ok(Some(REPOSITORY));
     }
-    if info.len() > MAX_FILE {
-        return Ok(Some("too large"));
+    if let Some(reason) = too_large(Some(info.len())) {
+        return Ok(Some(reason));
     }
     let copy = to.join(path);
     if let Some(folder) = copy.parent() {
@@ -494,6 +531,37 @@ mod tests {
         assert!(!inside("docs/a.md", "x/../../../b.md"));
         #[cfg(unix)]
         assert!(!inside("a.md", "/etc/hosts"));
+    }
+
+    #[tokio::test]
+    async fn a_commit_after_planning_is_copied_too() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(folder.path()).unwrap();
+        let shop = root.join("shop");
+        fs::create_dir(&shop).unwrap();
+        let path = std::env::var("PATH").unwrap();
+        let git = Git::new(&shop, &path);
+        let commit = async |name: &str| {
+            fs::write(shop.join(name), name).unwrap();
+            git.run(&["add", name]).await.unwrap();
+            let identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false"];
+            git.run(&[&identity[..], &["commit", "--quiet", "--message", name]].concat()).await.unwrap();
+        };
+        git.run(&["init", "--quiet", "--initial-branch=main"]).await.unwrap();
+        commit("a").await;
+        git.run(&["switch", "--quiet", "--create", "feature"]).await.unwrap();
+        commit("b").await;
+
+        let repository = Repository::open(&shop, &path).await.unwrap();
+        let source = Source::Branch { name: "feature".into() };
+        let plan = Plan::new(&repository, &shop, &source, None).await.unwrap();
+        commit("c").await;
+        let copy = root.join("copy");
+        plan.copy("id".into(), &copy).await.unwrap();
+
+        let change: Change = serde_json::from_slice(&fs::read(copy.join(RECORD)).unwrap()).unwrap();
+        assert_eq!(change.files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>(), ["b", "c"]);
+        assert_eq!(change.commits, 2);
     }
 
     #[test]

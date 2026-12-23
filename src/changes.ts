@@ -89,7 +89,7 @@ async function choose(openId: string | undefined) {
     const { found, bases, lessons } = await api.changes();
     status.textContent = found.length
       ? "Pick the work you want to understand. You get one short lesson, with a diagram and the changed lines."
-      : "There is no unfinished work: everything is committed and on the main branch.";
+      : "There is no unfinished work to compare with an earlier version.";
     list.replaceChildren(...found.map((change) => foundRow(change, bases)));
     $("taught").replaceChildren(...lessons.map((lesson) => lessonRow(lesson, openId)));
     $("taught-title").hidden = lessons.length === 0;

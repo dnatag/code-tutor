@@ -69,6 +69,8 @@ pub(crate) struct Change {
     pub project: PathBuf,
     /// The repository's own folder, which all its worktrees share.
     pub repository: PathBuf,
+    /// The folders of all its worktrees at that time, because agents may be working in them.
+    pub worktrees: Vec<PathBuf>,
     pub source: Source,
     pub name: String,
     pub base: Option<String>,
@@ -122,11 +124,7 @@ impl Change {
 
     /// The folders the agent must not touch, whatever the system would allow by default.
     pub fn originals(&self) -> Vec<PathBuf> {
-        let mut folders = vec![self.project.clone(), self.repository.clone()];
-        if let Source::Folder { path } = &self.source {
-            folders.push(path.into());
-        }
-        folders
+        [&self.project, &self.repository].into_iter().chain(&self.worktrees).cloned().collect()
     }
 }
 

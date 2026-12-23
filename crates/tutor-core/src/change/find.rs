@@ -111,13 +111,17 @@ impl Repository {
         MAIN_BRANCHES.contains(&branch) || self.default.as_deref() == Some(branch)
     }
 
-    /// Where the work that ends at `head` began: where it left the nearest main branch, because work may start from
-    /// `develop`, and the local copy of a main branch may be old.
-    pub async fn start(&self, head: &str, branch: Option<&str>) -> Result<Start> {
+    /// Where the work that ends at `head` began: where it left `base`, or else the nearest main branch, because work may
+    /// start from `develop`, and the local copy of a main branch may be old.
+    pub async fn start(&self, head: &str, branch: Option<&str>, base: Option<&str>) -> Result<Start> {
+        if let Some(base) = base {
+            return self.start_from(base, head).await;
+        }
         let mut nearest: Option<(usize, &str)> = None;
         if !branch.is_some_and(|branch| self.is_main(branch)) {
             for main in &self.mains {
-                let commits = self.count(main, head).await?;
+                // Only the branch's own commits: it isn't nearer to a branch that was merged into it.
+                let commits = self.count(main, head, &["--first-parent"]).await?;
                 if nearest.is_none_or(|(least, _)| commits < least) {
                     nearest = Some((commits, main));
                 }
@@ -130,14 +134,15 @@ impl Repository {
     }
 
     /// Where the work that ends at `head` left `base`.
-    pub async fn start_from(&self, base: &str, head: &str) -> Result<Start> {
+    async fn start_from(&self, base: &str, head: &str) -> Result<Start> {
         let full = format!("{base}^{{commit}}");
         let commit = self.git.line(&["merge-base", "--end-of-options", &full, head]).await?;
-        Ok(Start { base: Some(base.to_owned()), commit, commits: self.count(base, head).await? })
+        Ok(Start { base: Some(base.to_owned()), commit, commits: self.count(base, head, &[]).await? })
     }
 
-    async fn count(&self, base: &str, head: &str) -> Result<usize> {
-        let count = self.git.line(&["rev-list", "--count", "--end-of-options", &format!("{base}..{head}")]).await?;
+    async fn count(&self, base: &str, head: &str, options: &[&str]) -> Result<usize> {
+        let range = format!("{base}..{head}");
+        let count = self.git.line(&[&["rev-list", "--count"], options, &["--end-of-options", &range]].concat()).await?;
         count.parse().map_err(|_| Error::Git(format!("it counted {count:?} commits")))
     }
 
@@ -199,7 +204,7 @@ impl Repository {
     }
 
     async fn look(&self, source: Source, head: &str, branch: Option<String>, here: &Path) -> Result<FoundChange> {
-        let start = self.start(head, branch.as_deref()).await?;
+        let start = self.start(head, branch.as_deref(), None).await?;
         let committed = self.git.line(&["show", "-s", "--format=%ct", head]).await?.parse().unwrap_or_default();
         let (mut at, mut uncommitted_files, mut is_here) = (committed, 0, false);
         let mut name = branch.unwrap_or_default();

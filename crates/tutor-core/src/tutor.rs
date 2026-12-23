@@ -777,11 +777,14 @@ impl Shared {
     fn introduction(&self, notes_file: Option<&Path>, talk: &Talk, state: &State, text: &str) -> String {
         let root = self.project.root();
         let mut parts = vec![prompt::instructions(root, notes_file, &state.background)];
+        if state.one_lesson {
+            parts.push(prompt::about_change(root));
+        }
         let others: Vec<Message> = if talk.lines.is_some() {
             state.lesson_of(talk).map(|lesson| lesson.messages.clone()).unwrap_or_default()
         } else {
             if state.one_lesson {
-                parts.push(prompt::change_rules(root));
+                parts.push(prompt::change_rules());
             } else if talk.id != PLAN {
                 parts.push(prompt::course_rules(&state.saved.course));
             }
