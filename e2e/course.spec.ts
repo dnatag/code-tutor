@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { $, $$, browser, expect } from "@wdio/globals";
 
 describe("a course", () => {
@@ -33,6 +35,19 @@ describe("a course", () => {
     await $("#asking button").click();
     await expect($(".thread .you")).toHaveText("Why fold?");
     await expect($(".thread .tutor")).toBeDisplayed();
+  });
+
+  it("asks about the lines on the screen after the file has changed", async () => {
+    const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
+    const before = readFileSync(file, "utf8");
+    writeFileSync(file, "// An agent is rewriting this.\n");
+    await $('[data-line="7"] b').click();
+    await $("#explain").click();
+    await $("#asking textarea").setValue("Why a brace?");
+    await $("#asking button").click();
+    await expect($$(".thread .tutor")).toBeElementsArrayOfSize(2);
+    await expect($(".thread .changed")).not.toExist();
+    writeFileSync(file, before);
   });
 
   it("answers a reply", async () => {
@@ -108,6 +123,7 @@ describe("a course", () => {
     await browser.refresh();
     await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?"); // The lesson that was open.
     await $("#talk a.file").click();
-    await expect($(".thread .you")).toHaveText("Why fold?");
+    await expect($$(".thread .you")).toHaveText(["Why fold?", "Why a brace?"]);
+    await expect($(".thread .changed")).not.toExist();
   });
 });

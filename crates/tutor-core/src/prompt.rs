@@ -135,7 +135,11 @@ pub(crate) fn about_lines(root: &Path, lines: &Lines) -> String {
     let longest = quote.split(|character| character != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(longest.max(2) + 1);
     let range = if start == end { format!("line {start}") } else { format!("lines {start} to {end}") };
-    format!("{}, {range}:\n{fence}\n{quote}\n{fence}", root.join(path).display())
+    format!(
+        "{}, {range}, as the learner sees them:\n{fence}\n{quote}\n{fence}\nThe file may have changed since. If \
+         these lines are different there now, explain the ones above and say so in one sentence.",
+        root.join(path).display()
+    )
 }
 
 #[cfg(test)]
@@ -162,7 +166,10 @@ mod tests {
     #[test]
     fn quoted_code_cannot_close_its_fence() {
         let lines = |quote: &str| Lines { path: "a.md".into(), start: 1, end: 2, quote: quote.into() };
-        assert!(about_lines(Path::new("/p"), &lines("a")).starts_with("/p/a.md, lines 1 to 2:\n```\na"));
+        assert!(
+            about_lines(Path::new("/p"), &lines("a"))
+                .starts_with("/p/a.md, lines 1 to 2, as the learner sees them:\n```\na\n```\n")
+        );
         assert!(about_lines(Path::new("/p"), &lines("````js")).contains("\n`````\n````js\n`````"));
     }
 

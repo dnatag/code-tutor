@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use tauri::{AppHandle, State};
-use tutor_core::{Conversation, Models, Overview, RecentProject, Result, SourceFile, Thread};
+use tutor_core::{Conversation, Lines, Models, Overview, RecentProject, Result, SourceFile, Thread};
 
 use crate::desktop::Desktop;
 
@@ -67,13 +67,11 @@ pub async fn say(app: AppHandle, desktop: State<'_, Desktop>, talk: &str, text: 
 pub async fn explain(
     app: AppHandle,
     desktop: State<'_, Desktop>,
-    path: &str,
-    start: usize,
-    end: usize,
+    lines: Lines,
     question: &str,
     lesson: Option<&str>,
 ) -> Result<Thread> {
-    desktop.tutor(&app).await?.explain(path, start, end, question, lesson).await
+    desktop.tutor(&app).await?.explain(lines, question, lesson).await
 }
 
 #[tauri::command]

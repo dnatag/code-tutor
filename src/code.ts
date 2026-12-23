@@ -127,6 +127,8 @@ function askAbout() {
   if (!current || !selected) return;
   const { start, end } = selected;
   const { path } = current;
+  // As they are on the screen: the file itself may have changed since it was opened.
+  const quote = current.lines.slice(start - 1, end).join("\n");
   explain.hidden = true;
   getSelection()?.removeAllRanges();
   document.getElementById("asking")?.closest(".thread")?.remove();
@@ -157,7 +159,7 @@ function askAbout() {
     if (submit.disabled) return;
     submit.disabled = input.disabled = true;
     try {
-      const thread = await api.explain(path, start, end, input.value, openLesson());
+      const thread = await api.explain({ path, start, end, quote }, input.value, openLesson());
       threads.push(thread);
       holder.remove();
       if (current?.path === path) showThread(thread).scrollIntoView({ block: "nearest" });

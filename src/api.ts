@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { Conversation } from "./bindings/Conversation";
 import type { Event } from "./bindings/Event";
 import type { Lesson } from "./bindings/Lesson";
+import type { Lines } from "./bindings/Lines";
 import type { Models } from "./bindings/Models";
 import type { Overview } from "./bindings/Overview";
 import type { Progress } from "./bindings/Progress";
@@ -29,8 +30,8 @@ export const api = {
   /** Finishes a lesson and opens the one after it. Gives that one's id, or null after the last lesson. */
   finishLesson: (lesson: string) => invoke<string | null>("finish_lesson", { lesson }),
   say: (talk: string, text: string) => invoke<void>("say", { talk, text }),
-  explain: (path: string, start: number, end: number, question: string, lesson: string | null) =>
-    invoke<Thread>("explain", { path, start, end, question, lesson }),
+  explain: (lines: Lines, question: string, lesson: string | null) =>
+    invoke<Thread>("explain", { lines, question, lesson }),
   stop: (talk: string) => invoke<void>("stop", { talk }),
   remove: (talk: string) => invoke<void>("remove", { talk }),
   models: () => invoke<Models>("models"),

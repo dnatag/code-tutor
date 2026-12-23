@@ -93,6 +93,8 @@ fn main() -> io::Result<()> {
                         let title = last.trim_start_matches("Teach me lesson ");
                         say(session, &format!("# Lesson {title}\n\nIt all starts in [lib.rs:1](src/lib.rs:1)."))?;
                     }
+                    // After a question about some lines, the app adds rules of its own.
+                    _ if prompt.lines().any(|line| line == "echo") => say(session, prompt)?,
                     _ => say(session, &format!("Answered with the {model} model."))?,
                 }
                 reply(id, json!({ "stopReason": "end_turn" }))?;

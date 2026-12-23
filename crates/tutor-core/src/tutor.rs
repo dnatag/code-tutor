@@ -402,21 +402,9 @@ impl Tutor {
     }
 
     /// Asks about some lines, while a lesson is open. Without a question, the lines are explained one by one.
-    pub async fn explain(
-        &self,
-        path: &str,
-        start: usize,
-        end: usize,
-        question: &str,
-        lesson: Option<&str>,
-    ) -> Result<Thread> {
-        let file = self.read(path).await?;
-        let last = file.lines.len().max(1);
-        let start = start.clamp(1, last);
-        let end = end.clamp(start, last);
-        let quote = file.lines.get(start - 1..end).unwrap_or_default().join("\n");
-        let lines = Lines { path: file.path, start, end, quote };
-
+    ///
+    /// The lines come with their text, because the file may have changed since the learner opened it.
+    pub async fn explain(&self, lines: Lines, question: &str, lesson: Option<&str>) -> Result<Thread> {
         let question = question.trim();
         let (shown, asked) = match question {
             "" => ("Explain these lines", "Explain these lines."),

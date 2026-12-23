@@ -83,6 +83,11 @@ impl App {
         self.answer("lesson").await
     }
 
+    /// Changes a file of the project, as a coding agent would.
+    pub fn write(&self, path: &str, text: &str) {
+        fs::write(self.folder.path().join("shop").join(path), text).unwrap();
+    }
+
     pub fn state_folder(&self) -> PathBuf {
         self.folder.path().join("state")
     }

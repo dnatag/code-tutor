@@ -5,9 +5,13 @@ mod app;
 
 use std::fs;
 
-use tutor_core::{Error, Progress, Speaker, Tutor};
+use tutor_core::{Error, Lines, Progress, Speaker, Tutor};
 
 use crate::app::App;
+
+fn body_of_add() -> Lines {
+    Lines { path: "src/lib.rs".into(), start: 2, end: 3, quote: "    a + b\n}".into() }
+}
 
 #[tokio::test]
 async fn teaches_a_lesson_and_answers() {
@@ -59,9 +63,8 @@ async fn a_question_about_lines_is_its_own_conversation() {
     for options in ["", "--fork"] {
         let mut app = App::new(options).await;
         app.start().await;
-        let thread = app.tutor.explain("src/lib.rs", 2, 99, "", Some("lesson")).await.unwrap();
-        assert_eq!((thread.lines.start, thread.lines.end), (2, 3));
-        assert_eq!(thread.lines.quote, "    a + b\n}");
+        let thread = app.tutor.explain(body_of_add(), "", Some("lesson")).await.unwrap();
+        assert_eq!(thread.lines, body_of_add());
         app.answer(&thread.id).await;
         assert_eq!(app.tutor.conversation(&thread.id).messages[0].text, "Explain these lines");
         assert_eq!(app.tutor.conversation("lesson").messages.len(), 2);
@@ -75,6 +78,17 @@ async fn a_question_about_lines_is_its_own_conversation() {
         assert!(app.tutor.overview().threads.is_empty());
         assert!(matches!(app.tutor.remove("lesson").await, Err(Error::LessonIsPermanent)));
     }
+}
+
+#[tokio::test]
+async fn a_question_is_about_the_lines_on_the_screen() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.write("src/lib.rs", "// The agent has rewritten this file.\n");
+    let thread = app.tutor.explain(body_of_add(), "echo", Some("lesson")).await.unwrap();
+    assert_eq!(thread.lines, body_of_add());
+    let told = app.answer(&thread.id).await;
+    assert!(told.contains("    a + b\n}") && !told.contains("rewritten"), "{told}");
 }
 
 #[tokio::test]
