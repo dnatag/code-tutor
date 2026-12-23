@@ -7,6 +7,7 @@ import { connectCourse, continueCourse, openLesson, reloadCourse } from "./cours
 import { $, report } from "./dom";
 import { placeOf } from "./links";
 import { pick } from "./picker";
+import { connectRebuild } from "./rebuild";
 import { connectSwitcher, showHome } from "./projects";
 import { connectSettings, reloadSettings, saveBackground } from "./settings";
 
@@ -19,6 +20,7 @@ function showStarted(started: boolean) {
   // The button for the next lesson shows itself when there is one.
   for (const id of ["place", "talk", "say"]) $(id).hidden = !started;
   $("background").hidden = !started || isChange; // The welcome page asks for it.
+  $("rebuild").hidden = !started;
 }
 
 async function showCourse(project: Overview) {
@@ -42,6 +44,7 @@ async function showCourse(project: Overview) {
   connectReply($<HTMLFormElement>("say"), reply, openLesson);
   connectCourse();
   connectChanges(project.change);
+  connectRebuild(project.change);
 
   $<HTMLFormElement>("begin").onsubmit = async (event) => {
     event.preventDefault();

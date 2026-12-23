@@ -14,6 +14,7 @@
 //!
 //! `--fork` makes it offer copies of sessions, `--sign-in` makes it ask for one, `--no-plan` makes it fail to plan,
 //! `--bad-diagram` makes it draw one that needs a correction, `--hopeless-diagram` one that it can't correct,
+//! `--crash-again` makes it crash when it should write a lesson again,
 //! and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
 
 use std::io::{self, BufRead, Write};
@@ -86,6 +87,9 @@ fn main() -> io::Result<()> {
             Some("session/prompt") => {
                 let prompt = params["prompt"][0]["text"].as_str().unwrap_or_default();
                 let last = prompt.lines().last().unwrap_or_default();
+                if has("--crash-again") && prompt.contains("had this lesson before") {
+                    std::process::exit(3);
+                }
                 match last {
                     "wait" => {
                         say(session, "Thinking about it")?;

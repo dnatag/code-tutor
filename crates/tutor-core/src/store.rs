@@ -9,6 +9,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::course::{FIRST_LESSON, Planned};
+use crate::tutor::Replaced;
 use crate::{Error, Project, Result};
 
 const EXTENSION: &str = ".v2.json";
@@ -77,6 +78,9 @@ pub(crate) struct Saved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading: Option<String>,
     pub talks: Vec<Talk>,
+    /// What comes back when the lesson being written again doesn't work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced: Option<Replaced>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -203,9 +207,17 @@ mod tests {
         assert!(saved.is_none());
         let root = projects[0].root().to_owned();
         let models = Default::default();
-        file.save(&Saved { root, agent: "pi".into(), models, course: vec![], reading: None, talks: vec![] })
-            .await
-            .unwrap();
+        file.save(&Saved {
+            root,
+            agent: "pi".into(),
+            models,
+            course: vec![],
+            reading: None,
+            talks: vec![],
+            replaced: None,
+        })
+        .await
+        .unwrap();
 
         assert_eq!(store.find(&projects[0]).await.unwrap().1.unwrap().agent, "pi");
         assert!(store.find(&projects[1]).await.unwrap().1.is_none());

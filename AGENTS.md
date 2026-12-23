@@ -10,7 +10,7 @@ This is a standard Tauri 2 project in a Cargo workspace.
 
 - `src/`, `index.html`: the page, in TypeScript without a framework. `api.ts` lists every command it can call. `bindings/` is generated from the Rust types, so never edit it.
 - `src-tauri/`: the desktop app. It only connects the page to `tutor-core`: `commands.rs` has the commands, `desktop.rs` the open project.
-- `crates/tutor-core/`: everything else, without a user interface. Start at `tutor.rs`, which holds the conversations. `tutor/ahead.rs` is what happens while the learner reads, `course.rs` keeps the list of lessons, `acp.rs` runs one agent, `sandbox.rs` decides what an agent may do, `store.rs` saves. `change/` finds unfinished work with Git and makes a frozen copy of it, `diagram.rs` finds and checks diagrams, and `diagram/` has a reader for each kind.
+- `crates/tutor-core/`: everything else, without a user interface. Start at `tutor.rs`, which holds the conversations. `tutor/ahead.rs` is what happens while the learner reads, `tutor/rebuild.rs` writes a lesson or the course again, `course.rs` keeps the list of lessons, `acp.rs` runs one agent, `sandbox.rs` decides what an agent may do, `store.rs` saves. `change/` finds unfinished work with Git and makes a frozen copy of it, `diagram.rs` finds and checks diagrams, and `diagram/` has a reader for each kind.
 - `crates/tutor-tests/`: a scripted agent that needs no model, and tests that run `tutor-core` against it.
 - `e2e/`: tests that click through the real app, with the scripted agent.
 - `skill/`: how to teach. The app sends `SKILL.md` and `example.md` with the first message of a session. The folder also works as a skill on its own. `scripts/check_links.py` checks the links and quotes in a saved lesson.
@@ -36,6 +36,7 @@ Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NO
 - The agent writes the list of lessons as a fenced `course` block in an answer, and the app takes it out. Every agent can do that, and it needs no extra tool or file.
 - A new course starts with one lesson, because the learner is waiting. The agent plans the rest while they read, in a conversation they never see, and then keeps the lesson after the one opened last written ahead (`State::begin_ahead` is the only rule for this). One lesson, because later lessons may change and each one costs money. Work ahead that fails is thrown away and can be done again; it never blocks a reply or a change of model.
 - Every lesson has its own conversation and session, so an old lesson can be asked about again and a long course doesn't fill one context. A new session gets the course and the other lessons' transcript.
+- A lesson written again replaces the old one only when it is complete. Until then the old one is in the same saved file, so a failure or a crash brings it back.
 - The learner decides when a lesson is finished, with the button for the next one.
 - The app keeps its own transcript, because agents differ in what they can reopen. A side question forks the lesson when the agent supports it; otherwise it gets the transcript.
 - The sandbox enforces read-only, because agents don't all ask before writing.

@@ -21,8 +21,7 @@ pub(crate) async fn file_for(folder: &Path, project: &Project) -> Result<PathBuf
         };
         match tokio::fs::OpenOptions::new().write(true).create_new(true).open(&file).await {
             Ok(mut new) => {
-                let owner = format!("{}\n", project.root().display());
-                new.write_all(owner.as_bytes()).await.map_err(Error::io(action))?;
+                new.write_all(empty(project).as_bytes()).await.map_err(Error::io(action))?;
                 new.flush().await.map_err(Error::io(action))?;
                 return Ok(file);
             }
@@ -35,6 +34,15 @@ pub(crate) async fn file_for(folder: &Path, project: &Project) -> Result<PathBuf
         }
         number += 1;
     }
+}
+
+/// Forgets what the notes say, but keeps the file for this project.
+pub(crate) async fn clear(file: &Path, project: &Project) -> Result<()> {
+    tokio::fs::write(file, empty(project)).await.map_err(Error::io("clear the course notes"))
+}
+
+fn empty(project: &Project) -> String {
+    format!("{}\n", project.root().display())
 }
 
 /// Agents write the first line, so there may be something around the path, such as `# ` or backticks.

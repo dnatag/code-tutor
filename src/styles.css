@@ -277,6 +277,12 @@ dialog::backdrop { background: none; }
 .choice:is(:hover, .at) { background: var(--wash); }
 .choice.current { color: var(--pen); font-weight: 700; }
 #about { width: min(440px, calc(100vw - 16px)); padding: 20px; }
-#about::backdrop { background: #0004; }
+:is(#about, #rebuilding)::backdrop { background: #0004; }
+#rebuilding { width: min(480px, calc(100vw - 16px)); padding: 18px 8px 16px; }
+#rebuilding :is(h1, p, .actions) { margin: 0 20px; }
+#rebuilding h1 { font: 700 21px/1.3 var(--serif); }
+#rebuilding p { margin-bottom: 14px; color: var(--faded); }
+#rebuilding li:last-child { border-bottom: 1px solid var(--rule); }
+#rebuilding .actions { margin-top: 14px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 #problem { position: fixed; z-index: 3; right: 20px; bottom: 20px; max-width: min(520px, 90vw); padding: 11px 16px; background: #8f2318; color: #fff; }

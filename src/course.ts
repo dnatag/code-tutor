@@ -24,6 +24,13 @@ let view: ConversationView | null = null;
 /** The id of the lesson on the page, or null before the course starts. */
 export const openLesson = () => open;
 
+/** Its number and title, such as `Lesson 2: Who calls add?`. */
+export function openLessonName(): string {
+  const at = course.lessons.findIndex((lesson) => lesson.id === open);
+  const title = course.lessons[at]?.title;
+  return title ? `Lesson ${at + 1}: ${title}` : `Lesson ${at + 1}`;
+}
+
 type Step = { text: string; does: "plan" | "finish" | null };
 
 /** What the button under a lesson offers, or null when there is nothing left to do. */

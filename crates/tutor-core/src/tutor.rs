@@ -5,6 +5,8 @@
 
 mod ahead;
 mod diagrams;
+mod rebuild;
+pub(crate) use rebuild::Replaced;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -43,6 +45,8 @@ pub enum Event {
     Changed { talk: String },
     /// The list of lessons changed.
     Course,
+    /// A lesson couldn't be written again, so everything is as it was before.
+    Restored,
     /// An answer is growing.
     Live { talk: String, text: String, doing: String },
 }
@@ -297,7 +301,9 @@ impl Tutor {
             course: Vec::new(),
             reading: None,
             talks: Vec::new(),
+            replaced: None,
         });
+        saved.restore();
         if !kinds.iter().any(|kind| kind.id == saved.agent) {
             saved.agent = first.id.clone();
         }
@@ -713,9 +719,22 @@ impl Shared {
             };
             let (ahead, worked, planned) =
                 (state.is_ahead(id), problem.is_none(), turn.course.is_some() && !turn.cancelled);
-            let parts = [Some(said).filter(|said| !said.is_empty()), problem];
+            let rebuilt = state.saved.replaced.as_ref().filter(|replaced| replaced.lesson == id);
+            let new_course = worked && rebuilt.is_some_and(|replaced| replaced.course.is_some());
+            let failed_again = !worked && rebuilt.is_some();
+            let earlier = "This is still the earlier version, because writing it again failed.";
+            let problem =
+                problem.map(|problem| if failed_again { format!("{} {earlier}", problem.trim_end()) } else { problem });
+            let parts = [Some(said).filter(|said| !said.is_empty() && !failed_again), problem];
             let text = parts.into_iter().flatten().collect::<Vec<_>>().join("\n\n");
-            if id == PLAN || (ahead && !worked) {
+            if failed_again {
+                state.saved.restore();
+            } else if rebuilt.is_some() {
+                state.saved.replaced = None;
+            }
+            if failed_again && turn.cancelled {
+                // They stopped it themselves, so there is nothing to explain.
+            } else if id == PLAN || (ahead && !worked) {
                 // Nobody has seen it, so a lesson that didn't work is as good as new.
                 state.saved.talks.retain(|talk| talk.id != id);
                 for lesson in state.saved.course.iter_mut().filter(|lesson| lesson.id == id) {
@@ -728,26 +747,42 @@ impl Shared {
             // Under the same lock, so the page never sees a course that seems to have stopped growing. After a
             // failure the learner's next step tries again, because trying at once could go on forever.
             let go_on = if id == PLAN { planned && state.saved.course.len() > 1 } else { worked };
-            if go_on { state.begin_ahead() } else { None }
+            (if go_on { state.begin_ahead() } else { None }, new_course, failed_again)
         };
+        let (next, new_course, restored) = next;
+        // Before the plan, which reads them. They are about the course that was replaced.
+        let cleared = if new_course { self.clear_notes().await } else { Ok(()) };
         self.turn_ended.notify_waiters();
         self.launch_ahead(next);
-        if let Err(error) = self.save().await
+        if let Err(error) = cleared.and(self.save().await)
             && let Some(talk) = self.state().talk_mut(id)
         {
             let text = format!("**This answer isn't saved.** {error}.");
             talk.messages.push(Message { from: Speaker::Tutor, text });
         }
         (self.on_event)(Event::Changed { talk: id.to_owned() });
-        (self.on_event)(Event::Course);
+        (self.on_event)(if restored { Event::Restored } else { Event::Course });
+    }
+
+    /// The project's notes file. None for a change, because it would mix with what the notes say about the project.
+    async fn notes_file(&self) -> Result<Option<&Path>> {
+        if self.project.change().is_some() {
+            return Ok(None);
+        }
+        let file = self.notes_file.get_or_try_init(|| notes::file_for(&self.notes, &self.project)).await?;
+        Ok(Some(file))
+    }
+
+    async fn clear_notes(&self) -> Result<()> {
+        match self.notes_file().await? {
+            Some(file) => notes::clear(file, &self.project).await,
+            None => Ok(()),
+        }
     }
 
     async fn ask(self: &Arc<Self>, id: &str, text: String) -> Result<StopReason> {
         let Ready { agent, session, fresh } = self.session_for(id).await?;
-        let notes_file = match self.project.change() {
-            Some(_) => None, // It would mix with what the notes say about the project.
-            None => Some(self.notes_file.get_or_try_init(|| notes::file_for(&self.notes, &self.project)).await?),
-        };
+        let notes_file = self.notes_file().await?;
         let (prompt, background) = {
             let mut state = self.state();
             let background = state.background.clone();
@@ -759,7 +794,7 @@ impl Shared {
             let talk = state.talk(id).ok_or(Error::NoConversation)?;
             let told = state.planned(id).map(|_| course::titles(&state.saved.course));
             let prompt = if fresh {
-                self.introduction(notes_file.map(PathBuf::as_path), talk, &state, &text)
+                self.introduction(notes_file, talk, &state, &text)
             } else {
                 let new_background = talk.background.as_deref().unwrap_or_default() != background;
                 let news = [

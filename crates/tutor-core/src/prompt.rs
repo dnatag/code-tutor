@@ -269,6 +269,15 @@ pub(crate) fn teach(number: usize, title: &str) -> String {
     format!("Teach me lesson {number}: {title}")
 }
 
+/// Asks for a lesson that was written before.
+pub(crate) fn again(request: &str) -> String {
+    format!(
+        "(From the code-tutor app: the learner had this lesson before and wants it written again. Read the code as it \
+         is now, and check what the notes and other lessons say against it. Teach the lesson as if it were new, \
+         without mentioning the earlier one.)\n\n{request}"
+    )
+}
+
 /// Told to a session that started before the learner changed their background.
 pub(crate) fn background_changed(background: &str) -> String {
     format!(

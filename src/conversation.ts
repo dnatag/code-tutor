@@ -92,6 +92,10 @@ export function followConversations(onCourse: () => Promise<void>) {
       onCourse().catch(report);
       return;
     }
+    if (event.type === "restored") {
+      location.reload(); // The questions under the code are back too.
+      return;
+    }
     const view = shown.get(event.talk);
     if (event.type === "live") view?.grow(event.text, event.doing);
     else view?.refresh().catch(report);

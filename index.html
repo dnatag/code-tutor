@@ -20,6 +20,9 @@
         <button id="to-project" class="quiet" type="button" hidden>Back to project</button>
         <button id="changed" class="quiet" type="button" title="Learn what a coding agent changed">What changed</button>
         <button id="background" class="quiet" type="button">Your background</button>
+        <button id="rebuild" class="quiet icon" type="button" title="Write this lesson or the course again" aria-label="Write this lesson or the course again" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6.3M20 5v6h-6" /></svg>
+        </button>
       </header>
       <div id="welcome" hidden>
         <h1 id="welcome-title">Learn <span id="subject"></span></h1>
@@ -84,6 +87,15 @@
       <ul id="found" class="changes"></ul>
       <h2 id="taught-title" hidden>Lessons so far</h2>
       <ul id="taught" class="changes"></ul>
+    </dialog>
+    <dialog id="rebuilding" aria-labelledby="rebuilding-title">
+      <h1 id="rebuilding-title">Write it again</h1>
+      <p>From the code as it is now. If this fails or you stop it, you keep what you have.</p>
+      <ul class="changes">
+        <li><button id="rebuild-lesson" class="change" type="button"><b></b><small></small></button></li>
+        <li class="course-only"><button id="rebuild-course" class="change" type="button"><b>The whole course</b><small>Starts at lesson 1. Removes every lesson, chat, question about the code and course note. Your background stays.</small></button></li>
+      </ul>
+      <div class="actions"><button id="keep" type="button">Cancel</button></div>
     </dialog>
     <dialog id="about" aria-label="Your background">
       <form id="change">

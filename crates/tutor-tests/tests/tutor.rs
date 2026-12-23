@@ -340,3 +340,70 @@ async fn a_lesson_cannot_be_finished_during_an_answer() {
     assert!(matches!(app.tutor.finish_lesson("lesson").await, Err(Error::StillAnswering)));
     assert_eq!(app.progress()[0], Progress::Started);
 }
+
+#[tokio::test]
+async fn a_lesson_can_be_written_again() {
+    let (mut app, second) = App::studied("").await;
+    app.tutor.rebuild_lesson("lesson").await.unwrap();
+    assert!(matches!(app.tutor.rebuild_lesson("lesson").await, Err(Error::StillAnswering)));
+    assert!(matches!(app.tutor.rebuild_course().await, Err(Error::StillAnswering)));
+    assert!(app.answer("lesson").await.starts_with("# Lesson 1: What does add do?"));
+    assert_eq!(app.tutor.conversation("lesson").messages.len(), 2);
+    assert_eq!(app.progress(), [Progress::Started, Progress::Started]);
+    let overview = app.tutor.overview();
+    assert!(overview.threads.is_empty());
+    assert_eq!(overview.reading.as_deref(), Some("lesson"));
+    assert_eq!(app.tutor.conversation(&second).messages.len(), 2, "the other lesson stays");
+    app.restart().await;
+    assert_eq!(app.tutor.conversation("lesson").messages.len(), 2);
+}
+
+#[tokio::test]
+async fn a_lesson_that_cannot_be_written_again_comes_back() {
+    let (mut app, _) = App::studied("--crash-again").await;
+    app.tutor.rebuild_lesson("lesson").await.unwrap();
+    let problem = app.answer("lesson").await;
+    assert!(problem.contains("still the earlier version"), "{problem}");
+    assert_eq!(app.tutor.conversation("lesson").messages.len(), 5);
+    assert_eq!(app.progress(), [Progress::Done, Progress::Started]);
+    assert_eq!(app.tutor.overview().threads.len(), 1);
+}
+
+#[tokio::test]
+async fn the_course_can_start_again() {
+    let (mut app, second) = App::studied("").await;
+    let notes = app.path("notes/shop.md");
+    let mut text = fs::read_to_string(&notes).unwrap();
+    text.push_str("They know what add does.\n");
+    fs::write(&notes, text).unwrap();
+
+    app.tutor.rebuild_course().await.unwrap();
+    app.tutor.stop("lesson").unwrap();
+    app.answer("lesson").await;
+    assert_eq!(app.progress(), [Progress::Done, Progress::Started], "stopping keeps the old course");
+    assert_eq!(app.tutor.conversation("lesson").messages.len(), 4);
+    assert!(fs::read_to_string(&notes).unwrap().contains("They know"));
+
+    app.tutor.rebuild_course().await.unwrap();
+    app.answer("lesson").await;
+    app.settled().await;
+    assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
+    assert!(app.tutor.overview().threads.is_empty());
+    assert!(app.tutor.conversation(&second).messages.is_empty());
+    assert!(!fs::read_to_string(&notes).unwrap().contains("They know"));
+}
+
+#[tokio::test]
+async fn a_crash_while_writing_again_loses_nothing() {
+    let (mut app, _) = App::studied("").await;
+    app.tutor.rebuild_course().await.unwrap();
+    // The file as it is while the new lesson is being written.
+    let file = fs::read_dir(app.state_folder()).unwrap().next().unwrap().unwrap().path();
+    let saved = fs::read_to_string(&file).unwrap();
+    assert!(saved.contains("\"replaced\""));
+    app.tutor.close().await.unwrap();
+    fs::write(&file, saved).unwrap();
+    app.reopen().await;
+    assert_eq!(app.progress(), [Progress::Done, Progress::Started]);
+    assert_eq!(app.tutor.conversation("lesson").messages.len(), 4);
+}

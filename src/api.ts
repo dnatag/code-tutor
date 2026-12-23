@@ -41,6 +41,9 @@ export const api = {
   openLesson: (lesson: string) => invoke<void>("open_lesson", { lesson }),
   /** Finishes a lesson and opens the one after it. Gives that one's id, or null after the last lesson. */
   finishLesson: (lesson: string) => invoke<string | null>("finish_lesson", { lesson }),
+  /** Writes a lesson again. Its conversation and the questions asked in it go, unless that fails. */
+  rebuildLesson: (lesson: string) => invoke<void>("rebuild_lesson", { lesson }),
+  rebuildCourse: () => invoke<void>("rebuild_course"),
   say: (talk: string, text: string) => invoke<void>("say", { talk, text }),
   explain: (lines: Lines, question: Question, lesson: string | null) =>
     invoke<Thread>("explain", { lines, question, lesson }),

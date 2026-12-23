@@ -5,7 +5,9 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::time::timeout;
-use tutor_core::{AgentConfig, Changes, Event, Progress, Project, Settings, Speaker, Store, Tutor, installed_agents};
+use tutor_core::{
+    AgentConfig, Changes, Event, Lines, Progress, Project, Question, Settings, Speaker, Store, Tutor, installed_agents,
+};
 
 /// A project, its saved state, and an app that has it open.
 pub struct App {
@@ -49,8 +51,27 @@ impl App {
         Self { folder, options, tutor, events }
     }
 
+    /// A course of two written lessons, with an answer and a question about some lines in the first one. Also returns
+    /// the id of the second lesson, which is open.
+    pub async fn studied(options: &'static str) -> (Self, String) {
+        let mut app = Self::new(options).await;
+        app.start().await;
+        app.settled().await;
+        let lines = Lines { path: "src/lib.rs".into(), start: 2, end: 2, quote: "    a + b".into(), diff: false };
+        let thread = app.tutor.explain(lines, &Question::Summary, Some("lesson")).await.unwrap();
+        app.answer(&thread.id).await;
+        app.say("lesson", "It overflows").await;
+        let second = app.tutor.finish_lesson("lesson").await.unwrap().unwrap();
+        (app, second)
+    }
+
     pub async fn restart(&mut self) {
         self.tutor.close().await.unwrap();
+        self.reopen().await;
+    }
+
+    /// Opens the project again after it was closed.
+    pub async fn reopen(&mut self) {
         (self.tutor, self.events) = open(&self.folder, self.options).await;
     }
 

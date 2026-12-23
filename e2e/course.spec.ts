@@ -144,4 +144,25 @@ describe("a course", () => {
     await $(".thread a.step.last").click();
     await expect($(".row.marked")).toHaveAttribute("data-line", "3");
   });
+
+  it("writes the lesson again", async () => {
+    await $("#rebuild").click();
+    await expect($("#rebuild-lesson b")).toHaveText("Lesson 1: What does add do?");
+    await browser.saveScreenshot("e2e/output/rebuild.png");
+    await $("#rebuild-lesson").click();
+    await browser.waitUntil(async () => (await $$("#talk .you").length) === 1);
+    await expect($("#talk h1")).toHaveText(expect.stringContaining("Lesson 1"));
+    await expect($("#where")).toHaveText("Lesson 1 of 3");
+    await $("#talk a.file").click();
+    await expect($(".row.marked")).toExist();
+    await expect($(".thread")).not.toExist();
+  });
+
+  it("starts the course again", async () => {
+    await $("#rebuild").click();
+    await $("#rebuild-course").click();
+    await expect($("#where")).toHaveText("Lesson 1 of 2");
+    await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?");
+    await expect($("#ahead")).toHaveText("Lesson 2 is ready");
+  });
 });
