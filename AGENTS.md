@@ -10,7 +10,7 @@ This is a standard Tauri 2 project in a Cargo workspace.
 
 - `src/`, `index.html`: the page, in TypeScript without a framework. `api.ts` lists every command it can call. `bindings/` is generated from the Rust types, so never edit it.
 - `src-tauri/`: the desktop app. It only connects the page to `tutor-core`: `commands.rs` has the commands, `desktop.rs` the open project.
-- `crates/tutor-core/`: everything else, without a user interface. Start at `tutor.rs`, which holds the conversations. `tutor/ahead.rs` is what happens while the learner reads, `course.rs` keeps the list of lessons, `acp.rs` runs one agent, `sandbox.rs` decides what an agent may do, `store.rs` saves.
+- `crates/tutor-core/`: everything else, without a user interface. Start at `tutor.rs`, which holds the conversations. `tutor/ahead.rs` is what happens while the learner reads, `course.rs` keeps the list of lessons, `acp.rs` runs one agent, `sandbox.rs` decides what an agent may do, `store.rs` saves. `change/` finds unfinished work with Git and makes a frozen copy of it, `diagram.rs` reads and checks diagrams.
 - `crates/tutor-tests/`: a scripted agent that needs no model, and tests that run `tutor-core` against it.
 - `e2e/`: tests that click through the real app, with the scripted agent.
 - `skill/`: how to teach. The app sends `SKILL.md` and `example.md` with the first message of a session. The folder also works as a skill on its own. `scripts/check_links.py` checks the links and quotes in a saved lesson.
@@ -42,11 +42,16 @@ Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NO
 - The learner says what they know; never assume a language. It is one file for all projects, `~/.code-tutor/background.txt`, so the skill can read it without the app. A session already under way is told when it changes.
 - The look is the project's own: a printout on banded paper, with a marker for the lines asked about. Don't copy another app's styles.
 - Explain first, then ask. Question-first tutoring was tried and dropped, so the tutor guides with questions only when the learner asks to work something out. A lesson begins with a question about an earlier one, because recalling an idea makes it stick. No scores, flashcards or review schedules.
+- A lesson about a change is made from a frozen copy, because agents keep working. The copy is opened like a project, with one lesson and nothing written ahead. It lives in the state folder, and goes when its lesson is deleted.
+- The app asks Git only for facts, with hooks and optional locks switched off. Filters such as Git LFS stay on: only the learner's own settings can define them, and without them unchanged files look changed. It never changes the learner's repository.
+- A change is taught before it is reviewed. The lesson explains and gives no verdict. The page lists the files that it leaves out, so that nobody takes a lesson for the whole change.
+- Agents draw in Mermaid, because they know it, but only simple flowcharts of at most seven boxes. Rust reads and checks them, and asks the agent once to correct a bad one. The page draws them itself, so that a box can open its code. A diagram that stays wrong is left out, without an error.
 - The WebDriver server for the end-to-end tests sits behind the `e2e` feature, so a release never contains it.
 
 ## Not done
 
-- Lessons about a commit, a branch or uncommitted changes.
+- Lessons about work that has already landed on `main` or `develop`, or about a single commit.
+- Diagrams in ordinary lessons.
 - Signed builds, updates and installers.
 - Progress doesn't sync between computers.
 - Nothing but the agent's own settings protects the project on Linux and Windows.

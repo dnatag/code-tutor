@@ -110,6 +110,8 @@ async fn a_frozen_change_has_everything_and_never_moves() {
     app.write("fresh.rs", "fn fresh() {}\n");
     app.write("Cargo.lock", "x\n");
     app.write(".env", "PASSWORD=1");
+    app.write("staged.pem", "PASSWORD=2");
+    git(&shop, &["add", "staged.pem"]);
     fs::remove_file(shop.join("old.rs")).unwrap();
     let before = git(&shop, &["status", "--porcelain"]);
     let index = fs::read(shop.join(".git/index")).unwrap();
@@ -131,7 +133,8 @@ async fn a_frozen_change_has_everything_and_never_moves() {
     assert_eq!(files, expected);
     assert_eq!(change.files[0].set_aside.as_deref(), Some("lock file"));
     assert_eq!((change.files[3].added_lines, change.files[3].removed_lines), (1, 1));
-    assert_eq!(change.left_out[0].path, ".env");
+    let left_out: Vec<_> = change.left_out.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(left_out, ["staged.pem", ".env"], "a secret that isn't committed yet");
     assert!(app.tutor.read(".env").await.is_err());
 
     let file = app.tutor.read("src/lib.rs").await.unwrap();

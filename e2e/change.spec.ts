@@ -62,6 +62,7 @@ describe("a change", () => {
     await expect($("#files")).toHaveText(expect.stringContaining("Not in the lesson (1)"));
     await $("#files a.added").click();
     await expect($("#open")).toHaveText("src/receipt.rs");
+    await expect($("#hop")).toHaveText("New file");
   });
 
   it("says when the work has changed since", async () => {
@@ -75,6 +76,8 @@ describe("a change", () => {
     await $("#to-project").click();
     await expect($("#welcome-title")).toHaveText("Learn till");
     await $("#changed").click();
-    await expect($("#taught .change b")).toHaveText("What happens to a large sum?");
+    await $("#taught .change").click();
+    await expect($("#talk h1")).toHaveText("What happens to a large sum?");
+    await expect($("#next")).not.toBeDisplayed();
   });
 });

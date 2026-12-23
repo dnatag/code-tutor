@@ -1,6 +1,6 @@
 # Lessons for code that keeps changing
 
-Status: judged twice by three models on 2026-12-22. The current proposal is in "Round two", at the end. The owner agreed to start with the experiment. No lesson about a change is built yet.
+Status: judged twice by three models on 2026-12-22. The proposal is in "Round two", at the end. The owner has since decided that changes are taught, because they need to understand what an agent wrote before they give it to automatic review. The first version teaches unfinished work, and the experiment now shapes the form of the lesson. Work that has landed is not built yet.
 
 A course is written once, but the code isn't. Coding agents change it all day, in several branches and worktrees at the same time. Some of that is committed, some isn't, some becomes a pull request, and some is thrown away. This document lists what that asks of code-tutor.
 

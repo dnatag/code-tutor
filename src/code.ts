@@ -86,8 +86,9 @@ async function show(file: SourceFile, start: number, end: number, remember = tru
 
   const diff = isDiff(file.numbers);
   const runs = runsOf(file.numbers);
-  hop.hidden = runs.length === 0;
-  hop.textContent = runs.length === 1 ? "Show the change" : `Next of ${runs.length} changes`;
+  hop.hidden = !file.numbers;
+  hop.disabled = runs.length === 0;
+  hop.textContent = runs.length > 1 ? `Next of ${runs.length} changes` : diff ? "Show the change" : "New file";
   const rows = make("div");
   rows.id = "rows";
   file.lines.forEach((text, index) => {

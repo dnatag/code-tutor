@@ -29,6 +29,14 @@ From lesson 2 on, a lesson begins with a short question about an earlier one, to
 
 Pick the agent and model under the message box. Only agents that are installed are offered.
 
+## Learn what changed
+
+When a coding agent has worked for a while, click **What changed** to understand its work before you review it. The app lists unfinished work in every branch and worktree of the repository: everything since the branch began, with uncommitted files. Click **since main** to compare with another branch. On `main` or `develop`, only uncommitted work counts.
+
+You get one short lesson: what is different, a diagram of how it is built, one example before and after, what was decided without asking you, and what to look at before review. Click a box in the diagram to see its code, with the old and new lines together. The bar at the top lists the changed files that the lesson doesn't mention.
+
+The lesson is about a copy, so the agent can keep working. The app says when the work has moved on. Files that Git ignores, and uncommitted ones that look like secrets, are not copied. Delete a lesson to delete its copy.
+
 ## Choose your agents
 
 This is optional. The app reads `~/.code-tutor-app/agents.toml` each time you open a project:
@@ -51,7 +59,7 @@ The built-in ids are `opencode`, `pi`, `omp`, `claude` and `codex`. To try an ag
 
 ## Where things are kept
 
-Your progress stays on your computer: course notes and your background in `~/.code-tutor`, conversations in `~/.code-tutor-app`.
+Your progress stays on your computer: course notes and your background in `~/.code-tutor`, conversations and copies of changes in `~/.code-tutor-app`.
 
 ## What the agent can do
 

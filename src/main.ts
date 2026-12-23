@@ -16,7 +16,8 @@ let isChange = false;
 
 function showStarted(started: boolean) {
   $("welcome").hidden = started;
-  for (const id of ["place", "talk", "next", "say"]) $(id).hidden = !started;
+  // The button for the next lesson shows itself when there is one.
+  for (const id of ["place", "talk", "say"]) $(id).hidden = !started;
   $("background").hidden = !started || isChange; // The welcome page asks for it.
 }
 

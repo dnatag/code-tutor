@@ -178,15 +178,16 @@ impl<'a> Plan<'a> {
         let git = git.at(Path::new(&top));
         let tracked = git.list(&["ls-files", "-z", "--cached"]).await?;
         let new = git.list(&["ls-files", "-z", "--others", "--exclude-standard"]).await?;
+        // Without a commit, every file counts as new. Then a secret is rather left out than copied.
+        let committed = git.list(&["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]).await;
+        let committed: HashSet<String> = committed.unwrap_or_default().into_iter().collect();
         let (from, copy) = (PathBuf::from(top), copy.to_owned());
         let copying = tokio::task::spawn_blocking(move || {
-            let new = new.into_iter().map(|path| (path, true));
             // A file with a merge conflict is in the index three times.
             let mut seen = HashSet::new();
-            let all = tracked.into_iter().map(|path| (path, false)).chain(new);
             let mut left_out = Vec::new();
-            for (path, is_new) in all.filter(|(path, _)| seen.insert(path.clone())) {
-                match copy_file(&from, &copy, &path, is_new) {
+            for path in tracked.into_iter().chain(new).filter(|path| seen.insert(path.clone())) {
+                match copy_file(&from, &copy, &path, !committed.contains(&path)) {
                     Ok(None) => {}
                     Ok(Some(reason)) => left_out.push(LeftOut { path, reason: reason.to_owned() }),
                     Err(error) if error.kind() == io::ErrorKind::NotFound => {} // Deleted meanwhile.

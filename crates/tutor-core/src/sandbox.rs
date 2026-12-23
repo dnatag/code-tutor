@@ -7,9 +7,10 @@ use agent_client_protocol::v1::schema::{ToolCallUpdateFields, ToolKind};
 
 use crate::acp::Workplace;
 
-/// Only macOS can stop an agent from writing. Elsewhere that depends on the agent's own settings.
-pub const fn can_sandbox() -> bool {
-    cfg!(target_os = "macos")
+/// Only macOS can stop an agent from writing, and the rules need the home folder. Elsewhere that depends on the agent's
+/// own settings.
+pub fn can_sandbox() -> bool {
+    cfg!(target_os = "macos") && env::home_dir().is_some()
 }
 
 const PRIVATE: [&str; 9] =
