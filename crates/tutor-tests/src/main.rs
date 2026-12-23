@@ -16,6 +16,7 @@
 //!
 //! `--fork` makes it offer copies of sessions, `--sign-in` makes it ask for one, `--no-plan` makes it fail to plan,
 //! `--bad-diagram` makes it draw one that needs a correction, `--hopeless-diagram` one that it can't correct,
+//! `--no-course` makes it forget the list with the first lesson,
 //! `--wrong` makes it find a mistake when it checks a lesson, `--no-check` makes the first check fail,
 //! `--slow-check` makes it never end the first check, `--slow-second-check` the first one of lesson 2,
 //! `--deepseek` gives it a model that needs a checklist for lessons, `--crash-again` makes it crash when it should write a lesson again,
@@ -163,7 +164,10 @@ fn main() -> io::Result<()> {
                         let call =
                             json!({ "sessionUpdate": "tool_call", "toolCallId": "1", "title": "Read", "kind": "read" });
                         update(session, call)?;
-                        say(session, LESSON)?;
+                        say(
+                            session,
+                            if has("--no-course") { &LESSON[LESSON.find('#').unwrap_or(0)..] } else { LESSON },
+                        )?;
                     }
                     _ if last.starts_with("Teach me lesson ") => {
                         let title = last.trim_start_matches("Teach me lesson ");

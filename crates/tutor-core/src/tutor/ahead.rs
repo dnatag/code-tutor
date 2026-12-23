@@ -64,7 +64,8 @@ impl State {
 
     /// Begins to plan the lessons after the first one, unless that is done or under way.
     pub fn begin_plan(&mut self) -> Option<Begun> {
-        if self.one_lesson || self.saved.course.len() != 1 || self.is_working_ahead() {
+        let held_back = self.closing || self.paused;
+        if held_back || self.one_lesson || self.saved.course.len() != 1 || self.is_working_ahead() {
             return None;
         }
         self.saved.talks.push(Talk { id: PLAN.to_owned(), ..Talk::default() });

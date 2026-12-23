@@ -344,7 +344,8 @@ pub(crate) const CHECKLIST: &str = "(From the code-tutor app.) Before you send t
     - Each piece of syntax in the code you quote that the learner's background doesn't cover has a few words of \
     explanation. Quote fewer lines rather than explain more.\n\
     - A `course` block is as you were asked for it. With the very first lesson, it has one line: the question that \
-    this lesson answers, which is also its title.\n\
+    this lesson answers, word for word as in the lesson's heading. The word `course` is on the same line as the \
+    backticks.\n\
     - At most 350 words besides the code, at most four steps and at most six links.";
 
 /// Asks for a lesson that was written before.

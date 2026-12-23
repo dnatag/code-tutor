@@ -122,7 +122,8 @@ impl State {
         })
     }
 
-    /// Forgets the check of a lesson that is written again, and of lessons that are gone. Returns their sessions.
+    /// Forgets the check of a lesson that is written again, and of lessons that are gone. Returns their sessions,
+    /// which are no longer open, so that nobody waits for them.
     pub fn drop_checks(&mut self, rebuilt: &str) -> Vec<(Arc<Agent>, String)> {
         let Self { checks, open, saved, .. } = self;
         let goes = |lesson: &str| lesson == rebuilt || !saved.talks.iter().any(|talk| talk.id == lesson);
@@ -130,7 +131,7 @@ impl State {
         dropped
             .filter_map(|(_, check)| {
                 let Checking::Running { session: Some(session), .. } = check else { return None };
-                Some((Arc::clone(open.get(&session)?), session))
+                Some((open.remove(&session)?, session))
             })
             .collect()
     }
@@ -196,21 +197,24 @@ impl Shared {
             (shared.on_event)(Event::Changed { talk: begun.id.clone() });
             let checked = shared.check(&begun).await;
             // The next lesson builds on this one, so it waited. Under the same lock, as at the end of a turn.
-            let next = {
+            let (next, lesson) = {
                 let mut state = shared.state();
                 if !state.is_under_way(&begun) {
                     return;
                 }
                 state.end_check(&begun, checked, |link| shared.project.has_code(link));
-                state.begin_ahead()
+                (state.begin_ahead(), state.lesson_text(&begun.id).map(str::to_owned))
             };
             shared.launch_ahead(next);
             if let Err(error) = shared.save().await {
                 let mut state = shared.state();
-                if let Some(talk) = state.talk_mut(&begun.id) {
-                    talk.corrections = None; // It can be done again.
+                // Unless the lesson is being written or checked again meanwhile.
+                if state.lesson_text(&begun.id) == lesson.as_deref() && !state.is_checking(&begun.id) {
+                    if let Some(talk) = state.talk_mut(&begun.id) {
+                        talk.corrections = None; // It can be done again.
+                    }
+                    state.checks.insert(begun.id.clone(), Checking::Failed(error.to_string()));
                 }
-                state.checks.insert(begun.id.clone(), Checking::Failed(error.to_string()));
             }
             (shared.on_event)(Event::Changed { talk: begun.id });
             (shared.on_event)(Event::Course);

@@ -410,6 +410,7 @@ impl Tutor {
         let first = if self.shared.project.change().is_some() { FIRST_CHANGE_MESSAGE } else { FIRST_MESSAGE };
         {
             let mut state = self.shared.state();
+            state.check_not_paused()?;
             if !state.saved.course.is_empty() {
                 return Ok(());
             }
@@ -694,12 +695,18 @@ impl Shared {
             let earlier = "This is still the earlier version, because writing it again failed.";
             let problem =
                 problem.map(|problem| if failed_again { format!("{} {earlier}", problem.trim_end()) } else { problem });
+            let title = course::title_in(&said).filter(|_| worked);
             let parts = [Some(said).filter(|said| !said.is_empty() && !failed_again), problem];
             let text = parts.into_iter().flatten().collect::<Vec<_>>().join("\n\n");
             if failed_again {
                 state.saved.restore();
             } else if rebuilt.is_some() {
                 state.saved.replaced = None;
+            }
+            if let (Some(title), Some(lesson)) = (title, state.saved.course.iter_mut().find(|it| it.id == id))
+                && lesson.title.is_empty()
+            {
+                lesson.title = title; // The agent forgot the block. Without a title, nothing is planned after it.
             }
             // Where they are now, so that they read what went wrong.
             let id = if failed_again { state.saved.reading.clone().unwrap_or(id.to_owned()) } else { id.to_owned() };

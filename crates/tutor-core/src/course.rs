@@ -8,7 +8,7 @@ use uuid::Uuid;
 /// The id of the first lesson, which starts before the agent has named it.
 pub(crate) const FIRST_LESSON: &str = "lesson";
 const FENCE: &str = "```";
-const OPENING: &str = "```course";
+const LANGUAGE: &str = "course";
 
 /// A lesson in the course. It has started when there is a conversation with the same id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,8 +57,17 @@ impl Planned {
 ///
 /// A block that is still being written is left out of the text, but has no titles yet.
 pub(crate) fn split(text: &str) -> (String, Option<Vec<String>>) {
-    let mut lines = text.lines();
-    let mut shown: Vec<&str> = lines.by_ref().take_while(|line| line.trim() != OPENING).collect();
+    let mut lines = text.lines().peekable();
+    let mut shown: Vec<&str> = Vec::new();
+    while let Some(line) = lines.next() {
+        let language = line.trim().strip_prefix(FENCE).map(str::trim);
+        // Some agents put the word on the line after the fence.
+        let below = language == Some("") && lines.next_if(|next| next.trim() == LANGUAGE).is_some();
+        if below || language == Some(LANGUAGE) {
+            break;
+        }
+        shown.push(line);
+    }
     let mut titles: Vec<String> = Vec::new();
     let mut complete = false;
     for line in lines.by_ref() {
@@ -75,6 +84,16 @@ pub(crate) fn split(text: &str) -> (String, Option<Vec<String>>) {
     }
     shown.extend(lines);
     (shown.join("\n"), Some(titles).filter(|titles| complete && !titles.is_empty()))
+}
+
+/// The title in a lesson's heading, without its number.
+pub(crate) fn title_in(lesson: &str) -> Option<String> {
+    let heading = lesson.lines().find_map(|line| line.strip_prefix("# "))?;
+    let title = match heading.split_once(": ") {
+        Some((number, title)) if number.trim().starts_with("Lesson ") => title,
+        _ => heading,
+    };
+    Some(title.replace('`', "").trim().to_owned()).filter(|title| !title.is_empty())
 }
 
 /// Removes the `2.` or `-` that agents like to put before a title.
@@ -125,6 +144,20 @@ mod tests {
         assert_eq!(text, "Hello.\n# Lesson 1");
         assert_eq!(titles.unwrap(), ["What is it?", "3 ways in"]);
         assert_eq!(split("```rust\nfn main() {}\n```"), ("```rust\nfn main() {}\n```".into(), None));
+    }
+
+    #[test]
+    fn finds_a_course_named_below_its_fence() {
+        let (text, titles) = split("```\ncourse\nWhat is it?\n```\n\n# Lesson 1");
+        assert_eq!((text.as_str(), titles), ("\n# Lesson 1", Some(owned(&["What is it?"]))));
+        assert_eq!(split("```\nof course\n```"), ("```\nof course\n```".into(), None));
+    }
+
+    #[test]
+    fn finds_the_title_of_a_lesson() {
+        assert_eq!(title_in("Hello.\n# Lesson 1: What does `add` do?\n\nIt adds.").unwrap(), "What does add do?");
+        assert_eq!(title_in("# Money: who pays?").unwrap(), "Money: who pays?");
+        assert_eq!(title_in("No heading"), None);
     }
 
     #[test]

@@ -241,6 +241,15 @@ async fn the_first_lesson_comes_before_the_course_and_the_next_one_is_written_ah
 }
 
 #[tokio::test]
+async fn a_first_lesson_without_a_list_is_named_after_its_heading() {
+    let mut app = App::new("--no-course").await;
+    app.start().await;
+    assert_eq!(titles(&app), ["What does add do?"]);
+    app.settled().await;
+    assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
+}
+
+#[tokio::test]
 async fn a_course_goes_from_lesson_to_lesson() {
     let mut app = App::new("").await;
     app.start().await;
