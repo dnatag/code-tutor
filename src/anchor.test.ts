@@ -69,6 +69,23 @@ test("never moves to a similar function while its own lines may still be there",
   expect(edited(6, "        return cached(a);")).toBeNull();
 });
 
+test("doesn't take the only copy that is left for the one that was asked about", () => {
+  const load = (name: string, end: string) => [
+    `fn ${name}(id: u32) -> Option<User> {`,
+    "    let raw = db.get(id)?;",
+    "    if raw.is_empty() {",
+    "        return None;",
+    "    }",
+    `    ${end}`,
+    "}",
+    "",
+  ];
+  const two = [...load("load_user", "Some(parse(raw))"), ...load("load_admin", "check(raw).ok()")];
+  const edited = two.with(1, "    let raw = cache.get(id)?;");
+  expect(findAgain(edited, asked(2, 4, two))).toBeNull();
+  expect(findAgain(two.slice(8), asked(4, 4, two))).toBeNull(); // The other one is now in the old place.
+});
+
 test("is quick in a long file", () => {
   const long = Array.from({ length: 20_000 }, (_, index) => (index % 4 ? "}" : `call(${index});`));
   const started = performance.now();

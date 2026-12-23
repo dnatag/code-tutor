@@ -56,8 +56,10 @@ export function findAgain(lines: string[], { start, quote, before, after, twin }
   if (old?.exact) return start;
   // With a twin, any other place could be the twin's, and the lines themselves may be gone.
   if (twin) return null;
-  // Nothing else in the file looks like it.
-  if (places.length === 1 && (old || quoted.filter(hasWords).length >= NEARBY)) return places[0]!.start;
+  // Nothing is known about the lines around it, so only a longer text that is there once will do.
+  if (!before.length && !after.length) {
+    return places.length === 1 && quoted.filter(hasWords).length >= NEARBY ? places[0]!.start : null;
+  }
   const likely = places.filter(({ alike }) => alike);
   return likely.length === 1 ? likely[0]!.start : null;
 }
