@@ -423,12 +423,11 @@ async fn a_question_goes_on_with_the_lesson_that_was_written_again() {
 async fn later_lessons_know_what_was_asked_about_lines() {
     let (mut app, second) = App::studied("").await;
     app.restart().await;
-    let told = app.say(&second, "echo").await;
-    assert!(told.contains("- src/lib.rs, at \"a + b\": Summarize these lines"), "{told}");
     let question = app.tutor.explain(body_of_add(), &Question::Own("echo".into()), Some(&second)).await.unwrap();
     let told = app.answer(&question.id).await;
-    let (rules, _) = told.split_once("The lesson they are reading:").unwrap();
-    assert!(!rules.contains("also asked about these lines"), "only lessons get the list: {rules}");
+    assert!(!told.contains("also asked about these lines"), "only lessons get the list: {told}");
+    let told = app.say(&second, "echo").await;
+    assert!(told.contains("- src/lib.rs, at \"a + b\": Summarize these lines"), "{told}");
 }
 
 #[tokio::test]

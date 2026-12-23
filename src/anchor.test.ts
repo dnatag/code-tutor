@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { around, findAgain } from "./anchor";
+import { findAgain, surroundings } from "./anchor";
 
 const code = `fn next(&mut self) -> Option<Lesson> {
     if self.closing {
@@ -18,7 +18,7 @@ const asked = (start: number, end = start, lines = code) => ({
   end,
   quote: lines.slice(start - 1, end).join("\n"),
   diff: false,
-  ...around(lines, start, end),
+  ...surroundings(lines, start, end),
 });
 const insert = (at: number, ...added: string[]) => [...code.slice(0, at), ...added, ...code.slice(at)];
 
@@ -45,6 +45,36 @@ test("finds a whole function that moved, and one asked about before the app kept
   expect(findAgain(moved, asked(1, 10))).toBe(2);
   expect(findAgain(moved, { ...asked(5, 9), before: [], after: [] })).toBe(6);
   expect(findAgain(code, { ...asked(7), before: [], after: [] })).toBe(7);
+});
+
+test("never moves to a similar function while its own lines may still be there", () => {
+  const load = (name: string) => [
+    `fn ${name}(a: &str) -> Option<User> {`,
+    "    let a = a.trim();",
+    "    let b = clean(a);",
+    "    let found = find(b);",
+    "    if found.is_empty() {",
+    "        return None;",
+    "    }",
+    "    let user = parse(found);",
+    "    log(user);",
+    "    Some(user)",
+    "}",
+  ];
+  const two = [...load("first"), "", ...load("second")];
+  expect(findAgain(two, asked(6, 6, two))).toBe(6);
+  expect(findAgain(two, asked(18, 18, two))).toBe(18);
+  const edited = (row: number, text: string) => findAgain(two.with(row - 1, text), asked(6, 6, two));
+  expect(edited(4, "    let found = search(b);")).toBeNull();
+  expect(edited(6, "        return cached(a);")).toBeNull();
+});
+
+test("is quick in a long file", () => {
+  const long = Array.from({ length: 20_000 }, (_, index) => (index % 4 ? "}" : `call(${index});`));
+  const started = performance.now();
+  expect(findAgain(["// One", ...long], asked(15_001, 15_001, long))).toBe(15_002);
+  expect(findAgain(long, asked(15_003, 15_003, long))).toBe(15_003);
+  expect(performance.now() - started).toBeLessThan(500);
 });
 
 test("doesn't guess", () => {

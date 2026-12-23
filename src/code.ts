@@ -1,5 +1,5 @@
 // The code on the right: opening files, marking lines, and the questions under them.
-import { around, findAgain } from "./anchor";
+import { findAgain, surroundings } from "./anchor";
 import { api, type Lines, type Numbers, type Question, type SourceFile, type Thread } from "./api";
 import { connectReply, ConversationView } from "./conversation";
 import { openLesson } from "./course";
@@ -203,7 +203,7 @@ function askAbout() {
   const name = rangeName(start, end, current.numbers);
   const diff = isDiff(current.numbers);
   // As they are on the screen: the file itself may have changed since it was opened.
-  const lines = { path, start, end, quote: quoteOf(current, start, end), diff, ...around(current.lines, start, end) };
+  const lines = { path, start, end, quote: quoteOf(current, start, end), diff, ...surroundings(current.lines, start, end) };
   explain.hidden = true;
   getSelection()?.removeAllRanges();
   document.getElementById("asking")?.closest(".thread")?.remove();

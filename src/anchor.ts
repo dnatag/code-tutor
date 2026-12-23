@@ -5,12 +5,18 @@ const NEARBY = 3;
 /** Lines such as `}` are everywhere, so they say nothing about the place. */
 const hasWords = (line: string) => /[\p{L}\p{N}]/u.test(line);
 
-const nearest = (lines: string[]) => lines.filter(hasWords).slice(0, NEARBY);
-
-/** The nearest lines with words around some rows, counted from 1. The closest one comes first. */
-export function around(lines: string[], start: number, end: number): Pick<Lines, "before" | "after"> {
-  return { before: nearest(lines.slice(0, start - 1).reverse()), after: nearest(lines.slice(end)) };
+/** The nearest lines with words, from a row (counted from 0) up or down. The closest one comes first. */
+function nearest(lines: string[], from: number, step: 1 | -1) {
+  const found: string[] = [];
+  for (let at = from; at >= 0 && at < lines.length && found.length < NEARBY; at += step) {
+    if (hasWords(lines[at]!)) found.push(lines[at]!);
+  }
+  return found;
 }
+const around = (lines: string[], start: number, end: number) => ({
+  before: nearest(lines, start - 2, -1),
+  after: nearest(lines, end, 1),
+});
 
 /** How many lines are the same and in the same order. Others may have come between them. */
 function same(then: string[], now: string[]): number {
@@ -19,25 +25,39 @@ function same(then: string[], now: string[]): number {
   return Math.max(same(then.slice(1), now), same(then, now.slice(1)));
 }
 
-/** The first row of the lines now, or null when that isn't certain. */
-export function findAgain(lines: string[], { start, quote, before, after }: Lines): number | null {
-  const quoted = quote.split("\n");
-  const places = lines.flatMap((_, at) => (quoted.every((line, index) => lines[at + index] === line) ? [at + 1] : []));
-  const known = before.length + after.length;
-  // Asked before the app kept the lines around, or about the whole file.
-  if (!known && places.includes(start)) return start;
-  // Nothing else in the file looks like it.
-  if (places.length === 1 && (places[0] === start || quoted.filter(hasWords).length >= NEARBY)) return places[0]!;
+type Surroundings = Pick<Lines, "before" | "after">;
 
-  const scored = places.map((place) => {
-    const now = around(lines, place, place + quoted.length - 1);
-    return { place, score: same(before, now.before) + same(after, now.after) };
-  });
-  const best = Math.max(...scored.map(({ score }) => score));
+/** Every place with the same text, and how much the lines around it are like the ones that were there. */
+function placesOf(lines: string[], quoted: string[], { before, after }: Surroundings) {
+  const known = before.length + after.length;
   // One side may have changed entirely, but one line alone can be a coincidence.
-  if (!known || best < Math.max(known / 2, Math.min(2, known))) return null;
-  const likely = scored.filter(({ score }) => score === best).map(({ place }) => place);
-  if (likely.length === 1) return likely[0]!;
-  // Copies with the same lines around them. Where nothing has changed, it is the one that was asked about.
-  return best === known && likely.includes(start) ? start : null;
+  const enough = Math.max(known / 2, Math.min(2, known));
+  return lines.flatMap((_, at) => {
+    if (!quoted.every((line, index) => lines[at + index] === line)) return [];
+    const now = around(lines, at + 1, at + quoted.length);
+    const score = same(before, now.before) + same(after, now.after);
+    return [{ start: at + 1, alike: known > 0 && score >= enough, exact: score === known }];
+  });
+}
+
+/** What to keep with a question, so that its lines, counted from 1, can be found again. */
+export function surroundings(lines: string[], start: number, end: number): Pick<Lines, "before" | "after" | "twin"> {
+  const beside = around(lines, start, end);
+  const places = placesOf(lines, lines.slice(start - 1, end), beside);
+  return { ...beside, twin: places.filter(({ alike }) => alike).length > 1 };
+}
+
+/** The first row of the lines now, or null when that isn't certain. */
+export function findAgain(lines: string[], { start, quote, before, after, twin }: Lines): number | null {
+  const quoted = quote.split("\n");
+  const places = placesOf(lines, quoted, { before, after });
+  const old = places.find((place) => place.start === start);
+  // Nothing around it has changed. Also when nothing is known, because the app didn't keep those lines at first.
+  if (old?.exact) return start;
+  // With a twin, any other place could be the twin's, and the lines themselves may be gone.
+  if (twin) return null;
+  // Nothing else in the file looks like it.
+  if (places.length === 1 && (old || quoted.filter(hasWords).length >= NEARBY)) return places[0]!.start;
+  const likely = places.filter(({ alike }) => alike);
+  return likely.length === 1 ? likely[0]!.start : null;
 }

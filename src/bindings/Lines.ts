@@ -16,4 +16,8 @@ before: Array<string>,
 /**
  * The same after them.
  */
-after: Array<string>, };
+after: Array<string>, 
+/**
+ * Whether another place in the file had the same lines, with much the same around them.
+ */
+twin: boolean, };

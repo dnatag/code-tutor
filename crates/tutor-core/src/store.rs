@@ -47,6 +47,9 @@ pub struct Lines {
     /// The same after them.
     #[serde(default)]
     pub after: Vec<String>,
+    /// Whether another place in the file had the same lines, with much the same around them.
+    #[serde(default)]
+    pub twin: bool,
 }
 
 /// A conversation: a lesson, or a question about some lines.
