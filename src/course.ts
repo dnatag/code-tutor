@@ -1,6 +1,7 @@
 // The list of lessons, the lesson that is open, and the way to the next one. The agent plans the
 // course and writes one lesson ahead while the learner reads.
-import { api, type Lesson, type Progress } from "./api";
+import { api, type ChangeInfo, type Lesson, type Progress } from "./api";
+import { drawFiles } from "./change";
 import { ConversationView } from "./conversation";
 import { $, make, report } from "./dom";
 
@@ -15,6 +16,8 @@ const states: Record<Progress, string> = {
 };
 type Course = { lessons: Lesson[]; planning: boolean };
 let course: Course = { lessons: [], planning: false };
+/** Set when the page shows the lesson about a change. */
+let change: ChangeInfo | null = null;
 /** The lesson to continue with when the page opens. */
 let reading: string | null = null;
 let open: string | null = null;
@@ -52,7 +55,7 @@ function showContents(shown: boolean) {
 }
 
 function drawNext() {
-  const step = open ? nextStep(course, open) : null;
+  const step = open && !change ? nextStep(course, open) : null;
   const answering = view?.answering ?? true;
   // Before the first lesson is written there is nothing to go on from.
   next.hidden = !step || !contents.hidden || (answering && step.does === "plan");
@@ -61,6 +64,11 @@ function drawNext() {
 }
 
 function draw() {
+  if (change) {
+    drawFiles(change);
+    drawNext();
+    return;
+  }
   const { lessons, planning } = course;
   const at = lessons.findIndex((lesson) => lesson.id === open);
   const many = lessons.length > 1;
@@ -112,6 +120,7 @@ export async function reloadCourse() {
   if (turn !== reloads) return; // A newer reload is on its way.
   course = { lessons: overview?.course ?? [], planning: overview?.planning ?? false };
   reading = overview?.reading ?? null;
+  change = overview?.change ?? null;
   draw();
 }
 

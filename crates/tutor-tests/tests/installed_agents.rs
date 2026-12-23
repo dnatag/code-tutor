@@ -3,7 +3,9 @@
 
 use std::path::Path;
 
-use tutor_core::{AgentConfig, Changes, FoundChange, Project, Settings, Store, Tutor, installed_agents, shell_path};
+use tutor_core::{
+    AgentConfig, Changes, FoundChange, Project, Settings, Source, Store, Tutor, installed_agents, shell_path,
+};
 
 #[tokio::test]
 #[ignore = "needs real agents, and may download their adapters"]
@@ -86,7 +88,7 @@ async fn teaches_two_lessons() {
 }
 
 /// Prints the unfinished work in the repository CODE_TUTOR_PROJECT, and how long finding and copying it takes:
-/// `CODE_TUTOR_PROJECT=~/git/shop cargo test -p tutor-tests --test installed_agents lists -- --ignored --nocapture`
+/// `CODE_TUTOR_PROJECT=~/git/shop cargo test -p tutor-tests --test installed_agents lists_changes -- --ignored --nocapture`
 #[tokio::test]
 #[ignore = "needs a repository"]
 async fn lists_changes() {
@@ -105,4 +107,50 @@ async fn lists_changes() {
         println!("{name}: since {base:?}, {commits} commits, {uncommitted_files} uncommitted, copied in {took:?}");
         println!("    {} files in {}", copy.files().len(), copy.root().display());
     }
+}
+
+/// Prints the lesson about the unfinished work in this repository, or in CODE_TUTOR_PROJECT. CODE_TUTOR_CHANGE is the
+/// name of a branch, and CODE_TUTOR_BASE what to compare it with. With CODE_TUTOR_STATE, the app can open the lesson
+/// afterwards. It asks a real model:
+/// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents teaches_a_change -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "asks a real model"]
+async fn teaches_a_change() {
+    let variable = |name: &str| std::env::var(name).ok();
+    let folder = tempfile::tempdir().unwrap();
+    let state = variable("CODE_TUTOR_STATE").map_or_else(|| folder.path().join("state"), Into::into);
+    let project =
+        variable("CODE_TUTOR_PROJECT").unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../..").into());
+    let search_path = shell_path().await;
+    let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
+    if let Some(wanted) = variable("CODE_TUTOR_TRY") {
+        agents.retain(|agent| agent.id == wanted);
+    }
+
+    let changes = Changes::new(state.join("changes"), search_path.clone());
+    let source = match variable("CODE_TUTOR_CHANGE") {
+        Some(name) => Source::Branch { name },
+        None => changes.list(Path::new(&project)).await.unwrap().found.remove(0).source,
+    };
+    let id = changes.freeze(Path::new(&project), &source, variable("CODE_TUTOR_BASE").as_deref()).await.unwrap();
+    let (copy, store) = changes.open(&id).await.unwrap();
+
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let on_event = Box::new(move |event| sender.send(event).unwrap_or_default());
+    let settings = Settings { agents, store, notes: folder.path().join("notes"), search_path, on_event };
+    let tutor = Tutor::open(copy, settings).await.unwrap();
+    tutor.use_background("Python, some SQL").await.unwrap();
+    let started = std::time::Instant::now();
+    tutor.start().await.unwrap();
+    let lesson = tutor.overview().course[0].id.clone();
+    while tutor.conversation(&lesson).live.is_some() {
+        events.recv().await.unwrap();
+    }
+    let overview = tutor.overview();
+    println!("=== {} after {:?}, {id}", overview.course[0].title, started.elapsed());
+    println!("{}", tutor.conversation(&lesson).messages.last().unwrap().text);
+    let files = overview.change.unwrap().files;
+    let missed = files.iter().filter(|file| !file.in_lesson && file.set_aside.is_none());
+    println!("\n=== not in the lesson: {:?}", missed.map(|file| &file.path).collect::<Vec<_>>());
+    tutor.close().await.unwrap();
 }

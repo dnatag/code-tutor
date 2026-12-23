@@ -14,6 +14,9 @@
   --wash: light-dark(#dbe7dd, #28352e);
   --marker: light-dark(#fff1a8, #433d16);
   --marker-edge: light-dark(#d9a900, #e3c341);
+  --added: light-dark(#dcf2e1, #173326);
+  --removed: light-dark(#fbe4df, #3a201c);
+  --removed-ink: light-dark(#a03422, #f0a394);
   --warning: light-dark(#8a4b00, #f0b45c);
   --serif: Charter, "Bitstream Charter", "Iowan Old Style", Cambria, Georgia, serif;
   --sans: "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", Ubuntu, sans-serif;
@@ -85,7 +88,6 @@ input[type="checkbox"] { margin: 0; accent-color: var(--pen); }
 .note { display: block; margin: 6px 0 18px; color: var(--faded); font-size: 13px; }
 #welcome #unprotected { margin: 0 0 18px; color: var(--warning); font: 13px/1.5 var(--sans); }
 #start { padding: 9px 18px; font-size: 14px; }
-#background { margin-left: auto; }
 #place { display: flex; flex: none; align-items: center; gap: 12px; padding: 7px 16px 7px 24px; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: none; color: var(--faded); }
 #place:hover { background: var(--wash); color: var(--ink); }
 #place svg { flex: none; }
@@ -166,6 +168,14 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--faded)
 .row span { color: light-dark(var(--shiki-light), var(--shiki-dark)); }
 #explain { position: fixed; z-index: 2; box-shadow: 0 2px 8px #0004; }
 
+/* A change: removed and added lines stand together. */
+#rows .row.added { --paper: var(--added); }
+#rows .row.removed { --paper: var(--removed); }
+#rows .row.marked:is(.added, .removed) { --paper: var(--marker); }
+.row > b[data-sign]::after { content: attr(data-sign); position: absolute; right: 4px; color: var(--ink); white-space: pre; }
+.row.removed > b { color: var(--removed-ink); }
+.row.added > b { color: var(--pen); }
+
 /* Questions and answers under the lines they are about */
 .thread { position: sticky; left: 0; width: 100cqw; padding: 6px 20px 14px var(--gutter); font: 14px/1.5 var(--sans); }
 .box { max-width: 760px; border: 1px solid var(--rule); border-left: 4px solid var(--marker-edge); background: var(--slip); }
@@ -177,7 +187,56 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--faded)
 .box form { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-top: 1px solid var(--rule); }
 .changed { padding: 0 14px 6px; color: var(--warning); font-size: 13px; }
 
+/* Diagrams. The boxes are links to their code. */
+.diagram { margin: 14px 0; overflow-x: auto; }
+.canvas { position: relative; margin: 0 auto; }
+.canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; stroke: var(--faded); stroke-width: 1.5; }
+.canvas .dashed { stroke-dasharray: 5 4; }
+.canvas i { position: absolute; padding: 0 5px; background: var(--desk); color: var(--faded); font: 13px/1.3 var(--sans); }
+.box .canvas i { background: var(--slip); }
+.part { position: absolute; padding: 8px 10px; border: 1.5px solid var(--faded); border-radius: 3px; background: var(--slip); color: var(--ink); font: 600 13px/1.3 var(--sans); text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+.tutor a.part { color: var(--ink); }
+.tutor a.part:hover { border-color: var(--marker-edge); background: var(--marker); }
+.part small { display: block; margin-bottom: 2px; color: var(--pen); font: 700 11px/1.3 var(--sans); }
+.part.decision { border-radius: 18px; }
+.part.new { border: 2.5px solid var(--pen); background: var(--added); }
+.part.changed { border: 2.5px solid var(--pen); }
+.part.removed { border-style: dashed; border-color: var(--removed-ink); background: var(--removed); text-decoration: line-through; }
+.part.removed small { color: var(--removed-ink); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.drawing { padding: 20px 0; border: 1px dashed var(--rule); color: var(--faded); font: 13px var(--sans); text-align: center; }
+
+/* A lesson about a change */
+.about-change :is(#steps, #ahead, #lessons, .course-only) { display: none; }
+.about-change #where { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; }
+#changed { margin-left: auto; }
+#background { margin-left: 0; }
+#moved-on { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px 8px 24px; border-bottom: 1px solid var(--rule); color: var(--warning); font-size: 13px; }
+#moved-on button { color: var(--ink); }
+#files h2 { margin: 20px 0 6px; font: 600 14px var(--sans); }
+.files { margin: 0; padding: 0; border-bottom: 1px solid var(--rule); list-style: none; font-size: 13px; }
+.files li { border-top: 1px solid var(--rule); }
+.files :is(a, li:not(:has(a))) { display: flex; align-items: baseline; gap: 12px; padding: 6px 4px; color: inherit; text-decoration: none; }
+.files a:hover { background: var(--wash); }
+.files span { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 12.5px/1.4 var(--mono); }
+.files .removed span { text-decoration: line-through; }
+.files small { color: var(--faded); font-size: 13px; }
+
 /* Things that open over the page */
+#changes { width: min(640px, calc(100vw - 32px)); max-height: 80vh; padding: 0 0 16px; overflow: auto; }
+#changes::backdrop { background: #0004; }
+#changes header { position: sticky; top: 0; justify-content: space-between; height: auto; padding: 14px 14px 10px 20px; border: 0; background: var(--slip); }
+#changes h1 { margin: 0; font: 700 21px/1.3 var(--serif); }
+#changes h2 { margin: 22px 20px 6px; font-size: 14px; }
+#looking { margin: 0 20px 14px; color: var(--faded); }
+#changes.busy ul { opacity: 0.4; pointer-events: none; }
+.changes { margin: 0; padding: 0; list-style: none; }
+.changes li { display: flex; align-items: center; margin: 0 12px; border-top: 1px solid var(--rule); }
+.changes .change { flex: 1; min-width: 0; padding: 9px 8px; border: 0; border-radius: 0; background: none; text-align: left; white-space: normal; }
+.changes .change:hover { background: var(--wash); }
+.changes [aria-current] { background: var(--marker); }
+.changes b { display: block; overflow-wrap: anywhere; font-size: 14px; }
+.changes small { color: var(--faded); font-size: 13px; }
 dialog { padding: 0; border: 1px solid var(--pen); border-radius: 3px; background: var(--slip); color: inherit; box-shadow: 0 8px 28px #0005; }
 dialog::backdrop { background: none; }
 #picker { position: fixed; inset: auto; width: min(460px, calc(100vw - 16px)); margin: 0; overflow: hidden; }

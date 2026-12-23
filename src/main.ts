@@ -1,5 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, type Overview } from "./api";
+import { connectChanges } from "./changes";
 import { connectCode, currentPath, openFile, setThreads } from "./code";
 import { connectReply, followConversations } from "./conversation";
 import { connectCourse, continueCourse, openLesson, reloadCourse } from "./course";
@@ -11,17 +12,26 @@ import { connectSettings, reloadSettings, saveBackground } from "./settings";
 
 const reply = $<HTMLTextAreaElement>("reply");
 
+let isChange = false;
+
 function showStarted(started: boolean) {
   $("welcome").hidden = started;
   for (const id of ["place", "talk", "next", "say"]) $(id).hidden = !started;
-  $("background").hidden = !started; // The welcome page asks for it.
+  $("background").hidden = !started || isChange; // The welcome page asks for it.
 }
 
 async function showCourse(project: Overview) {
   for (const id of ["lesson", "divider", "source"]) $(id).hidden = false;
+  isChange = project.change !== null;
+  document.body.classList.toggle("about-change", isChange);
   document.title = `${project.name} · code-tutor`;
   $("subject").textContent = project.name;
   $("unprotected").hidden = project.sandboxed;
+  if (isChange) {
+    $("welcome-title").textContent = "Learn what changed";
+    $("welcome-text").textContent = "One short lesson: how it is built, what is different, and what to look at before review.";
+    $("start").textContent = "Teach me this change";
+  }
   const knows = $<HTMLInputElement>("knows");
   knows.value = project.background;
   setThreads(project.threads);
@@ -30,6 +40,7 @@ async function showCourse(project: Overview) {
   connectCode();
   connectReply($<HTMLFormElement>("say"), reply, openLesson);
   connectCourse();
+  connectChanges(project.change);
 
   $<HTMLFormElement>("begin").onsubmit = async (event) => {
     event.preventDefault();
@@ -44,6 +55,8 @@ async function showCourse(project: Overview) {
   await followConversations(async () => {
     await Promise.all([reloadCourse(), reloadSettings()]);
   });
+  // There is nothing left to ask before a lesson that they have already chosen.
+  if (project.change && !project.course.length && project.background && project.sandboxed) await api.startCourse();
   await showCourseSoFar();
 }
 

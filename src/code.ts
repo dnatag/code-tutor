@@ -1,5 +1,5 @@
 // The code on the right: opening files, marking lines, and the questions under them.
-import { api, type SourceFile, type Thread } from "./api";
+import { api, type Numbers, type SourceFile, type Thread } from "./api";
 import { connectReply, ConversationView } from "./conversation";
 import { openLesson } from "./course";
 import { $, make, report, sendOnEnter } from "./dom";
@@ -8,11 +8,13 @@ import type { Place } from "./links";
 
 const code = $("code");
 const explain = $<HTMLButtonElement>("explain");
-const visited: Place[] = [];
+const hop = $<HTMLButtonElement>("hop");
+const visited: { path: string; start: number; end: number }[] = [];
 let threads: Thread[] = [];
 /** The questions under the file that is open. */
 let questions: ConversationView[] = [];
 let current: SourceFile | null = null;
+/** The marked rows, counted from 1. They are the lines of the file, unless it has removed lines between them. */
 let selected: { start: number; end: number } | null = null;
 let anchor = 0;
 
@@ -20,7 +22,43 @@ export const currentPath = () => current?.path ?? null;
 export const setThreads = (all: Thread[]) => (threads = all);
 
 const row = (line: number) => code.querySelector<HTMLElement>(`[data-line="${line}"]`);
-const rangeName = (start: number, end: number) => (start === end ? `Line ${start}` : `Lines ${start}–${end}`);
+
+/** What a row is called: its line in the new version, or in the old one when it was removed. */
+const nameOf = (row: number, numbers: Numbers[] | null) => {
+  const line = numbers?.[row - 1];
+  return line ? (line.new ?? line.old ?? row) : row;
+};
+export function rangeName(start: number, end: number, numbers: Numbers[] | null) {
+  const removed = numbers?.slice(start - 1, end).every((line) => line.new === null) ?? false;
+  const [first, last] = [nameOf(start, numbers), nameOf(end, numbers)];
+  const name = first === last ? `Line ${first}` : `Lines ${first}–${last}`;
+  return removed ? `${name} of the old version` : name;
+}
+
+/** The row with a line of the new version. A removed file only has old lines. */
+export function rowOf(line: number, numbers: Numbers[] | null) {
+  if (!numbers) return line;
+  const removed = numbers.every((row) => row.new === null);
+  const at = numbers.findIndex((row) => (removed ? row.old : row.new) === line);
+  return at < 0 ? numbers.length : at + 1;
+}
+
+/** Whether old and new lines stand together. A file that is entirely new reads like any other. */
+const isDiff = (numbers: Numbers[] | null) => numbers?.some((row) => row.old !== null) ?? false;
+const signOf = ({ old, new: now }: Numbers) => (old === null ? "+" : now === null ? "-" : " ");
+
+/** The first row of every run of changed lines. */
+export function runsOf(numbers: Numbers[] | null): number[] {
+  if (!numbers || !isDiff(numbers)) return [];
+  const changed = numbers.map((row) => signOf(row) !== " ");
+  return changed.flatMap((is, index) => (is && !changed[index - 1] ? [index + 1] : []));
+}
+
+/** The text of some rows, as the learner sees it. */
+function quoteOf({ lines, numbers }: SourceFile, start: number, end: number) {
+  const signs = isDiff(numbers) ? numbers! : null;
+  return lines.slice(start - 1, end).map((text, index) => (signs ? signOf(signs[start - 1 + index]!) : "") + text).join("\n");
+}
 
 function mark(start: number, end: number) {
   selected = { start, end };
@@ -30,10 +68,15 @@ function mark(start: number, end: number) {
   }
 }
 
-export async function openFile({ path, line, end }: Place, remember = true) {
+export async function openFile({ path, line, end }: Place) {
   const file = await api.readFile(path);
+  const start = rowOf(line, file.numbers);
+  await show(file, start, end > line ? rowOf(end, file.numbers) : start);
+}
+
+async function show(file: SourceFile, start: number, end: number, remember = true) {
   const pieces = await highlight(file.path, file.lines);
-  if (remember && current) visited.push({ path: current.path, line: selected?.start ?? 1, end: selected?.end ?? 1 });
+  if (remember && current) visited.push({ path: current.path, start: selected?.start ?? 1, end: selected?.end ?? 1 });
   $<HTMLButtonElement>("back").disabled = visited.length === 0;
   for (const question of questions) question.close();
   questions = [];
@@ -41,6 +84,10 @@ export async function openFile({ path, line, end }: Place, remember = true) {
   explain.hidden = true;
   showName(file.path);
 
+  const diff = isDiff(file.numbers);
+  const runs = runsOf(file.numbers);
+  hop.hidden = runs.length === 0;
+  hop.textContent = runs.length === 1 ? "Show the change" : `Next of ${runs.length} changes`;
   const rows = make("div");
   rows.id = "rows";
   file.lines.forEach((text, index) => {
@@ -49,7 +96,13 @@ export async function openFile({ path, line, end }: Place, remember = true) {
     const content = make("code");
     // An empty line still needs some text, so that it can be selected.
     content.append(...(text ? (pieces?.[index] ?? [text]) : ["\n"]));
-    node.append(make("b", "", String(index + 1)), content);
+    const number = make("b", "", String(nameOf(index + 1, file.numbers)));
+    if (diff) {
+      const sign = signOf(file.numbers![index]!);
+      if (sign !== " ") node.classList.add(sign === "+" ? "added" : "removed");
+      number.dataset.sign = sign;
+    }
+    node.append(number, content);
     rows.append(node);
   });
   code.replaceChildren(rows);
@@ -57,8 +110,8 @@ export async function openFile({ path, line, end }: Place, remember = true) {
   if (file.lines.length === 0) return;
   for (const thread of threads) if (thread.lines.path === file.path) showThread(thread);
   const last = Math.min(end, file.lines.length);
-  mark(Math.min(line, last), last);
-  row(Math.min(line, last))?.scrollIntoView({ block: "center" });
+  mark(Math.min(start, last), last);
+  row(Math.min(start, last))?.scrollIntoView({ block: "center" });
 }
 
 function showName(path: string) {
@@ -91,9 +144,9 @@ function showThread({ id, lines }: Thread) {
   input.placeholder = "Ask a follow-up";
   input.setAttribute("aria-label", "Ask a follow-up");
   form.append(input, submit);
-  bar.append(make("span", "", rangeName(lines.start, lines.end)), fold, remove);
+  bar.append(make("span", "", rangeName(lines.start, lines.end, current!.numbers)), fold, remove);
   box.append(bar);
-  if (current!.lines.slice(lines.start - 1, lines.end).join("\n") !== lines.quote) {
+  if (quoteOf(current!, lines.start, lines.end) !== lines.quote) {
     const warning = "This code has changed since you asked, so the answer may be about older lines.";
     box.append(make("div", "changed", warning));
   }
@@ -127,8 +180,10 @@ function askAbout() {
   if (!current || !selected) return;
   const { start, end } = selected;
   const { path } = current;
+  const name = rangeName(start, end, current.numbers);
+  const diff = isDiff(current.numbers);
   // As they are on the screen: the file itself may have changed since it was opened.
-  const quote = current.lines.slice(start - 1, end).join("\n");
+  const quote = quoteOf(current, start, end);
   explain.hidden = true;
   getSelection()?.removeAllRanges();
   document.getElementById("asking")?.closest(".thread")?.remove();
@@ -142,9 +197,9 @@ function askAbout() {
   submit.type = "submit";
   input.rows = 1;
   input.placeholder = "Press Enter to explain line by line, or type a question";
-  input.setAttribute("aria-label", `Question about ${rangeName(start, end)}`);
+  input.setAttribute("aria-label", `Question about ${name}`);
   form.append(input, submit);
-  bar.append(make("span", "", rangeName(start, end)));
+  bar.append(make("span", "", name));
   box.append(bar, form);
   const holder = place(end, box);
   input.oninput = () => (submit.textContent = input.value.trim() ? "Ask" : "Explain");
@@ -159,7 +214,7 @@ function askAbout() {
     if (submit.disabled) return;
     submit.disabled = input.disabled = true;
     try {
-      const thread = await api.explain({ path, start, end, quote }, input.value, openLesson());
+      const thread = await api.explain({ path, start, end, quote, diff }, input.value, openLesson());
       threads.push(thread);
       holder.remove();
       if (current?.path === path) showThread(thread).scrollIntoView({ block: "nearest" });
@@ -194,7 +249,16 @@ export function connectCode() {
   explain.onclick = askAbout;
   $("back").onclick = () => {
     const last = visited.pop();
-    if (last) openFile(last, false).catch(report);
+    if (last) api.readFile(last.path).then((file) => show(file, last.start, last.end, false)).catch(report);
+  };
+  hop.onclick = () => {
+    const runs = runsOf(current?.numbers ?? null);
+    const next = runs.find((start) => start > (selected?.end ?? 0)) ?? runs[0];
+    if (!next || !current) return;
+    let end = next;
+    while (end < current.lines.length && signOf(current.numbers![end]!) !== " ") end++;
+    mark(next, end);
+    row(next)?.scrollIntoView({ block: "center" });
   };
   code.addEventListener("mousedown", (event) => {
     explain.hidden = true;

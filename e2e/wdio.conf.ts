@@ -1,5 +1,6 @@
 // Runs the real app, with a scripted agent in place of a coding agent. See AGENTS.md.
-import { cpSync, mkdirSync, mkdtempSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,6 +18,24 @@ const app = (spec: string, ...args: string[]) => ({
   "wdio:specs": [join(import.meta.dirname, `${spec}.spec.ts`)],
 });
 
+/** Leaves a branch with one commit and some uncommitted work, as a coding agent would. */
+function changeTill() {
+  const till = join(run, "till");
+  const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "core.autocrlf=false"];
+  const git = (...args: string[]) => execFileSync("git", [...identity, ...args], { cwd: till });
+  const commit = (message: string) => {
+    git("add", "--all");
+    git("commit", "--quiet", "--no-gpg-sign", "--message", message);
+  };
+  git("init", "--quiet", "--initial-branch=main");
+  commit("Start");
+  git("switch", "--quiet", "--create", "large-sums");
+  const file = join(till, "src/lib.rs");
+  writeFileSync(file, readFileSync(file, "utf8").replace("a + b", "a.saturating_add(b)"));
+  commit("Stop at the largest number");
+  writeFileSync(join(till, "src/receipt.rs"), 'pub fn print(total: u8) {\n    println!("{total}");\n}\n');
+}
+
 export const config: WebdriverIO.Config = {
   runner: "local",
   maxInstances: 1,
@@ -33,7 +52,7 @@ export const config: WebdriverIO.Config = {
     ],
   ],
   // In this order: the second one continues the course that the first one started.
-  capabilities: [app("course", join(run, "shop")), app("home")],
+  capabilities: [app("course", join(run, "shop")), app("home"), app("change", join(run, "till"))],
   logLevel: "error",
   outputDir: join(output, "logs"),
   waitforTimeout: 15_000,
@@ -43,7 +62,8 @@ export const config: WebdriverIO.Config = {
 
   onPrepare() {
     mkdirSync(output, { recursive: true });
-    cpSync(join(import.meta.dirname, "shop"), join(run, "shop"), { recursive: true });
+    for (const project of ["shop", "till"]) cpSync(join(import.meta.dirname, "shop"), join(run, project), { recursive: true });
+    changeTill();
   },
   async afterTest(test, _context, { passed }) {
     const name = test.title.replaceAll(/\W+/g, "-");

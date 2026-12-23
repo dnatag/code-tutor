@@ -17,11 +17,13 @@
     <section id="lesson" aria-label="Lesson" hidden>
       <header>
         <button id="project" class="quiet" type="button" title="Switch project"></button>
+        <button id="to-project" class="quiet" type="button" hidden>Back to the project</button>
+        <button id="changed" class="quiet" type="button" title="Learn what a coding agent changed">What changed</button>
         <button id="background" class="quiet" type="button">Your background</button>
       </header>
       <div id="welcome" hidden>
-        <h1>Learn <span id="subject"></span></h1>
-        <p>Short lessons, one idea at a time. The code opens beside them.</p>
+        <h1 id="welcome-title">Learn <span id="subject"></span></h1>
+        <p id="welcome-text">Short lessons, one idea at a time. The code opens beside them.</p>
         <form id="begin">
           <label class="field">What do you already know well?
             <input id="knows" maxlength="500" autocomplete="off" placeholder="For example: Python, some SQL, new to web apps" />
@@ -35,11 +37,16 @@
         <span id="where"></span><span id="steps" aria-hidden="true"></span><span id="ahead"></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
-      <nav id="contents" aria-label="All lessons" hidden>
-        <h1>The course</h1>
+      <div id="moved-on" role="status" hidden>
+        <span>This work has changed since the lesson was written.</span>
+        <button id="again" type="button">Teach the new version</button>
+      </div>
+      <nav id="contents" aria-label="Contents" hidden>
+        <h1 id="contents-title">The course</h1>
         <p id="progress"></p>
         <ol id="lessons"></ol>
-        <p class="note">To change the course, say in a lesson what you want to learn.</p>
+        <div id="files"></div>
+        <p class="note course-only">To change the course, say in a lesson what you want to learn.</p>
       </nav>
       <div id="talk" class="talk"></div>
       <button id="next" type="button" hidden></button>
@@ -61,12 +68,23 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5" /></svg>
         </button>
         <button id="open" class="quiet" type="button" title="Find a file (⌘P)"><span class="folder">Find a file…</span></button>
+        <button id="hop" class="quiet" type="button" title="Go to the next changed lines" hidden></button>
         <label><input id="wrap" type="checkbox" /> Wrap lines</label>
       </header>
       <div id="code" tabindex="0"><p class="hint">Click a file link in the lesson to open it here.<br />Then select lines and right-click to ask about them.</p></div>
     </section>
     <button id="explain" class="primary" type="button" hidden>Explain</button>
     <dialog id="picker"><input id="search" autocomplete="off" spellcheck="false" /><div id="choices"></div></dialog>
+    <dialog id="changes" aria-labelledby="changes-title">
+      <header>
+        <h1 id="changes-title">Teach me what changed</h1>
+        <button id="close-changes" class="quiet" type="button">Close</button>
+      </header>
+      <p id="looking" role="status"></p>
+      <ul id="found" class="changes"></ul>
+      <h2 id="taught-title" hidden>Lessons so far</h2>
+      <ul id="taught" class="changes"></ul>
+    </dialog>
     <dialog id="about" aria-label="Your background">
       <form id="change">
         <label class="field">What do you already know well?

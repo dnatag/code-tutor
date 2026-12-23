@@ -1,18 +1,27 @@
 // The commands in src-tauri/src/commands.rs. `cargo test` generates the types in ./bindings.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { ChangeInfo } from "./bindings/ChangeInfo";
+import type { ChangeLesson } from "./bindings/ChangeLesson";
+import type { ChangeList } from "./bindings/ChangeList";
 import type { Conversation } from "./bindings/Conversation";
+import type { Diagram } from "./bindings/Diagram";
 import type { Event } from "./bindings/Event";
+import type { FileInChange } from "./bindings/FileInChange";
+import type { FoundChange } from "./bindings/FoundChange";
 import type { Lesson } from "./bindings/Lesson";
 import type { Lines } from "./bindings/Lines";
 import type { Models } from "./bindings/Models";
+import type { Numbers } from "./bindings/Numbers";
 import type { Overview } from "./bindings/Overview";
 import type { Progress } from "./bindings/Progress";
 import type { RecentProject } from "./bindings/RecentProject";
+import type { Source } from "./bindings/Source";
 import type { SourceFile } from "./bindings/SourceFile";
 import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
+export type { ChangeInfo, ChangeLesson, Diagram, FileInChange, FoundChange, Numbers, Source };
 export type { Conversation, Lesson, Overview, Progress, RecentProject, SourceFile, Thread };
 
 export const api = {
@@ -38,5 +47,13 @@ export const api = {
   useModel: (model: string) => invoke<void>("use_model", { model }),
   useAgent: (agent: string) => invoke<void>("use_agent", { agent }),
   useBackground: (text: string) => invoke<string>("use_background", { text }),
+  /** Unfinished work in the project's repository, and the lessons about it. */
+  changes: () => invoke<ChangeList>("changes"),
+  /** Copies a change and opens it in place of the project. Without a base, the app finds where the work began. */
+  teachChange: (source: Source, base: string | null) => invoke<void>("teach_change", { source, base }),
+  openChange: (id: string) => invoke<void>("open_change", { id }),
+  deleteChange: (id: string) => invoke<void>("delete_change", { id }),
+  /** Whether the original of the open change is still as it was when it was copied. */
+  changeIsCurrent: () => invoke<boolean>("change_is_current"),
   onEvent: (handler: (event: Event) => void) => listen<Event>("tutor", ({ payload }) => handler(payload)),
 };
