@@ -32,6 +32,7 @@ Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NO
 
 - Tauri, with a Rust backend and a TypeScript page: small downloads, and end-to-end tests that also run on macOS.
 - ACP rather than one agent's SDK, so the agent can be swapped.
+- The built-in agents are in `agents.rs`. `agents.toml` in the state folder changes, adds or hides them; it is optional, and a mistake in it is reported instead of ignored.
 - The agent writes the list of lessons as a fenced `course` block in an answer, and the app takes it out. Every agent can do that, and it needs no extra tool or file.
 - A new course starts with one lesson, because the learner is waiting. The agent plans the rest while they read, in a conversation they never see, and then keeps the lesson after the one opened last written ahead (`State::begin_ahead` is the only rule for this). One lesson, because later lessons may change and each one costs money. Work ahead that fails is thrown away and can be done again; it never blocks a reply or a change of model.
 - Every lesson has its own conversation and session, so an old lesson can be asked about again and a long course doesn't fill one context. A new session gets the course and the other lessons' transcript.

@@ -11,7 +11,8 @@ function draw() {
   $("model").textContent = overview.model?.split("/").at(-1) ?? "Default model";
 }
 
-async function reload() {
+/** Shows the agent and model in use, which may turn out to be another than the one asked for. */
+export async function reloadSettings() {
   overview = (await api.overview()) ?? overview;
   draw();
 }
@@ -27,10 +28,10 @@ export function connectSettings(project: Overview) {
   const model = $("model");
   agent.onclick = () =>
     pick(agent, "Choose an agent", async () => ({ current: overview.agent, choices: overview.agents }), (value) =>
-      api.useAgent(value).then(reload).catch(report),
+      api.useAgent(value).then(reloadSettings).catch(report),
     );
   model.onclick = () =>
-    pick(model, "Choose a model", api.models, (value) => api.useModel(value).then(reload).catch(report));
+    pick(model, "Choose a model", api.models, (value) => api.useModel(value).then(reloadSettings).catch(report));
 
   const about = $<HTMLDialogElement>("about");
   const known = $<HTMLInputElement>("known");

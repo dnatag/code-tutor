@@ -27,7 +27,29 @@ Each lesson ends with a question for you. **Next lesson** finishes the one you a
 
 From lesson 2 on, a lesson begins with a short question about an earlier one, to answer in your head or in the chat. Say "Let me work it out" to be guided with questions and hints instead of getting the answer.
 
-Pick the agent and model under the message box. Set `CODE_TUTOR_AGENT="my-agent --acp"` to add another ACP agent.
+Pick the agent and model under the message box. Only agents that are installed are offered.
+
+## Choose your agents
+
+This is optional. The app reads `~/.code-tutor-app/agents.toml` each time you open a project:
+
+```toml
+default = "claude"      # teaches projects you haven't started yet
+hide = ["pi", "omp"]
+
+[[agent]]               # another agent that speaks the protocol
+id = "goose"
+name = "Goose"
+command = ["goose", "acp"]
+
+[[agent]]               # a change to a built-in one
+id = "opencode"
+model = "some/model"    # used if the agent offers it, until you pick another
+```
+
+The built-in ids are `opencode`, `pi`, `omp`, `claude` and `codex`. To try an agent once, set `CODE_TUTOR_AGENT="my-agent --acp"` instead.
+
+## Where things are kept
 
 Your progress stays on your computer: course notes and your background in `~/.code-tutor`, conversations in `~/.code-tutor-app`.
 

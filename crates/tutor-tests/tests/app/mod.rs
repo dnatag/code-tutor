@@ -5,7 +5,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::time::timeout;
-use tutor_core::{Event, Progress, Project, Settings, Speaker, Store, Tutor, installed_agents};
+use tutor_core::{AgentConfig, Event, Progress, Project, Settings, Speaker, Store, Tutor, installed_agents};
 
 /// A project, its saved state, and an app that has it open.
 pub struct App {
@@ -18,8 +18,10 @@ pub struct App {
 async fn open(folder: &TempDir, options: &str) -> (Tutor, UnboundedReceiver<Event>) {
     let (sender, events) = unbounded_channel();
     let command = format!("{} {options}", env!("CARGO_BIN_EXE_scripted-agent"));
+    let config = AgentConfig::read(&folder.path().join("state/agents.toml")).await.unwrap();
     let settings = Settings {
-        agents: installed_agents("", Some(&command)),
+        // Without a PATH, only the scripted agent and what a test writes to the file are offered.
+        agents: installed_agents("", Some(&command), &config),
         store: Store::new(folder.path().join("state")),
         notes: folder.path().join("notes"),
         search_path: std::env::var("PATH").unwrap(),
@@ -86,6 +88,13 @@ impl App {
     /// Changes a file of the project, as a coding agent would.
     pub fn write(&self, path: &str, text: &str) {
         fs::write(self.folder.path().join("shop").join(path), text).unwrap();
+    }
+
+    /// Offers the scripted agent a second time, with `model`. Used from the next [`Self::restart`] on.
+    pub fn add_agent(&self, id: &str, model: &str) {
+        let command = env!("CARGO_BIN_EXE_scripted-agent");
+        let entry = format!("[[agent]]\nid = '{id}'\ncommand = ['{command}']\nmodel = '{model}'\n");
+        fs::write(self.state_folder().join("agents.toml"), entry).unwrap();
     }
 
     pub fn state_folder(&self) -> PathBuf {

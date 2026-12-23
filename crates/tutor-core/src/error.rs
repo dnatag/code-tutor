@@ -22,8 +22,10 @@ pub enum Error {
     #[error("{0} is not a text file")]
     NotText(String),
 
-    #[error("Install a coding agent first: OpenCode, Pi, omp, Claude Code or Codex")]
+    #[error("Install a coding agent first: OpenCode, Pi, omp, Claude Code or Codex. Or add your own to agents.toml")]
     NoAgents,
+    #[error("{path} needs a correction: {reason}")]
+    BrokenAgents { path: String, reason: String },
     #[error("That agent is not installed on this computer")]
     UnknownAgent,
     #[error("{0} needs you to sign in. Start it once in a terminal, sign in, then ask again")]

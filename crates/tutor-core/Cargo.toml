@@ -15,6 +15,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+toml = "1"
 ts-rs = "12"
 uuid = { version = "1", features = ["v4"] }
 which = "8"

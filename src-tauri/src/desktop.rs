@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Emitter};
 use tokio::sync::{Mutex, OnceCell};
-use tutor_core::{Error, Project, Result, Settings, Store, Tutor, installed_agents, shell_path};
+use tutor_core::{AgentConfig, Error, Project, Result, Settings, Store, Tutor, installed_agents, shell_path};
 
 /// The event that carries every [`tutor_core::Event`] to the page.
 const EVENT: &str = "tutor";
@@ -11,6 +11,8 @@ const EVENT: &str = "tutor";
 /// What the app holds while it runs: the folders it uses, and the open project.
 pub struct Desktop {
     pub store: Store,
+    /// The learner's own choice of agents. The file may not exist.
+    agents: PathBuf,
     notes: PathBuf,
     search_path: OnceCell<String>,
     open: Mutex<Opened>,
@@ -31,8 +33,10 @@ fn folder(variable: &str, default: PathBuf) -> PathBuf {
 impl Desktop {
     pub fn new(home: PathBuf) -> Self {
         let requested = env::args_os().nth(1).map(PathBuf::from).filter(|path| path.is_dir());
+        let state = folder("CODE_TUTOR_STATE", home.join(".code-tutor-app"));
         Self {
-            store: Store::new(folder("CODE_TUTOR_STATE", home.join(".code-tutor-app"))),
+            agents: state.join("agents.toml"),
+            store: Store::new(state),
             notes: folder("CODE_TUTOR_NOTES", home.join(".code-tutor")),
             search_path: OnceCell::new(),
             open: Mutex::new(requested.map_or(Opened::Nothing, Opened::Requested)),
@@ -82,9 +86,11 @@ impl Desktop {
     async fn tutor_for(&self, app: &AppHandle, path: &Path) -> Result<Tutor> {
         let search_path = self.search_path.get_or_init(shell_path).await;
         let custom = env::var("CODE_TUTOR_AGENT").ok();
+        // Read for every project that is opened, so a change to the file doesn't need a restart.
+        let config = AgentConfig::read(&self.agents).await?;
         let app = app.clone();
         let settings = Settings {
-            agents: installed_agents(search_path, custom.as_deref()),
+            agents: installed_agents(search_path, custom.as_deref(), &config),
             store: self.store.clone(),
             notes: self.notes.clone(),
             search_path: search_path.clone(),

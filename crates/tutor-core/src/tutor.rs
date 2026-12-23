@@ -80,6 +80,12 @@ pub struct Models {
     pub choices: Vec<Choice>,
 }
 
+impl Models {
+    fn offers(&self, model: &str) -> bool {
+        self.choices.iter().any(|choice| choice.value == model)
+    }
+}
+
 /// What the page needs to show a project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
@@ -195,6 +201,20 @@ impl State {
         true
     }
 
+    /// The model that the learner picked, or else the one that the agent is set up with.
+    fn wanted_model(&self, kind: &AgentKind) -> Option<String> {
+        self.saved.models.get(&kind.id).or(kind.model.as_ref()).cloned()
+    }
+
+    /// The wanted model, unless the agent turned out not to offer it and uses another one.
+    fn model_in_use(&self, kind: &AgentKind) -> Option<String> {
+        let wanted = self.wanted_model(kind)?;
+        match self.models.get(&kind.id) {
+            Some(setting) if !setting.models.offers(&wanted) => setting.models.current.clone(),
+            _ => Some(wanted),
+        }
+    }
+
     fn is_open(&self, session: &str, agent: &Arc<Agent>) -> bool {
         self.open.get(session).is_some_and(|owner| Arc::ptr_eq(owner, agent))
     }
@@ -275,7 +295,7 @@ impl Tutor {
     pub fn overview(&self) -> Overview {
         let state = self.shared.state();
         let agent = &state.saved.agent;
-        let preset = || self.shared.kinds.iter().find(|kind| kind.id == *agent)?.model.clone();
+        let kind = self.shared.kinds.iter().find(|kind| kind.id == *agent);
         let threads = state
             .saved
             .talks
@@ -297,7 +317,7 @@ impl Tutor {
             reading: state.reading().map(|lesson| lesson.id.clone()),
             background: state.background.clone(),
             agent: agent.clone(),
-            model: state.saved.models.get(agent).cloned().or_else(preset),
+            model: kind.and_then(|kind| state.model_in_use(kind)),
             agents: self
                 .shared
                 .kinds
@@ -784,13 +804,13 @@ impl Shared {
     /// Remembers a session as ready, with the learner's model.
     async fn prepare(&self, agent: &Arc<Agent>, session: Session) -> Result<()> {
         let kind = agent.kind();
-        let wanted = self.state().saved.models.get(&kind.id).or(kind.model.as_ref()).cloned();
+        let wanted = self.state().wanted_model(kind);
         let mut models = session.models;
-        if let (Some(setting), Some(wanted)) = (&models, wanted) {
-            let offered = setting.models.choices.iter().any(|choice| choice.value == wanted);
-            if offered && setting.models.current.as_ref() != Some(&wanted) {
-                models = Some(agent.use_model(&session.id, setting, &wanted).await?);
-            }
+        if let (Some(setting), Some(wanted)) = (&models, wanted)
+            && setting.models.offers(&wanted)
+            && setting.models.current.as_ref() != Some(&wanted)
+        {
+            models = Some(agent.use_model(&session.id, setting, &wanted).await?);
         }
         let mut state = self.state();
         state.open.insert(session.id, Arc::clone(agent));

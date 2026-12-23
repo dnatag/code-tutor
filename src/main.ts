@@ -7,7 +7,7 @@ import { $, report } from "./dom";
 import { placeOf } from "./links";
 import { pick } from "./picker";
 import { connectSwitcher, showHome } from "./projects";
-import { connectSettings, saveBackground } from "./settings";
+import { connectSettings, reloadSettings, saveBackground } from "./settings";
 
 const reply = $<HTMLTextAreaElement>("reply");
 
@@ -40,7 +40,9 @@ async function showCourse(project: Overview) {
       report(error);
     }
   };
-  await followConversations(reloadCourse);
+  await followConversations(async () => {
+    await Promise.all([reloadCourse(), reloadSettings()]);
+  });
   await showCourseSoFar();
 }
 

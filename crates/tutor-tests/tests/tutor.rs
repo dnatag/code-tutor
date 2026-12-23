@@ -144,6 +144,23 @@ async fn the_chosen_model_is_used_now_and_after_a_restart() {
 }
 
 #[tokio::test]
+async fn an_agent_from_the_file_teaches_with_its_model() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    app.add_agent("mine", "large");
+    app.restart().await;
+    app.tutor.use_agent("mine").await.unwrap();
+    assert_eq!(app.say("lesson", "Next").await, "Answered with the large model.");
+    assert_eq!(app.tutor.overview().model.as_deref(), Some("large"));
+
+    app.add_agent("mine", "gone");
+    app.restart().await;
+    assert_eq!(app.say("lesson", "Next").await, "Answered with the small model.");
+    assert_eq!(app.tutor.overview().model.as_deref(), Some("small"), "the page shows the model that answers");
+}
+
+#[tokio::test]
 async fn closing_during_an_answer_keeps_what_was_said() {
     let mut app = App::new("").await;
     app.start().await;
