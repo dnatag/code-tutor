@@ -11,7 +11,7 @@ describe("the home page", () => {
 
   it("continues a course where it stopped", async () => {
     await $("#recent button").click();
-    await expect($("#talk h1")).toHaveText("Lesson 2: Who calls add?");
+    await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?");
     await expect($("#project")).toHaveText("shop");
     await expect($("#home")).not.toBeDisplayed();
   });

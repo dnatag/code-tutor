@@ -183,6 +183,44 @@ async fn a_course_goes_from_lesson_to_lesson() {
 
     let third = app.tutor.finish_lesson(&second).await.unwrap().unwrap();
     assert_eq!(app.tutor.finish_lesson(&third).await.unwrap(), None, "that was the last one");
+
+    app.say(&third, "make it long").await;
+    app.settled().await;
+    assert_eq!(app.progress()[2..4], [Progress::Done, Progress::Ready], "a finished course goes on when it grows");
+}
+
+#[tokio::test]
+async fn the_lesson_after_the_one_opened_last_is_always_written() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    app.say("lesson", "make it long").await;
+    let ids: Vec<String> = app.tutor.overview().course.into_iter().map(|lesson| lesson.id).collect();
+
+    app.tutor.open_lesson(&ids[3]).await.unwrap();
+    app.answer(&ids[3]).await;
+    app.settled().await;
+    assert_eq!(app.progress()[2..], [Progress::New, Progress::Started, Progress::Ready], "after skipping ahead");
+    app.tutor.open_lesson(&ids[1]).await.unwrap();
+    app.settled().await;
+    assert_eq!(app.progress()[2], Progress::Ready, "after going back");
+    assert_eq!(app.tutor.overview().reading.as_ref(), Some(&ids[1]));
+    app.restart().await;
+    assert_eq!(app.tutor.overview().reading.as_ref(), Some(&ids[1]));
+}
+
+#[tokio::test]
+async fn skipping_ahead_while_another_lesson_is_being_written() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    app.say("lesson", "make it long").await;
+    let ids: Vec<String> = app.tutor.overview().course.into_iter().map(|lesson| lesson.id).collect();
+    app.tutor.open_lesson(&ids[1]).await.unwrap();
+    assert_eq!(app.progress()[2], Progress::Writing);
+    app.tutor.open_lesson(&ids[3]).await.unwrap();
+    app.until("the lesson after it", |tutor| tutor.overview().course[4].progress == Progress::Ready).await;
+    assert_eq!(app.progress()[2], Progress::Ready);
 }
 
 #[tokio::test]
@@ -210,14 +248,25 @@ async fn work_ahead_never_stands_in_the_learners_way() {
 }
 
 #[tokio::test]
+async fn work_ahead_goes_on_when_the_model_cannot_be_changed() {
+    let mut app = App::new("--slow-plan").await;
+    app.start().await;
+    let thinking = |tutor: &Tutor| tutor.conversation("plan").live.is_some_and(|live| !live.text.is_empty());
+    app.until("the plan", thinking).await;
+    assert!(matches!(app.tutor.use_model("none").await, Err(Error::Agent { .. })));
+    app.settled().await;
+    assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
+}
+
+#[tokio::test]
 async fn an_unfinished_plan_is_forgotten_when_the_app_closes() {
     let mut app = App::new("--slow-plan").await;
     app.start().await;
     app.restart().await;
     assert!(!app.tutor.overview().planning);
     assert_eq!(app.progress(), [Progress::Started]);
-    app.tutor.plan();
-    app.until("the plan", |tutor| tutor.overview().planning).await;
+    app.tutor.open_lesson("lesson").await.unwrap();
+    assert!(app.tutor.overview().planning, "opening the lesson again makes the plan");
 }
 
 #[tokio::test]

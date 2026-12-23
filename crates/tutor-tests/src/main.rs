@@ -3,7 +3,7 @@
 //! - `Teach me this project.` answers with a short lesson that links to `src/lib.rs`.
 //! - `Plan the rest of the course.` adds a second lesson.
 //! - `Teach me lesson 2: …` answers with a lesson of that name.
-//! - `add a lesson` puts one more lesson in the course.
+//! - `add a lesson` makes it a course of three lessons, and `make it long` one of five.
 //! - `echo` answers with the whole prompt, to show what an agent is told.
 //! - `wait` answers only when it is cancelled.
 //! - `crash` ends the process.
@@ -21,6 +21,7 @@ const LESSON: &str = "```course\nWhat does add do?\n```\n# Lesson 1: What does `
     **Your turn:** what would happen with a very large number?";
 
 const PLAN: &str = "```course\nWhat does add do?\nWho calls add?\n```\nDone";
+const LONG: &str = "Done.\n\n```course\nWhat does add do?\nWho calls add?\nThree\nFour\nFive\n```";
 const MORE: &str = "Added it.\n\n```course\nWhat does add do?\nWho calls add?\nWhat is missing?\n```";
 
 fn main() -> io::Result<()> {
@@ -50,6 +51,9 @@ fn main() -> io::Result<()> {
                 let name = format!("{method}-{sessions}-{}", std::process::id());
                 reply(id, json!({ "sessionId": name, "configOptions": [models(&model)] }))?;
             }
+            Some("session/set_config_option") if params["value"] == "none" => {
+                send(json!({ "id": id, "error": { "code": -32602, "message": "Unknown model" } }))?;
+            }
             Some("session/set_config_option") => {
                 model = params["value"].as_str().unwrap_or_default().to_owned();
                 reply(id, json!({ "configOptions": [models(&model)] }))?;
@@ -77,6 +81,7 @@ fn main() -> io::Result<()> {
                     "Plan the rest of the course." if has("--no-plan") => say(session, "I have no idea.")?,
                     "Plan the rest of the course." => say(session, PLAN)?,
                     "add a lesson" => say(session, MORE)?,
+                    "make it long" => say(session, LONG)?,
                     "Teach me this project." => {
                         say(session, "Let me look at the code.")?;
                         let call =

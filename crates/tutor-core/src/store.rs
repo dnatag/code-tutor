@@ -70,6 +70,9 @@ pub(crate) struct Saved {
     pub models: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub course: Vec<Planned>,
+    /// The lesson that was opened last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading: Option<String>,
     pub talks: Vec<Talk>,
 }
 
@@ -197,7 +200,9 @@ mod tests {
         assert!(saved.is_none());
         let root = projects[0].root().to_owned();
         let models = Default::default();
-        file.save(&Saved { root, agent: "pi".into(), models, course: vec![], talks: vec![] }).await.unwrap();
+        file.save(&Saved { root, agent: "pi".into(), models, course: vec![], reading: None, talks: vec![] })
+            .await
+            .unwrap();
 
         assert_eq!(store.find(&projects[0]).await.unwrap().1.unwrap().agent, "pi");
         assert!(store.find(&projects[1]).await.unwrap().1.is_none());

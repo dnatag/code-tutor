@@ -14,4 +14,8 @@ course: Array<Lesson>,
 /**
  * Whether the agent is choosing the lessons after the first one.
  */
-planning: boolean, background: string, agent: string, model: string | null, agents: Array<Choice>, threads: Array<Thread>, };
+planning: boolean, 
+/**
+ * The id of the lesson that the learner opened last.
+ */
+reading: string | null, background: string, agent: string, model: string | null, agents: Array<Choice>, threads: Array<Thread>, };

@@ -106,7 +106,7 @@ describe("a course", () => {
 
   it("keeps everything when the page is opened again", async () => {
     await browser.refresh();
-    await expect($("#talk h1")).toHaveText("Lesson 2: Who calls add?"); // The lesson that isn't finished.
+    await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?"); // The lesson that was open.
     await $("#talk a.file").click();
     await expect($(".thread .you")).toHaveText("Why fold?");
   });

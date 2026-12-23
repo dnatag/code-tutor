@@ -89,6 +89,8 @@ pub struct Overview {
     pub course: Vec<Lesson>,
     /// Whether the agent is choosing the lessons after the first one.
     pub planning: bool,
+    /// The id of the lesson that the learner opened last.
+    pub reading: Option<String>,
     pub background: String,
     pub agent: String,
     pub model: Option<String>,
@@ -244,6 +246,7 @@ impl Tutor {
             agent: first.id.clone(),
             models: Default::default(),
             course: Vec::new(),
+            reading: None,
             talks: Vec::new(),
         });
         if !kinds.iter().any(|kind| kind.id == saved.agent) {
@@ -288,6 +291,7 @@ impl Tutor {
                 })
                 .collect(),
             planning: state.is_planning(),
+            reading: state.reading().map(|lesson| lesson.id.clone()),
             background: state.background.clone(),
             agent: agent.clone(),
             model: state.saved.models.get(agent).cloned().or_else(preset),
@@ -339,7 +343,8 @@ impl Tutor {
 
     /// Plans the lessons after the first one, if that didn't happen by itself.
     pub fn plan(&self) {
-        self.shared.resume_ahead(true);
+        let begun = self.shared.state().begin_plan();
+        self.shared.launch_ahead(begun);
     }
 
     /// Opens a lesson from the course, and starts it if it isn't written yet.
@@ -348,12 +353,13 @@ impl Tutor {
             let mut state = self.shared.state();
             let at = state.saved.course.iter().position(|lesson| lesson.id == id).ok_or(Error::NoLesson)?;
             state.saved.course[at].prepared = false;
+            state.saved.reading = Some(id.to_owned());
             state.talk(id).is_none().then(|| state.begin_lesson(at))
         };
         match request {
             Some(request) => self.answer(id, request).await,
             None => {
-                self.shared.resume_ahead(false);
+                self.shared.work_ahead();
                 self.shared.save().await
             }
         }
@@ -454,9 +460,9 @@ impl Tutor {
         if self.shared.state().is_answering_learner() {
             return Err(Error::AgentBusy);
         }
-        let planning = self.shared.stop_ahead().await?;
+        self.shared.stop_ahead().await?;
         self.shared.state().saved.agent = id.to_owned();
-        self.shared.resume_ahead(planning);
+        self.shared.work_ahead();
         self.shared.save().await
     }
 
@@ -469,7 +475,14 @@ impl Tutor {
         if self.shared.state().is_answering_learner() {
             return Err(Error::AgentBusy);
         }
-        let planning = self.shared.stop_ahead().await?;
+        self.shared.stop_ahead().await?;
+        let changed = self.change_model(model).await;
+        self.shared.work_ahead(); // Also with the old model, when the change failed.
+        changed?;
+        self.shared.save().await
+    }
+
+    async fn change_model(&self, model: &str) -> Result<()> {
         let (agent, mut setting) = self.shared.model_setting().await?.ok_or(Error::NoModels)?;
         let sessions: Vec<String> = {
             let state = self.shared.state();
@@ -486,8 +499,7 @@ impl Tutor {
             state.saved.models.insert(id.clone(), model.to_owned());
             state.models.insert(id, setting);
         }
-        self.shared.resume_ahead(planning);
-        self.shared.save().await
+        Ok(())
     }
 
     /// Stops every answer and agent, and saves.
@@ -631,14 +643,10 @@ impl Shared {
                 // The learner may have removed this conversation meanwhile.
                 talk.messages.push(Message { from: Speaker::Tutor, text });
             }
-            // Under the same lock, so the page never sees a course that seems to have stopped growing.
-            match id {
-                PLAN if planned => state.begin_next_lesson(),
-                _ if worked && !ahead && state.planned(id).is_some() => {
-                    state.begin_plan().or_else(|| state.begin_next_lesson())
-                }
-                _ => None,
-            }
+            // Under the same lock, so the page never sees a course that seems to have stopped growing. After a
+            // failure the learner's next step tries again, because trying at once could go on forever.
+            let go_on = if id == PLAN { planned && state.saved.course.len() > 1 } else { worked };
+            if go_on { state.begin_ahead() } else { None }
         };
         self.turn_ended.notify_waiters();
         self.launch_ahead(next);

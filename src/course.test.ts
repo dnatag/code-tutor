@@ -3,16 +3,10 @@ import { expect, test } from "vitest";
 import type { Lesson, Progress } from "./api";
 
 document.body.innerHTML = '<div id="contents"></div><button id="next"></button>';
-const { aheadOf, nextStep, whereToContinue } = await import("./course");
+const { aheadOf, nextStep } = await import("./course");
 
 const lesson = (id: string, progress: Progress): Lesson => ({ id, title: `About ${id}`, progress });
 const course = (planning: boolean, ...lessons: Lesson[]) => ({ lessons, planning });
-
-test("continues with the lesson that isn't finished", () => {
-  expect(whereToContinue([])).toBeUndefined();
-  expect(whereToContinue([lesson("a", "done"), lesson("b", "started"), lesson("c", "ready")])?.id).toBe("b");
-  expect(whereToContinue([lesson("a", "done"), lesson("b", "done"), lesson("c", "ready")])?.id).toBe("b");
-});
 
 test("offers the next lesson until the course is finished", () => {
   const two = course(false, lesson("a", "started"), lesson("b", "started"));

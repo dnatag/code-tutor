@@ -15,19 +15,13 @@ const states: Record<Progress, string> = {
 };
 type Course = { lessons: Lesson[]; planning: boolean };
 let course: Course = { lessons: [], planning: false };
+/** The lesson to continue with when the page opens. */
+let reading: string | null = null;
 let open: string | null = null;
 let view: ConversationView | null = null;
 
 /** The id of the lesson on the page, or null before the course starts. */
 export const openLesson = () => open;
-
-/** Where to continue: the first lesson that was started but not finished, or else the last finished one. */
-export function whereToContinue(lessons: Lesson[]): Lesson | undefined {
-  return (
-    lessons.find((lesson) => lesson.progress === "started") ??
-    lessons.findLast((lesson) => lesson.progress === "done")
-  );
-}
 
 type Step = { text: string; does: "plan" | "finish" | null };
 
@@ -117,14 +111,14 @@ export async function reloadCourse() {
   const overview = await api.overview();
   if (turn !== reloads) return; // A newer reload is on its way.
   course = { lessons: overview?.course ?? [], planning: overview?.planning ?? false };
+  reading = overview?.reading ?? null;
   draw();
 }
 
 /** Shows the lesson where the learner stopped. False when the course hasn't started. */
 export async function continueCourse(): Promise<boolean> {
-  const lesson = whereToContinue(course.lessons);
-  if (lesson) await show(lesson.id);
-  return lesson !== undefined;
+  if (reading) await show(reading);
+  return reading !== null;
 }
 
 export function connectCourse() {

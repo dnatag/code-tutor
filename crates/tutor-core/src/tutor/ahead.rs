@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use super::{Shared, State};
-use crate::course::Progress;
+use crate::course::{Planned, Progress};
 use crate::store::{Saved, Talk};
 use crate::{Error, Event, Result, prompt};
 
@@ -68,19 +68,31 @@ impl State {
         Some(Begun { id: PLAN.to_owned(), prompt: prompt::plan(&self.saved.course) })
     }
 
-    /// Begins to write the lesson after the one the learner is at, unless it exists.
-    pub fn begin_next_lesson(&mut self) -> Option<Begun> {
-        if self.is_working_ahead() {
+    /// The lesson that the learner opened last.
+    pub fn reading(&self) -> Option<&Planned> {
+        let opened = |lesson: &&Planned| !lesson.prepared && self.talk(&lesson.id).is_some();
+        let last = self.saved.reading.as_deref().and_then(|id| self.planned(id)).filter(opened);
+        last.or_else(|| self.saved.course.iter().rfind(opened))
+    }
+
+    /// Begins what the learner needs next: the plan, or the lesson after the one they opened last. Everything that
+    /// may leave that missing calls this, and it does nothing when it is there or under way.
+    pub fn begin_ahead(&mut self) -> Option<Begun> {
+        let reading = self.reading()?;
+        // The next lesson can't build on one that is still being written, and that one's end calls this again.
+        if self.is_working_ahead() || self.turns.contains_key(&reading.id) || reading.title.is_empty() {
             return None;
         }
-        let at = self.saved.course.iter().rposition(|lesson| self.progress(&lesson.id) == Progress::Started)?;
-        let id = self.saved.course.get(at + 1)?.id.clone();
-        // While the learner's own lesson is being written, the next one couldn't build on it.
-        if self.talk(&id).is_some() || self.turns.contains_key(&self.saved.course[at].id) {
+        if self.saved.course.len() == 1 {
+            return self.begin_plan();
+        }
+        let next = self.saved.course.iter().position(|lesson| lesson.id == reading.id)? + 1;
+        let id = self.saved.course.get(next)?.id.clone();
+        if self.talk(&id).is_some() {
             return None;
         }
-        self.saved.course[at + 1].prepared = true;
-        let request = self.begin_lesson(at + 1);
+        self.saved.course[next].prepared = true;
+        let request = self.begin_lesson(next);
         Some(Begun { id, prompt: prompt::ahead(&request) })
     }
 }
@@ -93,12 +105,11 @@ impl Shared {
         }
     }
 
-    /// Stops what is being written ahead, and says whether that was the plan.
-    pub(super) async fn stop_ahead(&self) -> Result<bool> {
-        let (planning, turns) = {
+    /// Stops what is being written ahead. [`Self::work_ahead`] starts it again.
+    pub(super) async fn stop_ahead(&self) -> Result<()> {
+        let turns: Vec<String> = {
             let state = self.state();
-            let turns: Vec<String> = state.turns.keys().filter(|id| state.is_ahead(id)).cloned().collect();
-            (state.is_planning(), turns)
+            state.turns.keys().filter(|id| state.is_ahead(id)).cloned().collect()
         };
         for id in &turns {
             self.cancel(id)?;
@@ -106,15 +117,11 @@ impl Shared {
         if !self.until(|state| !state.is_working_ahead()).await {
             return Err(Error::AgentBusy);
         }
-        Ok(planning)
+        Ok(())
     }
 
-    /// Continues what [`Self::stop_ahead`] stopped, or looks for something to write.
-    pub(super) fn resume_ahead(self: &Arc<Self>, planning: bool) {
-        let begun = {
-            let mut state = self.state();
-            if planning { state.begin_plan() } else { state.begin_next_lesson() }
-        };
+    pub(super) fn work_ahead(self: &Arc<Self>) {
+        let begun = self.state().begin_ahead();
         self.launch_ahead(begun);
     }
 }
