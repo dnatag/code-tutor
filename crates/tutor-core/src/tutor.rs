@@ -6,13 +6,13 @@
 mod ahead;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
 use agent_client_protocol::v1::schema::StopReason;
 use serde::Serialize;
-use tokio::sync::{Mutex as AsyncMutex, Notify};
+use tokio::sync::{Mutex as AsyncMutex, Notify, OnceCell};
 use tokio::time::timeout;
 use ts_rs::TS;
 use uuid::Uuid;
@@ -23,7 +23,7 @@ use crate::answer::Answer;
 use crate::course::{self, FIRST_LESSON, Planned};
 use crate::store::{SaveFile, Saved, Talk};
 use crate::{
-    AgentKind, Error, Lesson, Lines, Message, Project, Result, SourceFile, Speaker, Store, background, prompt,
+    AgentKind, Error, Lesson, Lines, Message, Project, Result, SourceFile, Speaker, Store, background, notes, prompt,
 };
 
 /// How long an agent may take to stop.
@@ -119,6 +119,8 @@ struct Shared {
     project: Project,
     kinds: Vec<AgentKind>,
     notes: PathBuf,
+    /// This project's file in `notes`. Chosen once, because two sessions that start together must not both make it.
+    notes_file: OnceCell<PathBuf>,
     search_path: String,
     on_event: Box<dyn Fn(Event) + Send + Sync>,
     /// Held while saving, so an older copy can't be written over a newer one. None once closed, when another
@@ -259,6 +261,7 @@ impl Tutor {
                 project,
                 kinds,
                 notes,
+                notes_file: OnceCell::new(),
                 search_path,
                 on_event,
                 file: AsyncMutex::new(Some(file)),
@@ -662,6 +665,7 @@ impl Shared {
 
     async fn ask(self: &Arc<Self>, id: &str, text: String) -> Result<StopReason> {
         let Ready { agent, session, fresh } = self.session_for(id).await?;
+        let notes_file = self.notes_file.get_or_try_init(|| notes::file_for(&self.notes, &self.project)).await?;
         let (prompt, background) = {
             let mut state = self.state();
             let background = state.background.clone();
@@ -673,7 +677,7 @@ impl Shared {
             let talk = state.talk(id).ok_or(Error::NoConversation)?;
             let told = state.planned(id).map(|_| course::titles(&state.saved.course));
             let prompt = if fresh {
-                self.introduction(talk, &state, &text)
+                self.introduction(notes_file, talk, &state, &text)
             } else {
                 let new_background = talk.background.as_deref().unwrap_or_default() != background;
                 let news = [
@@ -695,10 +699,9 @@ impl Shared {
     }
 
     /// The first prompt of a session, with everything the agent missed.
-    fn introduction(&self, talk: &Talk, state: &State, text: &str) -> String {
+    fn introduction(&self, notes_file: &Path, talk: &Talk, state: &State, text: &str) -> String {
         let root = self.project.root();
-        let notes_file = self.notes.join(format!("{}.md", self.project.name()));
-        let mut parts = vec![prompt::instructions(root, &notes_file, &state.background)];
+        let mut parts = vec![prompt::instructions(root, notes_file, &state.background)];
         let others: Vec<Message> = if talk.lines.is_some() {
             state.lesson_of(talk).map(|lesson| lesson.messages.clone()).unwrap_or_default()
         } else {

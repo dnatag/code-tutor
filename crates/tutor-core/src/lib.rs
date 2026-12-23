@@ -10,6 +10,7 @@ mod background;
 mod course;
 mod environment;
 mod error;
+mod notes;
 mod project;
 mod prompt;
 mod sandbox;
