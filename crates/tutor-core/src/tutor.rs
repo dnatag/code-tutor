@@ -23,7 +23,8 @@ use crate::answer::Answer;
 use crate::course::{self, FIRST_LESSON, Planned};
 use crate::store::{SaveFile, Saved, Talk};
 use crate::{
-    AgentKind, Error, Lesson, Lines, Message, Project, Result, SourceFile, Speaker, Store, background, notes, prompt,
+    AgentKind, Error, Lesson, Lines, Message, Project, Result, SourceFile, Speaker, Store, background, can_sandbox,
+    notes, prompt,
 };
 
 /// How long an agent may take to stop.
@@ -98,6 +99,8 @@ pub struct Overview {
     /// The id of the lesson that the learner opened last.
     pub reading: Option<String>,
     pub background: String,
+    /// Whether the system stops agents from changing the project.
+    pub sandboxed: bool,
     pub agent: String,
     pub model: Option<String>,
     pub agents: Vec<Choice>,
@@ -316,6 +319,7 @@ impl Tutor {
             planning: state.is_planning(),
             reading: state.reading().map(|lesson| lesson.id.clone()),
             background: state.background.clone(),
+            sandboxed: can_sandbox(),
             agent: agent.clone(),
             model: kind.and_then(|kind| state.model_in_use(kind)),
             agents: self

@@ -55,7 +55,7 @@ Your progress stays on your computer: course notes and your background in `~/.co
 
 ## What the agent can do
 
-On macOS, the agent runs in a sandbox that stops it from changing the project, whichever tools it has. It can still read files, use the network and write its own hidden folders. On other systems nothing enforces this except the agent's own settings.
+On macOS, the agent runs in a sandbox that stops it from changing the project, whichever tools it has. It can still read files, use the network and write its own hidden folders. On other systems nothing enforces this except the agent's own settings, and the app says so before a course starts.
 
 ## Contributing
 

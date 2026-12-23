@@ -18,4 +18,8 @@ planning: boolean,
 /**
  * The id of the lesson that the learner opened last.
  */
-reading: string | null, background: string, agent: string, model: string | null, agents: Array<Choice>, threads: Array<Thread>, };
+reading: string | null, background: string, 
+/**
+ * Whether the system stops agents from changing the project.
+ */
+sandboxed: boolean, agent: string, model: string | null, agents: Array<Choice>, threads: Array<Thread>, };

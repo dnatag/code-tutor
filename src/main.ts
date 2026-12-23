@@ -21,6 +21,7 @@ async function showCourse(project: Overview) {
   for (const id of ["lesson", "divider", "source"]) $(id).hidden = false;
   document.title = `${project.name} · code-tutor`;
   $("subject").textContent = project.name;
+  $("unprotected").hidden = project.sandboxed;
   const knows = $<HTMLInputElement>("knows");
   knows.value = project.background;
   setThreads(project.threads);

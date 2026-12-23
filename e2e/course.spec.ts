@@ -7,6 +7,8 @@ describe("a course", () => {
     await expect($("#welcome h1")).toHaveText("Learn shop");
     const heights = await browser.execute(() => [innerHeight, document.body.clientHeight]);
     expect(heights[0]).toBe(heights[1]); // The page fills the window.
+    // Only macOS keeps an agent from changing the project, so the others must say so before it starts.
+    expect(await $("#unprotected").isDisplayed()).toBe(process.platform !== "darwin");
     await $("#knows").setValue("Python");
     await $("#start").click();
     await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?");
