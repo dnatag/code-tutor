@@ -25,6 +25,8 @@ The first lesson comes right away. While you read it, the agent plans the rest o
 
 Each lesson ends with a question for you. **Next lesson** finishes the one you are in and starts the next. Click **Lesson 2 of 7** at the top to see the whole course, go back to a lesson or skip ahead. To change the course, say in a lesson what you want to learn.
 
+From lesson 2 on, a lesson begins with a short question about an earlier one, to answer in your head or in the chat. Say "Let me work it out" to be guided with questions and hints instead of getting the answer.
+
 Pick the agent and model under the message box. Set `CODE_TUTOR_AGENT="my-agent --acp"` to add another ACP agent.
 
 Your progress stays on your computer: course notes and your background in `~/.code-tutor`, conversations in `~/.code-tutor-app`.

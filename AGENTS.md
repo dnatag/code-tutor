@@ -40,7 +40,7 @@ Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NO
 - The sandbox enforces read-only, because agents don't all ask before writing.
 - The learner says what they know; never assume a language. It is one file for all projects, `~/.code-tutor/background.txt`, so the skill can read it without the app. A session already under way is told when it changes.
 - The look is the project's own: a printout on banded paper, with a marker for the lines asked about. Don't copy another app's styles.
-- Explain first, then ask. Question-first tutoring was tried and dropped.
+- Explain first, then ask. Question-first tutoring was tried and dropped, so the tutor guides with questions only when the learner asks to work something out. A lesson begins with a question about an earlier one, because recalling an idea makes it stick. No scores, flashcards or review schedules.
 - The WebDriver server for the end-to-end tests sits behind the `e2e` feature, so a release never contains it.
 
 ## Not done
