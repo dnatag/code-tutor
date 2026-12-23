@@ -50,6 +50,8 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
   const [rail, list, levels] = [$("agents"), $("models"), $("levels")];
   const near = $("assistant");
   const options = new Map<string, AgentOptions | Error>();
+  /** Agents that are being asked, which can take a while when one has to start. */
+  const loading = new Set<string>();
   /** The agent whose models are shown, which needn't be the one in use. */
   let shown = FAVORITES;
   let at = 0;
@@ -66,18 +68,21 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
 
   const models = (): Model[] => {
     if (shown === FAVORITES) return favorites().filter(({ agent }) => overview().agents.some(({ value }) => value === agent));
-    const choices = offered(shown)?.model?.choices;
-    return choices?.map((choice) => ({ agent: shown, ...choice })) ?? [{ agent: shown, value: null, name: "Its own model" }];
+    const choices = offered(shown)?.model?.choices ?? [];
+    if (!choices.length) return [{ agent: shown, value: null, name: "Its own model" }];
+    return choices.map((choice) => ({ agent: shown, ...choice }));
   };
 
   async function load(agent: string) {
-    if (options.has(agent)) return;
+    if (options.has(agent) || loading.has(agent)) return;
+    loading.add(agent);
     try {
       options.set(agent, await api.agentOptions(agent));
       if (agent === overview().agent) await reload(); // Now the names are known.
     } catch (error) {
       options.set(agent, new Error(String(error)));
     }
+    loading.delete(agent);
     if (dialog.open) {
       if (shown === agent) at = Math.max(0, models().findIndex(inUse));
       draw();
@@ -121,7 +126,9 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
     const { name, from } = parts(model.name, model.value ?? "");
     pick.append(make("span", "", name), make("small", "", shown === FAVORITES ? agentName(model.agent) : from));
     pick.tabIndex = -1;
-    pick.setAttribute("aria-pressed", String(inUse(model)));
+    pick.id = `model-${index}`;
+    pick.setAttribute("role", "option");
+    pick.setAttribute("aria-selected", String(inUse(model)));
     pick.onclick = () => {
       at = index;
       if (inUse(model)) dialog.close();
@@ -131,10 +138,13 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
     row.append(pick);
     if (model.value !== null) {
       const star = make("button", "star", isFavorite(model) ? "★" : "☆");
-      star.tabIndex = -1;
+      star.tabIndex = index === at ? 0 : -1; // Tab leads from the search to the star of the marked model.
       star.setAttribute("aria-label", `${name} is a favorite`);
       star.setAttribute("aria-pressed", String(isFavorite(model)));
-      star.onclick = () => toggleFavorite(model);
+      star.onclick = () => {
+        at = index;
+        toggleFavorite(model);
+      };
       row.append(star);
     }
     return row;
@@ -151,6 +161,8 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
   function draw() {
     // The rail and the levels are made again, so the focus goes to what took the place of the focused button.
     const column = [rail, levels].find((one) => one.contains(document.activeElement));
+    const onStar = document.activeElement?.classList.contains("star");
+    const inList = list.contains(document.activeElement);
     const place = column ? [...column.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement) : -1;
 
     const agents = overview().agents.map(({ value, name }) => {
@@ -187,6 +199,8 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
         tab(levelName(name), value === thinking?.current, () => choose(agent, null, value)),
       ),
     );
+    search.setAttribute("aria-activedescendant", list.querySelector(".at .choice")?.id ?? "");
+    if (inList) ((onStar && list.querySelector<HTMLElement>(".at .star")) || search).focus();
     if (column && place >= 0) {
       const buttons = column.querySelectorAll("button");
       (buttons[Math.min(place, buttons.length - 1)] ?? search).focus();
@@ -199,6 +213,7 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
   };
   // Up and down move in a column, left and right between the columns.
   dialog.onkeydown = (event) => {
+    if (busy) return event.preventDefault();
     if (event.isComposing) return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     const side = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
@@ -213,7 +228,7 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
     } else if (side && !(document.activeElement === search && search.value)) {
       const columns = [rail, search, levels].filter((one) => !one.hidden);
       const to = columns[columns.indexOf(column ?? search) + side];
-      (to?.querySelector<HTMLElement>('[aria-pressed="true"], button') ?? to)?.focus();
+      (to?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? to?.querySelector<HTMLElement>("button") ?? to)?.focus();
     } else if (event.key === "Enter" && document.activeElement === search) {
       list.querySelector<HTMLButtonElement>(".at .choice")?.click();
     } else {
@@ -222,8 +237,9 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
     event.preventDefault();
   };
   dialog.addEventListener("mousedown", (event) => {
-    if (event.target === dialog) dialog.close(); // Outside the panel, on the backdrop.
+    if (event.target === dialog && !busy) dialog.close(); // Outside the panel, on the backdrop.
   });
+  dialog.oncancel = (event) => busy && event.preventDefault();
   near.onclick = () => {
     options.clear();
     dialog.showModal();

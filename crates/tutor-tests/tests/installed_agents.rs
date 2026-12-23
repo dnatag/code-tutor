@@ -51,6 +51,9 @@ async fn teaches_two_lessons() {
     if let Ok(wanted) = std::env::var("CODE_TUTOR_TRY") {
         agents.retain(|agent| agent.id == wanted);
     }
+    if let Ok(level) = std::env::var("CODE_TUTOR_THINKING") {
+        agents[0].thinking = Some(level);
+    }
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
     let settings = Settings {
         agents,

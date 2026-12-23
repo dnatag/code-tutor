@@ -43,6 +43,10 @@ impl State {
         self.turns.keys().any(|id| !self.is_ahead(id))
     }
 
+    pub fn check_not_paused(&self) -> Result<()> {
+        if self.paused { Err(Error::Paused) } else { Ok(()) }
+    }
+
     fn is_working_ahead(&self) -> bool {
         self.turns.keys().any(|id| self.is_ahead(id))
     }
@@ -81,7 +85,7 @@ impl State {
         let reading = self.reading()?;
         // The next lesson can't build on one that is still being written, and that one's end calls this again.
         if self.closing
-            || self.choosing
+            || self.paused
             || self.one_lesson
             || self.is_working_ahead()
             || self.turns.contains_key(&reading.id)
@@ -107,7 +111,30 @@ impl State {
     }
 }
 
+/// Holds back everything new while lessons are replaced or who answers is changed. That takes several steps, and what
+/// began in between would have the old state. Call [`Shared::work_ahead`] after it.
+pub(super) struct Pause<'a>(&'a Shared);
+
+impl Drop for Pause<'_> {
+    fn drop(&mut self) {
+        self.0.state().paused = false;
+    }
+}
+
 impl Shared {
+    /// Stops work ahead, unless `check` finds a reason not to.
+    pub(super) async fn pause(&self, check: impl FnOnce(&State) -> Result<()>) -> Result<Pause<'_>> {
+        {
+            let mut state = self.state();
+            state.check_not_paused()?;
+            check(&state)?;
+            state.paused = true;
+        }
+        let pause = Pause(self);
+        self.stop_ahead().await?;
+        Ok(pause)
+    }
+
     pub(super) fn launch_ahead(self: &Arc<Self>, begun: Option<Begun>) {
         if let Some(Begun { id, prompt }) = begun {
             self.launch(&id, prompt);
@@ -116,7 +143,7 @@ impl Shared {
     }
 
     /// Stops what is being written ahead. [`Self::work_ahead`] starts it again.
-    pub(super) async fn stop_ahead(&self) -> Result<()> {
+    async fn stop_ahead(&self) -> Result<()> {
         let turns: Vec<String> = {
             let state = self.state();
             state.turns.keys().filter(|id| state.is_ahead(id)).cloned().collect()

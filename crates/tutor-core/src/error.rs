@@ -64,6 +64,8 @@ pub enum Error {
     StillAnswering,
     #[error("Wait for the current answer before you change who answers")]
     AgentBusy,
+    #[error("Another change is still being made. Try again in a moment")]
+    Paused,
 
     #[error("Could not {action}: {source}")]
     Io { action: String, source: io::Error },

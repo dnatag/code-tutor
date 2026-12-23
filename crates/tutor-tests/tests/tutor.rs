@@ -169,6 +169,13 @@ async fn the_chosen_model_and_thinking_are_used_now_and_after_a_restart() {
 }
 
 #[tokio::test]
+async fn deepseek_gets_a_checklist_for_lessons_only() {
+    let mut app = App::new("--deepseek").await;
+    assert_eq!(app.start().await, "Went through the list.");
+    assert_eq!(app.say("lesson", "Next").await, "Answered with the deepseek model.");
+}
+
+#[tokio::test]
 async fn looking_at_another_agent_changes_nothing() {
     let mut app = App::new("").await;
     app.start().await;
@@ -507,6 +514,56 @@ async fn a_lesson_written_ahead_goes_with_the_one_before_it() {
     app.answer("lesson").await;
     app.settled().await;
     assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
+}
+
+#[tokio::test]
+async fn a_check_of_a_lesson_that_is_gone_ends_with_it() {
+    let mut app = App::new("--slow-second-check").await;
+    app.start().await;
+    app.until("the second lesson", |tutor| tutor.overview().course.last().unwrap().progress == Progress::Ready).await;
+    let second = app.tutor.overview().course[1].id.clone();
+    assert_eq!(app.tutor.conversation(&second).check, Some(FactCheck::Running));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await; // Until the agent has been asked.
+    app.tutor.rebuild_lesson("lesson").await.unwrap();
+    app.answer("lesson").await;
+    app.settled().await;
+    assert_eq!(app.tutor.conversation(&second).check, Some(FactCheck::Done { corrections: vec![] }));
+}
+
+#[tokio::test]
+async fn nothing_begins_while_who_answers_is_changed() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    let agent = app.tutor.overview().agent;
+    let (chosen, second, rebuilt, said) = tokio::join!(
+        app.tutor.choose(&agent, Some("large"), None),
+        app.tutor.choose(&agent, Some("small"), None),
+        app.tutor.rebuild_lesson("lesson"),
+        app.tutor.say("lesson", "Hm"),
+    );
+    chosen.unwrap();
+    assert!(matches!((second, rebuilt, said), (Err(Error::Paused), Err(Error::Paused), Err(Error::Paused))));
+    assert_eq!(app.say("lesson", "Next").await, "Answered with the large model.");
+}
+
+#[tokio::test]
+async fn an_agent_that_never_starts_is_in_nobodys_way() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    let file = app.state_folder().join("agents.toml");
+    let command = if cfg!(windows) { "'ping', '-n', '100', 'localhost'" } else { "'sleep', '100'" };
+    fs::write(&file, format!("[[agent]]\nid = 'mine'\ncommand = [{command}]\n")).unwrap();
+    app.restart().await;
+    let tutor = app.tutor.clone();
+    let looking = tokio::spawn(async move { tutor.options("mine").await });
+    tokio::task::yield_now().await;
+    assert_eq!(app.say("lesson", "Next").await, "Answered with the small model.");
+    let started = std::time::Instant::now();
+    app.restart().await;
+    assert!(started.elapsed().as_secs() < 5);
+    assert!(matches!(looking.await.unwrap(), Err(Error::Closed)));
 }
 
 #[tokio::test]

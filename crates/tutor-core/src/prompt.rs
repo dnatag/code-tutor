@@ -331,6 +331,22 @@ pub(crate) fn corrected(corrections: &[Correction]) -> String {
     )
 }
 
+/// The mistakes that DeepSeek makes in lessons, although the instructions forbid them. At the end of the request,
+/// because it follows best what it read last. Claude and Codex don't need it.
+pub(crate) const CHECKLIST: &str = "(From the code-tutor app.) Before you send the lesson, go through this list and \
+    correct what fails. Don't mention the list.\n\n\
+    - Every button, label or message you name is copied from code you have read in this session. If you haven't seen \
+    it there, look it up, or say in plain words what the person does.\n\
+    - Every \"first\", \"then\", \"before\" and \"waits\" is true: you followed the function from its first line, in \
+    the order in which it runs, and you know which parts run in the background.\n\
+    - Every number, limit and \"only\", \"never\" or \"always\" is in the lines you link.\n\
+    - No names of functions, types or fields in your sentences. Say what the thing does; the link shows its name.\n\
+    - Each piece of syntax in the code you quote that the learner's background doesn't cover has a few words of \
+    explanation. Quote fewer lines rather than explain more.\n\
+    - A `course` block is as you were asked for it. With the very first lesson, it has one line: the question that \
+    this lesson answers, which is also its title.\n\
+    - At most 350 words besides the code, at most four steps and at most six links.";
+
 /// Asks for a lesson that was written before.
 pub(crate) fn again(request: &str) -> String {
     format!(

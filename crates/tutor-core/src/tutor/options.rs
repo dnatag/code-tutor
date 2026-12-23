@@ -72,6 +72,12 @@ impl State {
         (name(&options.model, model), name(&options.thinking, thinking))
     }
 
+    /// Whether the model in use needs to be reminded of what the instructions say about lessons.
+    pub fn needs_checklist(&self, kind: &AgentKind) -> bool {
+        let model = self.options.get(&kind.id).and_then(|options| options.model.as_ref());
+        model.is_some_and(|model| model.current.to_lowercase().contains("deepseek"))
+    }
+
     /// The sessions of an agent that a choice is for. A check under way ends as it began.
     fn sessions_of(&self, agent: &Arc<Agent>) -> Vec<String> {
         let own = self.open.keys().filter(|session| self.is_open(session, agent) && !self.is_check(session));
@@ -91,12 +97,11 @@ impl Tutor {
         if !self.shared.kinds.iter().any(|kind| kind.id == agent) {
             return Err(Error::UnknownAgent);
         }
-        if self.shared.state().is_answering_learner() {
-            return Err(Error::AgentBusy);
-        }
-        self.shared.state().choosing = true;
-        let changed = self.shared.change(agent, model, thinking).await;
-        self.shared.state().choosing = false;
+        let idle = |state: &State| if state.is_answering_learner() { Err(Error::AgentBusy) } else { Ok(()) };
+        let changed = match self.shared.pause(idle).await {
+            Ok(_pause) => self.shared.change(agent, model, thinking).await,
+            Err(error) => Err(error),
+        };
         self.shared.work_ahead(); // Also with the old choice, when the change failed.
         changed?;
         self.shared.save().await
@@ -105,7 +110,6 @@ impl Tutor {
 
 impl Shared {
     async fn change(self: &Arc<Self>, agent: &str, model: Option<&str>, thinking: Option<&str>) -> Result<()> {
-        self.stop_ahead().await?;
         if model.is_some() || thinking.is_some() {
             self.change_options(agent, model, thinking).await?;
         }

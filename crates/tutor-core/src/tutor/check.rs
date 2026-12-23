@@ -12,6 +12,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use super::{FAILED, STOPPED, Shared, State, Tutor};
+use crate::acp::Agent;
 use crate::answer::Answer;
 use crate::change::links_of;
 use crate::store::{Speaker, Talk};
@@ -121,6 +122,19 @@ impl State {
         })
     }
 
+    /// Forgets the check of a lesson that is written again, and of lessons that are gone. Returns their sessions.
+    pub fn drop_checks(&mut self, rebuilt: &str) -> Vec<(Arc<Agent>, String)> {
+        let Self { checks, open, saved, .. } = self;
+        let goes = |lesson: &str| lesson == rebuilt || !saved.talks.iter().any(|talk| talk.id == lesson);
+        let dropped = checks.extract_if(|lesson, _| goes(lesson));
+        dropped
+            .filter_map(|(_, check)| {
+                let Checking::Running { session: Some(session), .. } = check else { return None };
+                Some((Arc::clone(open.get(&session)?), session))
+            })
+            .collect()
+    }
+
     fn end_check(
         &mut self,
         BegunCheck { id, lesson, .. }: &BegunCheck,
@@ -128,6 +142,9 @@ impl State {
         has_code: impl Fn(&str) -> bool,
     ) {
         self.checks.remove(id);
+        if self.lesson_text(id) != Some(lesson) {
+            return; // It was replaced, which should have ended the check.
+        }
         let mut corrections = match checked {
             Ok(corrections) => corrections,
             Err(problem) => {
@@ -172,19 +189,6 @@ impl Tutor {
 }
 
 impl Shared {
-    /// Forgets checks that no longer matter, and stops them.
-    pub(super) fn drop_checks(&self, goes: impl Fn(&str) -> bool) {
-        let mut state = self.state();
-        let State { checks, open, .. } = &mut *state;
-        for (_, check) in checks.extract_if(|lesson, _| goes(lesson)) {
-            if let Checking::Running { session: Some(session), .. } = check
-                && let Some(agent) = open.get(&session)
-            {
-                agent.cancel(&session).ok(); // Then it goes on for nothing, but nobody reads it.
-            }
-        }
-    }
-
     pub(super) fn launch_check(self: &Arc<Self>, begun: Option<BegunCheck>) {
         let Some(begun) = begun else { return };
         let shared = Arc::clone(self);
@@ -202,7 +206,11 @@ impl Shared {
             };
             shared.launch_ahead(next);
             if let Err(error) = shared.save().await {
-                shared.state().checks.insert(begun.id.clone(), Checking::Failed(error.to_string()));
+                let mut state = shared.state();
+                if let Some(talk) = state.talk_mut(&begun.id) {
+                    talk.corrections = None; // It can be done again.
+                }
+                state.checks.insert(begun.id.clone(), Checking::Failed(error.to_string()));
             }
             (shared.on_event)(Event::Changed { talk: begun.id });
             (shared.on_event)(Event::Course);
@@ -240,6 +248,15 @@ impl Shared {
             let agent = self.current_agent().await?;
             let made = agent.create().await?;
             let session = made.id.clone();
+            {
+                let mut state = self.state();
+                if !state.is_under_way(begun) {
+                    return Ok(None);
+                }
+                // Before the session is ready, so that it is never taken for one of a conversation.
+                let (check, session) = (begun.check, Some(session.clone()));
+                state.checks.insert(begun.id.clone(), Checking::Running { check, session, answer: Answer::default() });
+            }
             self.prepare(&agent, made).await?;
             {
                 let mut state = self.state();
@@ -247,12 +264,10 @@ impl Shared {
                     state.open.remove(&session);
                     return Ok(None);
                 }
-                let (check, session) = (begun.check, Some(session.clone()));
-                state.checks.insert(begun.id.clone(), Checking::Running { check, session, answer: Answer::default() });
             }
             let ended = timeout(LIMIT, agent.prompt(&session, request)).await;
             if ended.is_err() {
-                agent.cancel(&session)?;
+                agent.cancel(&session).ok(); // The limit is what went wrong.
             }
             let mut state = self.state();
             state.open.remove(&session);

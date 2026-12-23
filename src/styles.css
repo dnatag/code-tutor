@@ -298,7 +298,7 @@ dialog::backdrop { background: none; }
 #levels p { margin: 4px 14px; color: var(--faded); font-size: 12px; }
 #agents .used::after { content: " ●"; color: var(--pen); font-size: 9px; vertical-align: 1px; }
 #agents [aria-pressed="true"] { background: var(--wash); font-weight: 700; }
-:is(#models, #levels) .choice[aria-pressed="true"] { color: var(--pen); font-weight: 700; }
+:is(#models [aria-selected="true"], #levels [aria-pressed="true"]) { color: var(--pen); font-weight: 700; }
 #offers { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 #find-model { width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--rule); background: none; }
 #find-model:focus-visible { outline: none; }

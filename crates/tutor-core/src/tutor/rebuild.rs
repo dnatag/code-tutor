@@ -84,18 +84,13 @@ impl Tutor {
 
     /// Starts the course again from the first lesson. The learner's background stays.
     pub async fn rebuild_course(&self) -> Result<()> {
-        if self.shared.state().is_answering_learner() {
-            return Err(Error::StillAnswering);
-        }
         self.rebuild(FIRST_LESSON, true).await
     }
 
     async fn rebuild(&self, id: &str, whole: bool) -> Result<()> {
-        self.shared.stop_ahead().await?;
-        let begun = self.shared.state().begin_again(id, whole);
+        let begun = self.begin_rebuild(id, whole).await;
         let begun = match begun {
             Ok(request) => {
-                self.shared.drop_checks(|lesson| whole || lesson == id);
                 let begun = self.answer(id, request).await;
                 if begun.is_err() {
                     self.shared.state().saved.restore();
@@ -108,5 +103,18 @@ impl Tutor {
             self.shared.work_ahead();
         }
         begun
+    }
+
+    async fn begin_rebuild(&self, id: &str, whole: bool) -> Result<String> {
+        let idle = |state: &State| {
+            if whole && state.is_answering_learner() { Err(Error::StillAnswering) } else { Ok(()) }
+        };
+        let _pause = self.shared.pause(idle).await?;
+        let mut state = self.shared.state();
+        let request = state.begin_again(id, whole)?;
+        for (agent, session) in state.drop_checks(id) {
+            agent.cancel(&session).ok(); // Then it goes on for nothing, but nobody reads it.
+        }
+        Ok(request)
     }
 }

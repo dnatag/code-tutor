@@ -126,6 +126,9 @@ pub struct Tutor {
     shared: Arc<Shared>,
 }
 
+/// The place of an agent, empty until it has started.
+type Slot = Arc<AsyncMutex<Option<Arc<Agent>>>>;
+
 struct Shared {
     project: Project,
     kinds: Vec<AgentKind>,
@@ -137,10 +140,11 @@ struct Shared {
     /// Held while saving, so an older copy can't be written over a newer one. None once closed, when another
     /// tutor may have the project open.
     file: AsyncMutex<Option<SaveFile>>,
-    /// Held while an agent starts, so it isn't started twice.
-    agents: AsyncMutex<HashMap<String, Arc<Agent>>>,
+    /// Each is held while that agent starts, so it isn't started twice.
+    agents: Mutex<HashMap<String, Slot>>,
     state: Mutex<State>,
-    turn_ended: Notify,
+    /// Told when a turn ends and when the project is being closed.
+    changed: Notify,
 }
 
 /// Everything that changes while teaching. Decisions that depend on each other take the lock once.
@@ -159,8 +163,8 @@ struct State {
     checks: HashMap<String, Checking>,
     /// Set when the project is being closed, so that nothing new begins.
     closing: bool,
-    /// Set while who answers is being changed, so that nothing begins with the old choice.
-    choosing: bool,
+    /// Set by [`Pause`], so that nothing begins with something that is just being changed.
+    paused: bool,
 }
 
 struct Turn {
@@ -303,7 +307,7 @@ impl Tutor {
             options: HashMap::new(),
             checks: HashMap::new(),
             closing: false,
-            choosing: false,
+            paused: false,
         };
         Ok(Self {
             shared: Arc::new(Shared {
@@ -314,9 +318,9 @@ impl Tutor {
                 search_path,
                 on_event,
                 file: AsyncMutex::new(Some(file)),
-                agents: AsyncMutex::default(),
+                agents: Mutex::default(),
                 state: Mutex::new(state),
-                turn_ended: Notify::new(),
+                changed: Notify::new(),
             }),
         })
     }
@@ -426,6 +430,7 @@ impl Tutor {
     pub async fn open_lesson(&self, id: &str) -> Result<()> {
         let request = {
             let mut state = self.shared.state();
+            state.check_not_paused()?;
             let at = state.saved.course.iter().position(|lesson| lesson.id == id).ok_or(Error::NoLesson)?;
             state.saved.course[at].prepared = false;
             state.saved.reading = Some(id.to_owned());
@@ -444,6 +449,7 @@ impl Tutor {
     pub async fn finish_lesson(&self, id: &str) -> Result<Option<String>> {
         let next = {
             let mut state = self.shared.state();
+            state.check_not_paused()?;
             if state.turns.contains_key(id) {
                 return Err(Error::StillAnswering);
             }
@@ -466,6 +472,7 @@ impl Tutor {
         }
         let prompt = {
             let mut state = self.shared.state();
+            state.check_not_paused()?;
             state.begin(id, text.to_owned())?;
             let about_lines = state.talk(id).is_some_and(|talk| talk.lines.is_some());
             if about_lines { format!("{text}{}", prompt::side_rules(true)) } else { text.to_owned() }
@@ -486,6 +493,7 @@ impl Tutor {
         let id = Uuid::new_v4().to_string();
         {
             let mut state = self.shared.state();
+            state.check_not_paused()?;
             let lesson = lesson.map(str::to_owned);
             state.saved.talks.push(Talk { id: id.clone(), lines: Some(lines.clone()), lesson, ..Talk::default() });
             state.begin(&id, shown.to_owned())?;
@@ -524,9 +532,12 @@ impl Tutor {
                 turn.cancelled = true;
             }
         }
-        let agents = std::mem::take(&mut *self.shared.agents.lock().await);
+        self.shared.changed.notify_waiters(); // An agent that is still starting gives up.
+        let agents = std::mem::take(&mut *self.shared.agents());
         for agent in agents.into_values() {
-            agent.stop().await;
+            if let Some(agent) = agent.lock().await.take() {
+                agent.stop().await;
+            }
         }
         // An answer that doesn't end is saved as far as it got.
         let _ended = self.shared.until(|state| state.turns.is_empty()).await;
@@ -558,20 +569,26 @@ impl Shared {
         file.save(&saved).await
     }
 
+    fn agents(&self) -> MutexGuard<'_, HashMap<String, Slot>> {
+        self.agents.lock().expect("nothing panics while holding the agents")
+    }
+
     /// Waits for turns to end. False when that takes too long.
     async fn until(&self, done: impl Fn(&State) -> bool) -> bool {
-        let waiting = async {
-            loop {
-                let ended = self.turn_ended.notified();
-                tokio::pin!(ended);
-                ended.as_mut().enable(); // Before looking, so that an end in between isn't missed.
-                if done(&self.state()) {
-                    return;
-                }
-                ended.await;
+        timeout(STOP_LIMIT, self.wait_for(done)).await.is_ok()
+    }
+
+    /// Waits for the end of turns or of the project.
+    async fn wait_for(&self, done: impl Fn(&State) -> bool) {
+        loop {
+            let changed = self.changed.notified();
+            tokio::pin!(changed);
+            changed.as_mut().enable(); // Before looking, so that a change in between isn't missed.
+            if done(&self.state()) {
+                return;
             }
-        };
-        timeout(STOP_LIMIT, waiting).await.is_ok()
+            changed.await;
+        }
     }
 
     /// Answers a turn that has begun, in the background.
@@ -684,6 +701,9 @@ impl Shared {
             } else if rebuilt.is_some() {
                 state.saved.replaced = None;
             }
+            // Where they are now, so that they read what went wrong.
+            let id = if failed_again { state.saved.reading.clone().unwrap_or(id.to_owned()) } else { id.to_owned() };
+            let id = id.as_str();
             if failed_again && turn.cancelled {
                 // They stopped it themselves, so there is nothing to explain.
             } else if id == PLAN || (ahead && !worked) {
@@ -709,7 +729,7 @@ impl Shared {
         if new_course && problem.is_none() {
             problem = self.clear_notes().await.err().map(|error| format!("{error}."));
         }
-        self.turn_ended.notify_waiters();
+        self.changed.notify_waiters();
         self.launch_ahead(next);
         self.launch_check(check);
         if let Some(text) = problem
@@ -750,6 +770,12 @@ impl Shared {
             turn.session = Some(session.clone());
             let talk = state.talk(id).ok_or(Error::NoConversation)?;
             let told = state.planned(id).map(|_| course::titles(&state.saved.course));
+            let is_lesson = told.is_some() && talk.messages.len() < 2;
+            let text = if is_lesson && state.needs_checklist(agent.kind()) {
+                format!("{text}\n\n{}", prompt::CHECKLIST)
+            } else {
+                text
+            };
             let prompt = if fresh {
                 self.introduction(notes_file, talk, &state, &text)
             } else {
@@ -866,11 +892,12 @@ impl Shared {
 
     /// This agent, started if needed.
     async fn agent(self: &Arc<Self>, id: &str) -> Result<Arc<Agent>> {
-        let mut agents = self.agents.lock().await;
+        let slot = Arc::clone(self.agents().entry(id.to_owned()).or_default());
+        let mut slot = slot.lock().await;
         if self.state().closing {
             return Err(Error::Closed); // Nobody would stop it.
         }
-        if let Some(agent) = agents.get(id)
+        if let Some(agent) = &*slot
             && agent.is_running()
         {
             return Ok(Arc::clone(agent));
@@ -890,8 +917,16 @@ impl Shared {
                 shared.progress(session, progress);
             }
         });
-        let agent = Arc::new(Agent::start(kind, &place, on_progress).await?);
-        agents.insert(id.to_owned(), Arc::clone(&agent));
+        let agent = tokio::select! {
+            started = Agent::start(kind, &place, on_progress) => Arc::new(started?),
+            () = self.wait_for(|state| state.closing) => return Err(Error::Closed),
+        };
+        *slot = Some(Arc::clone(&agent));
+        if self.state().closing {
+            // Closing may have come before this one was there to stop.
+            agent.stop().await;
+            return Err(Error::Closed);
+        }
         Ok(agent)
     }
 }

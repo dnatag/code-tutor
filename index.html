@@ -79,7 +79,7 @@
     <dialog id="picker"><input id="search" autocomplete="off" spellcheck="false" /><div id="choices"></div></dialog>
     <dialog id="assistants" aria-label="Who answers">
       <div id="agents" role="group" aria-label="Agent"></div>
-      <div id="offers"><input id="find-model" autocomplete="off" spellcheck="false" /><div id="models"></div></div>
+      <div id="offers"><input id="find-model" role="combobox" aria-expanded="true" aria-controls="models" autocomplete="off" spellcheck="false" /><div id="models" role="listbox" aria-label="Model"></div></div>
       <div id="levels" role="group" aria-label="Thinking"></div>
     </dialog>
     <dialog id="changes" aria-labelledby="changes-title">

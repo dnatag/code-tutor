@@ -17,8 +17,8 @@
 //! `--fork` makes it offer copies of sessions, `--sign-in` makes it ask for one, `--no-plan` makes it fail to plan,
 //! `--bad-diagram` makes it draw one that needs a correction, `--hopeless-diagram` one that it can't correct,
 //! `--wrong` makes it find a mistake when it checks a lesson, `--no-check` makes the first check fail,
-//! `--slow-check` makes it never end the first check,
-//! `--crash-again` makes it crash when it should write a lesson again,
+//! `--slow-check` makes it never end the first check, `--slow-second-check` the first one of lesson 2,
+//! `--deepseek` gives it a model that needs a checklist for lessons, `--crash-again` makes it crash when it should write a lesson again,
 //! and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
 
 use std::io::{self, BufRead, Write};
@@ -64,7 +64,7 @@ fn main() -> io::Result<()> {
     println!("Welcome to the scripted agent"); // Some agents print notices between their messages.
 
     let mut sessions = 0;
-    let mut model = "small".to_owned();
+    let mut model = if has("--deepseek") { "deepseek" } else { "small" }.to_owned();
     let mut effort = "high".to_owned();
     let broken = has("--broken-model");
     let mut waiting: Option<Value> = None;
@@ -126,6 +126,11 @@ fn main() -> io::Result<()> {
                         waiting = Some(id);
                         continue;
                     }
+                    "Check this lesson." if has("--slow-second-check") && !checked && prompt.contains("# Lesson 2") => {
+                        checked = true;
+                        waiting = Some(id);
+                        continue;
+                    }
                     "Check this lesson." if has("--no-check") && !checked => {
                         checked = true;
                         say(session, "I have no idea.")?;
@@ -169,6 +174,7 @@ fn main() -> io::Result<()> {
                         say(session, SEQUENCE)?;
                     }
                     _ if prompt.lines().any(|line| line == "echo") => say(session, prompt)?,
+                    _ if last.starts_with("- At most 350 words") => say(session, "Went through the list.")?,
                     _ if effort == "high" => say(session, &format!("Answered with the {model} model."))?,
                     _ => say(session, &format!("Answered with the {model} model and {effort} thinking."))?,
                 }
@@ -194,6 +200,9 @@ fn offered(model: &str, effort: &str, broken: bool) -> Value {
         })
     };
     let mut models = vec![("small", "Small"), ("large", "Large")];
+    if model == "deepseek" {
+        models.push(("deepseek", "DeepSeek"));
+    }
     if broken {
         models.push(("broken", "Broken"));
     }

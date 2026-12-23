@@ -68,7 +68,7 @@ describe("a course", () => {
     await $("#assistant").click();
     const model = $("#models").$("button*=Large");
     await model.click();
-    await expect(model).toHaveAttribute("aria-pressed", "true");
+    await expect(model).toHaveAttribute("aria-selected", "true");
     await $("#levels").$("button=Max").click(); // Only the large model has it.
     await expect($("#assistant")).toHaveText("scripted-agent · Large · Max");
     await expect($("#assistants.busy")).not.toExist(); // It takes no clicks until then.

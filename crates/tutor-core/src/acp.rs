@@ -17,6 +17,7 @@ use agent_client_protocol::v1::schema::{
 };
 use agent_client_protocol::{self as acp, AcpAgent, AcpAgentConfig, Client};
 use tokio::sync::{oneshot, watch};
+use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 use crate::sandbox::{may_run, sandboxed};
@@ -106,23 +107,25 @@ impl Agent {
                     Ok(())
                 })
         };
-        let running = tokio::spawn(async move {
+        // Until the agent is ready, it goes when nobody waits for it any more.
+        let mut running = JoinSet::new();
+        running.spawn(async move {
             let result = connection.await;
             ended_sender.send_replace(true);
             result
         });
 
         let Ok(ready) = timeout(START_LIMIT, ready).await else {
-            running.abort();
             return Err(Error::AgentTimeout { name: kind.name.clone() });
         };
         let Ok((connection, capabilities)) = ready else {
-            let error = match running.await {
+            let error = match running.join_next().await.expect("it was just started") {
                 Ok(Err(error)) => failure(kind, &error),
                 Ok(Ok(())) | Err(_) => Error::Agent { name: kind.name.clone(), reason: "it stopped at once".into() },
             };
             return Err(error);
         };
+        running.detach_all();
         Ok(Self {
             kind: kind.clone(),
             root: place.root.to_owned(),
@@ -296,6 +299,9 @@ fn setting(option: &SessionConfigOption) -> Option<Setting> {
         SessionConfigSelectOptions::Grouped(groups) => groups.iter().flat_map(|group| &group.options).collect(),
         _ => return None,
     };
+    if offered.is_empty() {
+        return None; // There is nothing to choose.
+    }
     let choices = offered.into_iter().map(|one| Choice { value: one.value.to_string(), name: one.name.clone() });
     Some(Setting { id: option.id.to_string(), current: select.current_value.to_string(), choices: choices.collect() })
 }
