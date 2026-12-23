@@ -61,6 +61,13 @@ export class ConversationView {
   }
 }
 
+// The sanitizer takes the `C:` of a Windows path for a protocol and drops the link, unless a slash comes first.
+marked.use({
+  walkTokens(token) {
+    if (token.type === "link" && /^[a-z]:[\\/]/i.test(token.href)) token.href = `/${token.href}`;
+  },
+});
+
 function tutorSaid(text: string) {
   const node = make("div", "tutor");
   node.innerHTML = DOMPurify.sanitize(marked.parse(text, { async: false }));

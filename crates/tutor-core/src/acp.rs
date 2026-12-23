@@ -72,7 +72,7 @@ pub(crate) struct ModelSetting {
 
 impl Agent {
     pub async fn start(kind: &AgentKind, place: &Workplace<'_>, on_progress: OnProgress) -> Result<Self> {
-        let command = sandboxed(&kind.command, place.root, place.notes);
+        let command = sandboxed(&found(&kind.command, place.search_path), place.root, place.notes);
         let (program, arguments) = command.split_first().expect("every agent has a command");
         let process = AcpAgent::new(AcpAgentConfig::new(program).args(arguments).env("PATH", place.search_path));
 
@@ -220,6 +220,19 @@ impl Agent {
     }
 }
 
+/// The command with the full path of its program on Windows, which looks up only `.exe` files by itself. Most agents
+/// are started by a `.cmd` file there.
+fn found(command: &[String], search_path: &str) -> Vec<String> {
+    let mut command = command.to_vec();
+    if cfg!(windows) {
+        let file = which::which_in_global(&command[0], Some(search_path)).ok().and_then(|mut files| files.next());
+        if let Some(file) = file {
+            command[0] = file.to_string_lossy().into_owned();
+        }
+    }
+    command
+}
+
 fn report(news: &SessionNotification, banners: &Banners, on_progress: &OnProgress) {
     let progress = match &news.update {
         SessionUpdate::AgentMessageChunk(chunk) => {
@@ -283,4 +296,18 @@ fn model_setting(options: Option<Vec<SessionConfigOption>>) -> Option<ModelSetti
         config: option.id.to_string(),
         models: Models { current: Some(select.current_value.to_string()), choices: choices.collect() },
     })
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_programs_that_are_scripts() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("npx.cmd"), "").unwrap();
+        let command = found(&["npx".to_owned(), "--yes".to_owned()], folder.path().to_str().unwrap());
+        assert!(command[0].to_lowercase().ends_with("npx.cmd"), "{command:?}");
+        assert_eq!(command[1], "--yes");
+    }
 }

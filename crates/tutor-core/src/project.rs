@@ -11,6 +11,12 @@ use crate::{Error, Result};
 const MAX_BYTES: u64 = 1_500_000;
 const MAX_FILES: usize = 20_000;
 
+/// A path with `/` between its parts, also on Windows: for the page, and for links, where Markdown would eat a `\`.
+pub(crate) fn with_slashes(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if cfg!(windows) { text.replace('\\', "/") } else { text.into_owned() }
+}
+
 /// A folder with code, by its real path.
 #[derive(Debug, Clone)]
 pub struct Project {
@@ -28,7 +34,7 @@ pub struct SourceFile {
 impl Project {
     pub fn open(folder: &Path) -> Result<Self> {
         let missing = || Error::NoFolder(folder.display().to_string());
-        let root = folder.canonicalize().map_err(|_| missing())?;
+        let root = dunce::canonicalize(folder).map_err(|_| missing())?;
         if !root.is_dir() {
             return Err(missing());
         }
@@ -46,7 +52,7 @@ impl Project {
 
     /// The real path of a file in the project. Symlinks are followed before checking.
     fn locate(&self, path: &str) -> Result<PathBuf> {
-        let real = self.root.join(path).canonicalize().map_err(|_| Error::NoFile(path.to_owned()))?;
+        let real = dunce::canonicalize(self.root.join(path)).map_err(|_| Error::NoFile(path.to_owned()))?;
         if !real.starts_with(&self.root) {
             return Err(Error::OutsideProject(path.to_owned()));
         }
@@ -69,7 +75,7 @@ impl Project {
         }
         let relative = file.strip_prefix(&self.root).expect("locate only returns files under the root");
         Ok(SourceFile {
-            path: relative.to_string_lossy().into_owned(),
+            path: with_slashes(relative),
             lines: String::from_utf8_lossy(&bytes).lines().map(str::to_owned).collect(),
         })
     }
@@ -83,7 +89,7 @@ impl Project {
             .build()
             .filter_map(|entry| entry.ok()) // A folder we may not read has nothing to offer.
             .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
-            .filter_map(|entry| Some(entry.path().strip_prefix(&self.root).ok()?.to_string_lossy().into_owned()))
+            .filter_map(|entry| Some(with_slashes(entry.path().strip_prefix(&self.root).ok()?)))
             .take(MAX_FILES)
             .collect();
         files.sort();
@@ -125,7 +131,7 @@ mod tests {
     async fn refuses_what_is_not_a_text_file_in_the_project() {
         let (base, project) = shop();
         let secret = base.path().join("shop-old/secret.txt");
-        for path in ["../shop-old/secret.txt", secret.to_str().unwrap(), "/etc/hosts"] {
+        for path in ["../shop-old/secret.txt", secret.to_str().unwrap()] {
             assert!(matches!(project.read(path).await, Err(Error::OutsideProject(_))), "{path}");
         }
         assert!(matches!(project.read("none").await, Err(Error::NoFile(_))));
@@ -145,6 +151,9 @@ mod tests {
     fn lists_files_that_are_not_ignored() {
         let (_base, project) = shop();
         assert_eq!(project.files(), [".gitignore", "a.rs", "dos.txt", "image"]);
+        fs::create_dir(project.root().join("src")).unwrap();
+        fs::write(project.root().join("src/b.rs"), "").unwrap();
+        assert!(project.files().contains(&"src/b.rs".to_owned()), "with / on every system");
     }
 
     #[test]

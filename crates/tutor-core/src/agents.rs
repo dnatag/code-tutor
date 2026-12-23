@@ -174,20 +174,19 @@ fn custom_agent(line: &str) -> Option<AgentKind> {
     Some(AgentKind { id: format!("custom:{}", command.join(" ")), name, command, model: None })
 }
 
-#[cfg(unix)]
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
 
     use super::*;
 
     fn agents(programs: &[&str], custom: Option<&str>, config: &str) -> Vec<AgentKind> {
         let folder = tempfile::tempdir().unwrap();
         for program in programs {
-            let file = folder.path().join(program);
+            let file = folder.path().join(if cfg!(windows) { format!("{program}.cmd") } else { program.to_string() });
             fs::write(&file, "").unwrap();
-            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+            #[cfg(unix)]
+            fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         }
         installed_agents(folder.path().to_str().unwrap(), custom, &AgentConfig::parse(config).unwrap())
     }

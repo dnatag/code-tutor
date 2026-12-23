@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-24.04]
+        os: [macos-latest, ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -45,8 +45,8 @@ jobs:
       - name: The TypeScript types match the Rust ones
         run: git diff --exit-code -- src/bindings
       - run: npm run e2e:build
-      - name: End-to-end tests (macOS)
-        if: runner.os == 'macOS'
+      - name: End-to-end tests (macOS and Windows)
+        if: runner.os != 'Linux'
         run: npm run e2e
       - name: End-to-end tests (Linux)
         if: runner.os == 'Linux'

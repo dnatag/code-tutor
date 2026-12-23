@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use crate::course::{self, Planned};
+use crate::project::with_slashes;
 use crate::store::{Lines, Message, Speaker};
 
 const SKILL: &str = include_str!("../../../skill/SKILL.md");
@@ -18,7 +19,7 @@ pub(crate) const SIDE_RULES: &str = "\n\n(From the code-tutor app: this is a sid
 /// Everything an agent needs to know at the start of a session.
 pub(crate) fn instructions(root: &Path, notes_file: &Path, background: &str) -> String {
     let skill = SKILL.splitn(3, "---\n").last().unwrap_or(SKILL); // Without the skill's own header.
-    let (root, notes_file) = (root.display(), notes_file.display());
+    let (root, notes_file) = (with_slashes(root), with_slashes(notes_file));
     [
         "Follow these teaching instructions for this whole conversation.",
         skill,
@@ -138,7 +139,7 @@ pub(crate) fn about_lines(root: &Path, lines: &Lines) -> String {
     format!(
         "{}, {range}, as the learner sees them:\n{fence}\n{quote}\n{fence}\nThe file may have changed since. If \
          these lines are different there now, explain the ones above and say so in one sentence.",
-        root.join(path).display()
+        with_slashes(&root.join(path))
     )
 }
 

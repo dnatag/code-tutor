@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 agent-client-protocol = { version = "5.10", features = ["process", "unstable_session_fork"] }
+dunce = "1"
 ignore = "0.4"
 serde.workspace = true
 serde_json.workspace = true

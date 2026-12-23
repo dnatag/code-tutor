@@ -41,10 +41,15 @@ pub(crate) async fn file_for(folder: &Path, project: &Project) -> Result<PathBuf
 /// The path may also lead through a symlink.
 fn belongs_to(notes: &str, root: &Path) -> bool {
     let first = notes.lines().next().unwrap_or_default();
-    let after_words = first.find('/').map_or("", |start| &first[start..]);
+    let start = if cfg!(windows) {
+        first.find(":\\").or_else(|| first.find(":/")).and_then(|colon| colon.checked_sub(1))
+    } else {
+        first.find('/')
+    };
+    let after_words = start.and_then(|start| first.get(start..)).unwrap_or_default();
     [first, after_words].iter().any(|path| {
         let path = Path::new(path.trim_matches(|character: char| character == '`' || character.is_whitespace()));
-        path == root || path.canonicalize().is_ok_and(|real| real == root)
+        path == root || dunce::canonicalize(path).is_ok_and(|real| real == root)
     })
 }
 

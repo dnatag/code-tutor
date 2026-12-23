@@ -4302,6 +4302,7 @@ name = "tutor-core"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
+ "dunce",
  "ignore",
  "serde",
  "serde_json",

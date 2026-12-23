@@ -1,0 +1,52 @@
+# Temporary: finds out what Windows needs, without waiting for the other systems.
+name: Windows
+on:
+  push:
+    branches: [t3/prepare-mit-open-source]
+permissions:
+  contents: read
+concurrency:
+  group: windows
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "clippy, rustfmt" }
+      - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+        if: "!cancelled()"
+      - run: cargo fmt --all --check
+        if: "!cancelled()"
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        if: "!cancelled()"
+      - run: cargo test --workspace --no-fail-fast
+        if: "!cancelled()"
+      - run: git diff --exit-code -- src/bindings
+        if: "!cancelled()"
+      - name: Every installed agent starts
+        if: "!cancelled()"
+        run: |
+          npm install -g opencode-ai
+          cargo test -p tutor-tests --test installed_agents every_installed -- --ignored --nocapture
+      - run: npm run e2e:build
+        if: "!cancelled()"
+      - run: npm run e2e
+        if: "!cancelled()"
+      - run: npm run tauri build -- --bundles nsis
+        if: "!cancelled()"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            e2e/output
+            target/release/bundle/nsis/*.exe

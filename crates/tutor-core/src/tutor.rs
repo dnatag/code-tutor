@@ -260,7 +260,7 @@ impl Tutor {
         let first = kinds.first().ok_or(Error::NoAgents)?;
         tokio::fs::create_dir_all(&notes).await.map_err(Error::io("make the folder for course notes"))?;
         // The sandbox and permission checks compare real paths.
-        let notes = notes.canonicalize().map_err(Error::io("find the folder for course notes"))?;
+        let notes = dunce::canonicalize(notes).map_err(Error::io("find the folder for course notes"))?;
         let background = background::read(&notes).await?;
         let (file, saved) = store.find(&project).await?;
         let mut saved = saved.unwrap_or_else(|| Saved {
