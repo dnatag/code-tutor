@@ -5,7 +5,7 @@ mod app;
 
 use std::fs;
 
-use tutor_core::{Error, Speaker, Tutor};
+use tutor_core::{Error, Progress, Speaker, Tutor};
 
 use crate::app::App;
 
@@ -28,6 +28,9 @@ async fn an_agent_hears_the_instructions_once_and_the_background_when_it_changes
     let mut app = App::new("").await;
     app.tutor.use_background("Python").await.unwrap();
     app.start().await;
+    app.settled().await;
+    let told = app.say("lesson", "echo").await;
+    assert!(!told.contains("# Code tutor") && told.contains("The course now"), "it wasn't there for the plan: {told}");
     assert_eq!(app.say("lesson", "echo").await, "echo");
 
     app.tutor.use_background("Haskell").await.unwrap();
@@ -137,41 +140,92 @@ async fn closing_during_an_answer_keeps_what_was_said() {
     assert_eq!(fs::read_dir(app.state_folder()).unwrap().count(), 1);
 }
 
+fn titles(app: &App) -> Vec<String> {
+    app.tutor.overview().course.into_iter().map(|lesson| lesson.title).collect()
+}
+
+#[tokio::test]
+async fn the_first_lesson_comes_before_the_course_and_the_next_one_is_written_ahead() {
+    for options in ["", "--fork"] {
+        let mut app = App::new(options).await;
+        let first = app.start().await;
+        assert!(!first.contains("course"), "the block with the course is taken out: {first}");
+        assert!(app.tutor.overview().planning, "planning begins as soon as the first lesson is there");
+        assert_eq!(titles(&app), ["What does add do?"]);
+
+        app.settled().await;
+        assert_eq!(titles(&app), ["What does add do?", "Who calls add?"]);
+        assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
+        assert_eq!(app.tutor.conversation("lesson").messages.len(), 2, "the learner sees nothing of the planning");
+        app.restart().await;
+        assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
+    }
+}
+
 #[tokio::test]
 async fn a_course_goes_from_lesson_to_lesson() {
     let mut app = App::new("").await;
-    let titles = |app: &App| app.tutor.overview().course.into_iter().map(|lesson| lesson.title).collect::<Vec<_>>();
-    let first = app.start().await;
-    assert!(!first.contains("course"), "the block with the course is taken out: {first}");
-    assert_eq!(titles(&app), ["What does add do?", "Who calls add?"]);
-
+    app.start().await;
+    app.settled().await;
     let second = app.tutor.finish_lesson("lesson").await.unwrap().unwrap();
-    assert!(app.answer(&second).await.starts_with("# Lesson 2: Who calls add?"));
-    let course = app.tutor.overview().course;
-    assert!(course[0].done && course[1].started && !course[1].done);
-    assert_eq!(app.tutor.conversation("lesson").messages.len(), 2, "every lesson has its own conversation");
-    app.tutor.start_lesson(&second).await.unwrap();
-    assert_eq!(app.tutor.conversation(&second).messages.len(), 2, "a lesson starts once");
+    let written = app.tutor.conversation(&second);
+    assert!(written.live.is_none() && written.messages[1].text.starts_with("# Lesson 2: Who calls add?"));
+    assert_eq!(app.progress(), [Progress::Done, Progress::Started]);
+    app.tutor.open_lesson(&second).await.unwrap();
+    assert_eq!(app.tutor.conversation(&second).messages.len(), 2, "a lesson is written once");
 
     app.say(&second, "add a lesson").await;
+    app.settled().await;
     assert_eq!(titles(&app), ["What does add do?", "Who calls add?", "What is missing?"]);
-    app.restart().await;
-    let course = app.tutor.overview().course;
-    assert!(course[0].done && course[1].started && !course[2].started);
+    assert_eq!(app.progress(), [Progress::Done, Progress::Started, Progress::Ready]);
     assert!(matches!(app.tutor.remove(&second).await, Err(Error::LessonIsPermanent)));
-    assert!(matches!(app.tutor.start_lesson("none").await, Err(Error::NoLesson)));
+    assert!(matches!(app.tutor.open_lesson("none").await, Err(Error::NoLesson)));
 
-    app.tutor.start_lesson(&course[2].id).await.unwrap();
-    app.answer(&course[2].id).await;
-    assert_eq!(app.tutor.finish_lesson(&course[2].id).await.unwrap(), None, "that was the last one");
+    let third = app.tutor.finish_lesson(&second).await.unwrap().unwrap();
+    assert_eq!(app.tutor.finish_lesson(&third).await.unwrap(), None, "that was the last one");
+}
+
+#[tokio::test]
+async fn a_plan_that_fails_can_be_asked_for_again() {
+    let mut app = App::new("--no-plan").await;
+    app.start().await;
+    app.settled().await;
+    assert_eq!(titles(&app).len(), 1);
+    app.tutor.plan();
+    assert!(app.tutor.overview().planning);
+    app.settled().await;
+    assert_eq!(app.say("lesson", "Next").await, "Answered with the small model.");
+}
+
+#[tokio::test]
+async fn work_ahead_never_stands_in_the_learners_way() {
+    let mut app = App::new("--slow-plan").await;
+    app.start().await;
+    assert_eq!(app.say("lesson", "Hm").await, "Answered with the small model.");
+    let thinking = |tutor: &Tutor| tutor.conversation("plan").live.is_some_and(|live| !live.text.is_empty());
+    app.until("the plan", thinking).await;
+    app.tutor.use_model("large").await.unwrap();
+    app.settled().await;
+    assert_eq!(app.progress(), [Progress::Started, Progress::Ready], "the plan started again with the new model");
+}
+
+#[tokio::test]
+async fn an_unfinished_plan_is_forgotten_when_the_app_closes() {
+    let mut app = App::new("--slow-plan").await;
+    app.start().await;
+    app.restart().await;
+    assert!(!app.tutor.overview().planning);
+    assert_eq!(app.progress(), [Progress::Started]);
+    app.tutor.plan();
+    app.until("the plan", |tutor| tutor.overview().planning).await;
 }
 
 #[tokio::test]
 async fn a_lesson_hears_about_the_others_and_about_a_changed_course() {
     let mut app = App::new("").await;
     app.start().await;
+    app.settled().await;
     let second = app.tutor.finish_lesson("lesson").await.unwrap().unwrap();
-    app.answer(&second).await;
     app.say(&second, "add a lesson").await;
     assert_eq!(app.say(&second, "echo").await, "echo", "it made the change itself");
     let told = app.say("lesson", "echo").await;
@@ -191,5 +245,5 @@ async fn a_lesson_cannot_be_finished_during_an_answer() {
     app.start().await;
     app.tutor.say("lesson", "wait").await.unwrap();
     assert!(matches!(app.tutor.finish_lesson("lesson").await, Err(Error::StillAnswering)));
-    assert!(!app.tutor.overview().course[0].done);
+    assert_eq!(app.progress()[0], Progress::Started);
 }

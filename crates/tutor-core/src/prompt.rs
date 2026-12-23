@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::course::Planned;
+use crate::course::{self, Planned};
 use crate::store::{Lines, Message, Speaker};
 
 const SKILL: &str = include_str!("../../../skill/SKILL.md");
@@ -35,6 +35,11 @@ pub(crate) fn instructions(root: &Path, notes_file: &Path, background: &str) -> 
     .join("\n\n")
 }
 
+const COURSE_BLOCK: &str = "You set the list with a fenced code block in the language `course`: three backticks and \
+    the word course on the first line, then one lesson per line in teaching order, then three backticks. Write only \
+    the question each lesson answers, without a number. The app takes the block out of your message and updates the \
+    list, so always write something else too, never mention the block, and don't list the course in the text.";
+
 /// How a lesson's session should treat the course, with the course as it is now.
 pub(crate) fn course_rules(course: &[Planned]) -> String {
     let lessons = course.iter().filter(|lesson| !lesson.title.is_empty()).enumerate().map(|(index, lesson)| {
@@ -42,24 +47,54 @@ pub(crate) fn course_rules(course: &[Planned]) -> String {
         format!("{}. {}{done}", index + 1, lesson.title)
     });
     let lessons = lessons.collect::<Vec<_>>().join("\n");
-    let now = if lessons.is_empty() {
-        "The app has no lessons yet. Give it the course before you start teaching.".to_owned()
-    } else {
-        format!("The course now:\n\n{lessons}")
-    };
+    if lessons.is_empty() {
+        return first_lesson_rules();
+    }
     format!(
         "(From the code-tutor app.) The app shows the course as a list, and every lesson has its own page and its own \
          chat. This chat is for one lesson only. When it is finished, say so in one short sentence and stop: the \
          learner opens the next lesson with a button. Never teach the next lesson here, not even when they ask for it \
-         here; point them to the button.\n\n\
-         You set the list with a fenced code block in the language `course`: three backticks and the word course on \
-         the first line, then one lesson per line in teaching order, then three backticks. Write only the question \
-         each lesson answers, without a number. The app takes the block out of your message and updates the list, so \
-         always write something else too, never mention the block, and don't list the course in the text.\n\n\
-         When a list exists, send a new one only if the learner asks for something the course lacks, or if you find \
-         that a coming lesson is wrong. Give the whole list, and keep the lines of all other lessons exactly as they \
-         are.\n\n\
-         Other lessons save to the same notes file, so read it again before you change it.\n\n{now}"
+         here; point them to the button.\n\n{COURSE_BLOCK}\n\n\
+         Send a new list only if the learner asks for something the course lacks, or if you find that a coming lesson \
+         is wrong. Give the whole list, and keep the lines of all other lessons exactly as they are.\n\n\
+         Other lessons save to the same notes file, so read it again before you change it.\n\n\
+         The course now:\n\n{lessons}"
+    )
+}
+
+/// The learner is waiting for this one, so everything that can wait is left for [`plan`].
+fn first_lesson_rules() -> String {
+    format!(
+        "(From the code-tutor app.) The app shows the course as a list, and every lesson has its own page and its own \
+         chat. There is no course yet. The learner is waiting, so teach the first lesson right away and don't plan \
+         the others: the app asks for them while the learner reads. This replaces what the instructions say about \
+         listing a course and about notes for this first message.\n\n\
+         The first lesson follows the most ordinary use of the project from beginning to end. Read only what it \
+         needs: the README, the entry point and the few files that it passes through. Don't read or write the \
+         notes.\n\n{COURSE_BLOCK}\n\nBegin this message with a block of one line, for this lesson."
+    )
+}
+
+/// Asks for the rest of the course, while the learner reads the first lesson.
+pub(crate) fn plan(course: &[Planned]) -> String {
+    let lessons = course::titles(course).join("\n");
+    format!(
+        "(From the code-tutor app: the learner is reading the lesson and won't see this message or your answer. Don't \
+         teach and don't speak to them.) Choose the lessons that come after what they have now. Read the design \
+         documents and enough of the main parts to know what matters most, and check the documents against the code. \
+         A course has 5 to 8 lessons in all, or fewer for a tiny project. Each one is a question, and each builds on \
+         the last.\n\n{COURSE_BLOCK}\n\n\
+         Save the course in the notes, then answer with the block for the whole course and the word Done. The block \
+         starts with what they have now, exactly as it is here:\n\n{lessons}\n\nPlan the rest of the course."
+    )
+}
+
+/// Asks for a lesson that the learner hasn't opened yet.
+pub(crate) fn ahead(request: &str) -> String {
+    format!(
+        "(From the code-tutor app: you are writing this lesson while the learner still reads the one before it. They \
+         will open it when they are ready. Don't say where they stopped, and don't change the notes in this \
+         message.)\n\n{request}"
     )
 }
 
@@ -121,7 +156,7 @@ mod tests {
         let mut course = [Planned::new("a", "What is it?"), Planned::new("b", "Who calls it?")];
         course[0].done = true;
         assert!(course_rules(&course).ends_with("1. What is it? (finished)\n2. Who calls it?"));
-        assert!(course_rules(&[Planned::new("a", "")]).contains("no lessons yet"));
+        assert!(course_rules(&[Planned::new("a", "")]).contains("There is no course yet"));
     }
 
     #[test]

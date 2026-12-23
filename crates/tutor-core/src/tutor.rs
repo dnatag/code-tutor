@@ -3,16 +3,21 @@
 //! The app keeps its own copy of what was said, so a conversation can move to another agent or
 //! outlive its session.
 
+mod ahead;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::time::Duration;
 
 use agent_client_protocol::v1::schema::StopReason;
 use serde::Serialize;
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{Mutex as AsyncMutex, Notify};
+use tokio::time::timeout;
 use ts_rs::TS;
 use uuid::Uuid;
 
+use self::ahead::PLAN;
 use crate::acp::{Agent, ModelSetting, OnProgress, Progress, Session, Workplace};
 use crate::answer::Answer;
 use crate::course::{self, FIRST_LESSON, Planned};
@@ -21,6 +26,8 @@ use crate::{
     AgentKind, Error, Lesson, Lines, Message, Project, Result, SourceFile, Speaker, Store, background, prompt,
 };
 
+/// How long an agent may take to stop.
+const STOP_LIMIT: Duration = Duration::from_secs(10);
 const FIRST_MESSAGE: &str = "Teach me this project.";
 
 /// Something the page should know about.
@@ -80,6 +87,8 @@ pub struct Overview {
     pub name: String,
     /// Empty until the learner starts.
     pub course: Vec<Lesson>,
+    /// Whether the agent is choosing the lessons after the first one.
+    pub planning: bool,
     pub background: String,
     pub agent: String,
     pub model: Option<String>,
@@ -110,11 +119,13 @@ struct Shared {
     notes: PathBuf,
     search_path: String,
     on_event: Box<dyn Fn(Event) + Send + Sync>,
-    /// Held while saving, so an older copy can't be written over a newer one.
-    file: AsyncMutex<SaveFile>,
+    /// Held while saving, so an older copy can't be written over a newer one. None once closed, when another
+    /// tutor may have the project open.
+    file: AsyncMutex<Option<SaveFile>>,
     /// Held while an agent starts, so it isn't started twice.
     agents: AsyncMutex<HashMap<String, Arc<Agent>>>,
     state: Mutex<State>,
+    turn_ended: Notify,
 }
 
 /// Everything that changes while teaching. Decisions that depend on each other take the lock once.
@@ -168,7 +179,7 @@ impl State {
 
     /// Takes over the course that an answer gave, if a lesson gave it.
     fn revise_course(&mut self, id: &str, titles: Vec<String>) -> bool {
-        if self.planned(id).is_none() {
+        if id != PLAN && self.planned(id).is_none() {
             return false;
         }
         let Saved { course, talks, .. } = &mut self.saved;
@@ -196,12 +207,21 @@ impl State {
         Ok(())
     }
 
+    /// Adds a conversation for a lesson that has none, and returns the request for it.
+    fn begin_lesson(&mut self, at: usize) -> String {
+        let lesson = &self.saved.course[at];
+        let (id, request) = (lesson.id.clone(), prompt::teach(at + 1, &lesson.title));
+        self.saved.talks.push(Talk { id: id.clone(), ..Talk::default() });
+        self.begin(&id, request.clone()).expect("a new conversation isn't being answered");
+        request
+    }
+
     /// The lesson's session, if a new question can start from a copy of it.
     fn lesson_to_fork(&self, id: &str, agent: &Arc<Agent>) -> Option<String> {
         let asked = self.talk(id)?;
         let lesson = self.lesson_of(asked)?;
         let session = lesson.session.clone()?;
-        let can = asked.lines.is_some()
+        let can = (asked.lines.is_some() || id == PLAN)
             && asked.messages.len() <= 1
             && agent.can_fork()
             && self.is_open(&session, agent)
@@ -229,6 +249,7 @@ impl Tutor {
         if !kinds.iter().any(|kind| kind.id == saved.agent) {
             saved.agent = first.id.clone();
         }
+        ahead::forget_unfinished(&mut saved);
         let state = State { saved, background, turns: HashMap::new(), open: HashMap::new(), models: HashMap::new() };
         Ok(Self {
             shared: Arc::new(Shared {
@@ -237,9 +258,10 @@ impl Tutor {
                 notes,
                 search_path,
                 on_event,
-                file: AsyncMutex::new(file),
+                file: AsyncMutex::new(Some(file)),
                 agents: AsyncMutex::default(),
                 state: Mutex::new(state),
+                turn_ended: Notify::new(),
             }),
         })
     }
@@ -262,10 +284,10 @@ impl Tutor {
                 .map(|lesson| Lesson {
                     id: lesson.id.clone(),
                     title: lesson.title.clone(),
-                    started: state.talk(&lesson.id).is_some(),
-                    done: lesson.done,
+                    progress: state.progress(&lesson.id),
                 })
                 .collect(),
+            planning: state.is_planning(),
             background: state.background.clone(),
             agent: agent.clone(),
             model: state.saved.models.get(agent).cloned().or_else(preset),
@@ -315,23 +337,29 @@ impl Tutor {
         self.answer(FIRST_LESSON, FIRST_MESSAGE.to_owned()).await
     }
 
-    /// Starts a lesson from the course. Does nothing when it has already started.
-    pub async fn start_lesson(&self, id: &str) -> Result<()> {
+    /// Plans the lessons after the first one, if that didn't happen by itself.
+    pub fn plan(&self) {
+        self.shared.resume_ahead(true);
+    }
+
+    /// Opens a lesson from the course, and starts it if it isn't written yet.
+    pub async fn open_lesson(&self, id: &str) -> Result<()> {
         let request = {
             let mut state = self.shared.state();
             let at = state.saved.course.iter().position(|lesson| lesson.id == id).ok_or(Error::NoLesson)?;
-            if state.talk(id).is_some() {
-                return Ok(());
-            }
-            let request = prompt::teach(at + 1, &state.saved.course[at].title);
-            state.saved.talks.push(Talk { id: id.to_owned(), ..Talk::default() });
-            state.begin(id, request.clone())?;
-            request
+            state.saved.course[at].prepared = false;
+            state.talk(id).is_none().then(|| state.begin_lesson(at))
         };
-        self.answer(id, request).await
+        match request {
+            Some(request) => self.answer(id, request).await,
+            None => {
+                self.shared.resume_ahead(false);
+                self.shared.save().await
+            }
+        }
     }
 
-    /// Finishes a lesson and starts the one after it, whose id it returns.
+    /// Finishes a lesson and opens the one after it, whose id it returns.
     pub async fn finish_lesson(&self, id: &str) -> Result<Option<String>> {
         let next = {
             let mut state = self.shared.state();
@@ -345,7 +373,7 @@ impl Tutor {
         };
         self.shared.save().await?;
         if let Some(next) = &next {
-            self.start_lesson(next).await?;
+            self.open_lesson(next).await?;
         }
         Ok(next)
     }
@@ -423,13 +451,12 @@ impl Tutor {
         if !self.shared.kinds.iter().any(|kind| kind.id == id) {
             return Err(Error::UnknownAgent);
         }
-        {
-            let mut state = self.shared.state();
-            if !state.turns.is_empty() {
-                return Err(Error::AgentBusy);
-            }
-            state.saved.agent = id.to_owned();
+        if self.shared.state().is_answering_learner() {
+            return Err(Error::AgentBusy);
         }
+        let planning = self.shared.stop_ahead().await?;
+        self.shared.state().saved.agent = id.to_owned();
+        self.shared.resume_ahead(planning);
         self.shared.save().await
     }
 
@@ -439,9 +466,10 @@ impl Tutor {
     }
 
     pub async fn use_model(&self, model: &str) -> Result<()> {
-        if !self.shared.state().turns.is_empty() {
+        if self.shared.state().is_answering_learner() {
             return Err(Error::AgentBusy);
         }
+        let planning = self.shared.stop_ahead().await?;
         let (agent, mut setting) = self.shared.model_setting().await?.ok_or(Error::NoModels)?;
         let sessions: Vec<String> = {
             let state = self.shared.state();
@@ -458,6 +486,7 @@ impl Tutor {
             state.saved.models.insert(id.clone(), model.to_owned());
             state.models.insert(id, setting);
         }
+        self.shared.resume_ahead(planning);
         self.shared.save().await
     }
 
@@ -470,7 +499,11 @@ impl Tutor {
         for agent in agents.into_values() {
             agent.stop().await;
         }
-        self.shared.save().await
+        // An answer that doesn't end is saved as far as it got.
+        let _ended = self.shared.until(|state| state.turns.is_empty()).await;
+        self.shared.save().await?;
+        self.shared.file.lock().await.take();
+        Ok(())
     }
 
     /// Answers in the background. The page hears about it through events.
@@ -479,8 +512,7 @@ impl Tutor {
             self.shared.state().turns.remove(id);
             return Err(error);
         }
-        let (shared, id) = (Arc::clone(&self.shared), id.to_owned());
-        tokio::spawn(async move { shared.run(&id, text).await });
+        self.shared.launch(id, text);
         Ok(())
     }
 }
@@ -492,8 +524,31 @@ impl Shared {
 
     async fn save(&self) -> Result<()> {
         let file = self.file.lock().await;
+        let Some(file) = &*file else { return Ok(()) };
         let saved = self.state().saved.clone();
         file.save(&saved).await
+    }
+
+    /// Waits for turns to end. False when that takes too long.
+    async fn until(&self, done: impl Fn(&State) -> bool) -> bool {
+        let waiting = async {
+            loop {
+                let ended = self.turn_ended.notified();
+                tokio::pin!(ended);
+                ended.as_mut().enable(); // Before looking, so that an end in between isn't missed.
+                if done(&self.state()) {
+                    return;
+                }
+                ended.await;
+            }
+        };
+        timeout(STOP_LIMIT, waiting).await.is_ok()
+    }
+
+    /// Answers a turn that has begun, in the background.
+    fn launch(self: &Arc<Self>, id: &str, text: String) {
+        let (shared, id) = (Arc::clone(self), id.to_owned());
+        tokio::spawn(async move { shared.run(&id, text).await });
     }
 
     fn cancel(&self, id: &str) -> Result<()> {
@@ -546,7 +601,7 @@ impl Shared {
     async fn run(self: Arc<Self>, id: &str, text: String) {
         (self.on_event)(Event::Changed { talk: id.to_owned() });
         let ended = self.ask(id, text).await;
-        {
+        let next = {
             let mut state = self.state();
             let Some(turn) = state.turns.remove(id) else { return };
             let said = turn.answer.text();
@@ -562,13 +617,31 @@ impl Shared {
                 Ok(_) => Some("**That didn't work.** The answer was cut short.".into()),
                 Err(error) => Some(format!("**That didn't work.** {error}.")),
             };
+            let (ahead, worked, planned) =
+                (state.is_ahead(id), problem.is_none(), turn.course.is_some() && !turn.cancelled);
             let parts = [Some(said).filter(|said| !said.is_empty()), problem];
             let text = parts.into_iter().flatten().collect::<Vec<_>>().join("\n\n");
-            // The learner may have removed this conversation meanwhile.
-            if let Some(talk) = state.talk_mut(id) {
+            if id == PLAN || (ahead && !worked) {
+                // Nobody has seen it, so a lesson that didn't work is as good as new.
+                state.saved.talks.retain(|talk| talk.id != id);
+                for lesson in state.saved.course.iter_mut().filter(|lesson| lesson.id == id) {
+                    lesson.prepared = false;
+                }
+            } else if let Some(talk) = state.talk_mut(id) {
+                // The learner may have removed this conversation meanwhile.
                 talk.messages.push(Message { from: Speaker::Tutor, text });
             }
-        }
+            // Under the same lock, so the page never sees a course that seems to have stopped growing.
+            match id {
+                PLAN if planned => state.begin_next_lesson(),
+                _ if worked && !ahead && state.planned(id).is_some() => {
+                    state.begin_plan().or_else(|| state.begin_next_lesson())
+                }
+                _ => None,
+            }
+        };
+        self.turn_ended.notify_waiters();
+        self.launch_ahead(next);
         if let Err(error) = self.save().await
             && let Some(talk) = self.state().talk_mut(id)
         {
@@ -576,6 +649,7 @@ impl Shared {
             talk.messages.push(Message { from: Speaker::Tutor, text });
         }
         (self.on_event)(Event::Changed { talk: id.to_owned() });
+        (self.on_event)(Event::Course);
     }
 
     async fn ask(self: &Arc<Self>, id: &str, text: String) -> Result<StopReason> {
@@ -620,7 +694,9 @@ impl Shared {
         let others: Vec<Message> = if talk.lines.is_some() {
             state.lesson_of(talk).map(|lesson| lesson.messages.clone()).unwrap_or_default()
         } else {
-            parts.push(prompt::course_rules(&state.saved.course));
+            if talk.id != PLAN {
+                parts.push(prompt::course_rules(&state.saved.course));
+            }
             let lessons = state.saved.talks.iter().filter(|other| other.lines.is_none() && other.id != talk.id);
             lessons.flat_map(|lesson| lesson.messages.clone()).collect()
         };
@@ -633,7 +709,7 @@ impl Shared {
             parts.push(format!("This conversation so far:\n\n{}", prompt::history(earlier)));
             parts.extend(talk.lines.as_ref().map(|lines| prompt::about_lines(root, lines)));
         }
-        parts.push(format!("The learner now says:\n\n{text}"));
+        parts.push(if state.is_ahead(&talk.id) { text.to_owned() } else { format!("The learner now says:\n\n{text}") });
         parts.join("\n\n---\n\n")
     }
 

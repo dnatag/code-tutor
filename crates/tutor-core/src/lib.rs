@@ -17,7 +17,7 @@ mod store;
 mod tutor;
 
 pub use agents::{AgentKind, installed_agents};
-pub use course::Lesson;
+pub use course::{Lesson, Progress};
 pub use environment::shell_path;
 pub use error::{Error, Result};
 pub use project::{Project, SourceFile};

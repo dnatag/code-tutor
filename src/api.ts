@@ -6,12 +6,13 @@ import type { Event } from "./bindings/Event";
 import type { Lesson } from "./bindings/Lesson";
 import type { Models } from "./bindings/Models";
 import type { Overview } from "./bindings/Overview";
+import type { Progress } from "./bindings/Progress";
 import type { RecentProject } from "./bindings/RecentProject";
 import type { SourceFile } from "./bindings/SourceFile";
 import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
-export type { Conversation, Lesson, Overview, RecentProject, SourceFile, Thread };
+export type { Conversation, Lesson, Overview, Progress, RecentProject, SourceFile, Thread };
 
 export const api = {
   /** The open project, or null when there is none. */
@@ -22,8 +23,10 @@ export const api = {
   readFile: (path: string) => invoke<SourceFile>("read_file", { path }),
   conversation: (talk: string) => invoke<Conversation>("conversation", { talk }),
   startCourse: () => invoke<void>("start_course"),
-  startLesson: (lesson: string) => invoke<void>("start_lesson", { lesson }),
-  /** Finishes a lesson and starts the one after it. Gives that one's id, or null after the last lesson. */
+  planCourse: () => invoke<void>("plan_course"),
+  /** Opens a lesson, and starts it if it isn't written yet. */
+  openLesson: (lesson: string) => invoke<void>("open_lesson", { lesson }),
+  /** Finishes a lesson and opens the one after it. Gives that one's id, or null after the last lesson. */
   finishLesson: (lesson: string) => invoke<string | null>("finish_lesson", { lesson }),
   say: (talk: string, text: string) => invoke<void>("say", { talk, text }),
   explain: (path: string, start: number, end: number, question: string, lesson: string | null) =>

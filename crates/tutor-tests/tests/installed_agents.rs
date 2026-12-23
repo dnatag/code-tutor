@@ -53,6 +53,7 @@ async fn teaches_two_lessons() {
     let tutor = Tutor::open(Project::open(&repository).unwrap(), settings).await.unwrap();
     tutor.use_background("Python, some SQL").await.unwrap();
     tutor.start().await.unwrap();
+    let started = std::time::Instant::now();
     let first = tutor.overview().course[0].id.clone();
     let mut lesson = Some(first);
     for _ in 0..2 {
@@ -60,8 +61,16 @@ async fn teaches_two_lessons() {
         while tutor.conversation(&id).live.is_some() {
             events.recv().await.unwrap();
         }
-        println!("\n=== {:#?}", tutor.overview().course.iter().map(|lesson| &lesson.title).collect::<Vec<_>>());
+        println!(
+            "\n=== after {:?}: {:#?}",
+            started.elapsed(),
+            tutor.overview().course.iter().map(|lesson| &lesson.title).collect::<Vec<_>>()
+        );
         println!("{}", tutor.conversation(&id).messages.last().unwrap().text);
+        while tutor.overview().planning {
+            events.recv().await.unwrap();
+        }
+        println!("\n=== the next lesson is under way after {:?}", started.elapsed());
         lesson = tutor.finish_lesson(&id).await.unwrap();
     }
     tutor.close().await.unwrap();

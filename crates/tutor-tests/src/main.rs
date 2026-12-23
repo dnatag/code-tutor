@@ -1,6 +1,7 @@
 //! An ACP agent without a model, for tests. What it does depends on the last line of the prompt:
 //!
 //! - `Teach me this project.` answers with a short lesson that links to `src/lib.rs`.
+//! - `Plan the rest of the course.` adds a second lesson.
 //! - `Teach me lesson 2: …` answers with a lesson of that name.
 //! - `add a lesson` puts one more lesson in the course.
 //! - `echo` answers with the whole prompt, to show what an agent is told.
@@ -8,16 +9,18 @@
 //! - `crash` ends the process.
 //! - Anything else gets a short answer.
 //!
-//! `--fork` makes it offer copies of sessions, and `--sign-in` makes it ask for one.
+//! `--fork` makes it offer copies of sessions, `--sign-in` makes it ask for one, `--no-plan` makes it fail to plan,
+//! and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
 
 use std::io::{self, BufRead, Write};
 
 use serde_json::{Value, json};
 
-const LESSON: &str = "```course\nWhat does add do?\nWho calls add?\n```\n# Lesson 1: What does `add` do?\n\n**In one sentence:** it adds two numbers.\n\n\
+const LESSON: &str = "```course\nWhat does add do?\n```\n# Lesson 1: What does `add` do?\n\n**In one sentence:** it adds two numbers.\n\n\
     1. **Add them.** The two numbers become one. [lib.rs:2](src/lib.rs:2)\n\n\
     **Your turn:** what would happen with a very large number?";
 
+const PLAN: &str = "```course\nWhat does add do?\nWho calls add?\n```\nDone";
 const MORE: &str = "Added it.\n\n```course\nWhat does add do?\nWho calls add?\nWhat is missing?\n```";
 
 fn main() -> io::Result<()> {
@@ -28,6 +31,7 @@ fn main() -> io::Result<()> {
     let mut sessions = 0;
     let mut model = "small".to_owned();
     let mut waiting: Option<Value> = None;
+    let mut slow = has("--slow-plan");
     for line in io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line?)?;
         let (id, params) = (request["id"].clone(), &request["params"]);
@@ -64,6 +68,14 @@ fn main() -> io::Result<()> {
                         std::process::exit(3);
                     }
                     "echo" => say(session, prompt)?,
+                    "Plan the rest of the course." if slow => {
+                        slow = false;
+                        say(session, "Thinking about it")?;
+                        waiting = Some(id);
+                        continue;
+                    }
+                    "Plan the rest of the course." if has("--no-plan") => say(session, "I have no idea.")?,
+                    "Plan the rest of the course." => say(session, PLAN)?,
                     "add a lesson" => say(session, MORE)?,
                     "Teach me this project." => {
                         say(session, "Let me look at the code.")?;

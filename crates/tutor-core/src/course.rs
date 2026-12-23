@@ -17,6 +17,24 @@ pub(crate) struct Planned {
     /// Empty until the agent has given the course.
     pub title: String,
     pub done: bool,
+    /// Written, or being written, before the learner opened it.
+    #[serde(default)]
+    pub prepared: bool,
+}
+
+/// How far a lesson is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Progress {
+    New,
+    /// Being written before the learner opened it.
+    Writing,
+    /// Written, and not opened yet.
+    Ready,
+    /// The learner has opened it.
+    Started,
+    Done,
 }
 
 /// A lesson, as the page shows it.
@@ -26,13 +44,12 @@ pub struct Lesson {
     pub id: String,
     /// Empty until the agent has given the course.
     pub title: String,
-    pub started: bool,
-    pub done: bool,
+    pub progress: Progress,
 }
 
 impl Planned {
     pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
-        Self { id: id.into(), title: title.into(), done: false }
+        Self { id: id.into(), title: title.into(), done: false, prepared: false }
     }
 }
 

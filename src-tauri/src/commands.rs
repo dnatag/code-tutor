@@ -43,8 +43,14 @@ pub async fn start_course(app: AppHandle, desktop: State<'_, Desktop>) -> Result
 }
 
 #[tauri::command]
-pub async fn start_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &str) -> Result<()> {
-    desktop.tutor(&app).await?.start_lesson(lesson).await
+pub async fn plan_course(app: AppHandle, desktop: State<'_, Desktop>) -> Result<()> {
+    desktop.tutor(&app).await?.plan();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &str) -> Result<()> {
+    desktop.tutor(&app).await?.open_lesson(lesson).await
 }
 
 #[tauri::command]

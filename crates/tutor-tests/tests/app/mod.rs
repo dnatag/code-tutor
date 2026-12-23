@@ -5,7 +5,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::time::timeout;
-use tutor_core::{Event, Project, Settings, Speaker, Store, Tutor, installed_agents};
+use tutor_core::{Event, Progress, Project, Settings, Speaker, Store, Tutor, installed_agents};
 
 /// A project, its saved state, and an app that has it open.
 pub struct App {
@@ -58,6 +58,19 @@ impl App {
         let last = self.tutor.conversation(talk).messages.pop().unwrap();
         assert_eq!(last.from, Speaker::Tutor);
         last.text
+    }
+
+    /// Waits until nothing is being written ahead of the learner.
+    pub async fn settled(&mut self) {
+        let busy = |tutor: &Tutor| {
+            let overview = tutor.overview();
+            overview.planning || overview.course.iter().any(|lesson| lesson.progress == Progress::Writing)
+        };
+        self.until("the next lesson", |tutor| !busy(tutor)).await;
+    }
+
+    pub fn progress(&self) -> Vec<Progress> {
+        self.tutor.overview().course.iter().map(|lesson| lesson.progress).collect()
     }
 
     pub async fn say(&mut self, talk: &str, text: &str) -> String {

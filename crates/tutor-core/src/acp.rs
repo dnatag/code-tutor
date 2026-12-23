@@ -27,6 +27,7 @@ use crate::{AgentKind, Error, Result};
 const START_LIMIT: Duration = Duration::from_secs(180);
 const CALL_LIMIT: Duration = Duration::from_secs(90);
 const STOP_LIMIT: Duration = Duration::from_secs(3);
+const CRASH_LIMIT: Duration = Duration::from_millis(500);
 
 /// Something the agent did during a turn.
 pub(crate) enum Progress {
@@ -195,6 +196,11 @@ impl Agent {
     pub async fn prompt(&self, session: &str, text: String) -> Result<StopReason> {
         let request = PromptRequest::new(session.to_owned(), vec![ContentBlock::Text(TextContent::new(text))]);
         let done = self.connection.send_request(request).block_task().await;
+        if done.is_err() {
+            // A crash fails the request just before the process counts as ended. Wait for that, so that
+            // the next message starts a new process instead of reaching for this one.
+            timeout(CRASH_LIMIT, self.ended.clone().wait_for(|ended| *ended)).await.ok();
+        }
         done.map(|done| done.stop_reason).map_err(|error| failure(&self.kind, &error))
     }
 

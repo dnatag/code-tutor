@@ -9,7 +9,13 @@ describe("a course", () => {
     await $("#start").click();
     await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?");
     await expect($("#welcome")).not.toBeDisplayed();
+  });
+
+  it("plans the course and writes lesson 2 while the learner reads", async () => {
     await expect($("#where")).toHaveText("Lesson 1 of 2");
+    await expect($("#ahead")).toHaveText("Lesson 2 is ready");
+    await expect($("#talk")).not.toHaveText(expect.stringContaining("```"));
+    await expect($$("#talk .you")).toBeElementsArrayOfSize(1);
   });
 
   it("opens the code that a lesson links to", async () => {
@@ -85,6 +91,7 @@ describe("a course", () => {
     await $("#place").click();
     await expect($("#progress")).toHaveText("1 of 3 finished");
     await expect($("#lessons [aria-current]")).toHaveText(expect.stringContaining("Who calls add?"));
+    await expect($("#lessons li:last-child small")).toHaveText("Ready");
     await expect($("#talk")).not.toBeDisplayed();
   });
 

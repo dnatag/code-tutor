@@ -10,4 +10,8 @@ export type Overview = { name: string,
 /**
  * Empty until the learner starts.
  */
-course: Array<Lesson>, background: string, agent: string, model: string | null, agents: Array<Choice>, threads: Array<Thread>, };
+course: Array<Lesson>, 
+/**
+ * Whether the agent is choosing the lessons after the first one.
+ */
+planning: boolean, background: string, agent: string, model: string | null, agents: Array<Choice>, threads: Array<Thread>, };

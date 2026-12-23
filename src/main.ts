@@ -2,7 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, type Overview } from "./api";
 import { connectCode, currentPath, openFile, setThreads } from "./code";
 import { connectReply, followConversations } from "./conversation";
-import { connectCourse, openLesson, reloadCourse, showLessons } from "./course";
+import { connectCourse, continueCourse, openLesson, reloadCourse } from "./course";
 import { $, report } from "./dom";
 import { placeOf } from "./links";
 import { pick } from "./picker";
@@ -45,9 +45,8 @@ async function showCourse(project: Overview) {
 }
 
 async function showCourseSoFar() {
-  const course = (await api.overview())?.course ?? [];
-  showStarted(course.length > 0);
-  await showLessons(course);
+  await reloadCourse();
+  showStarted(await continueCourse());
 }
 
 const findFile = () =>
