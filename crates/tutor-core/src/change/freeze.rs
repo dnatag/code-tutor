@@ -189,7 +189,8 @@ impl<'a> Plan<'a> {
         // Without a commit, every file counts as new. Then a secret is rather left out than copied.
         let committed = git.list(&["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]).await;
         let committed: HashSet<String> = committed.unwrap_or_default().into_iter().collect();
-        let (from, copy) = (PathBuf::from(top), copy.to_owned());
+        let from = dunce::canonicalize(top).map_err(Error::io("find the changed files"))?;
+        let copy = copy.to_owned();
         let copying = tokio::task::spawn_blocking(move || {
             // A file with a merge conflict is in the index three times.
             let mut seen = HashSet::new();
@@ -202,6 +203,7 @@ impl<'a> Plan<'a> {
                     Err(error) => return Err(Error::io(format!("copy {path}"))(error)),
                 }
             }
+            leave_out_links(&copy, &mut left_out)?;
             Ok(left_out)
         });
         copying.await.expect("copying files does not panic")
@@ -226,13 +228,7 @@ impl<'a> Plan<'a> {
             }
         }
         git.run_with(&["checkout-index", "--quiet", "--force", "-z", "--stdin", &prefix(copy)], &wanted).await?;
-        for link in links_in(copy).map_err(Error::io("check the copy"))? {
-            let target = fs::read_link(copy.join(&link)).unwrap_or_default();
-            if !stays_inside(&link, &target) {
-                fs::remove_file(copy.join(&link)).map_err(Error::io("check the copy"))?;
-                left_out.push(LeftOut { path: with_slashes(&link), reason: OUTSIDE.to_owned() });
-            }
-        }
+        leave_out_links(copy, &mut left_out)?;
         Ok(left_out)
     }
 
@@ -336,10 +332,37 @@ fn too_large(size: Option<u64>) -> Option<&'static str> {
     size.is_some_and(|size| size > MAX_FILE).then_some("too large")
 }
 
+/// Takes links out of a copy that lead out of it, by themselves or by way of another link.
+fn leave_out_links(copy: &Path, left_out: &mut Vec<LeftOut>) -> Result<()> {
+    let action = "check the links in the copy";
+    let root = dunce::canonicalize(copy).map_err(Error::io(action))?;
+    for link in links_in(copy).map_err(Error::io(action))? {
+        let target = fs::read_link(copy.join(&link)).map_err(Error::io(action))?;
+        let good = match dunce::canonicalize(copy.join(&link)) {
+            Ok(real) => real.starts_with(&root),
+            Err(error) => error.kind() == io::ErrorKind::NotFound, // Such as a link to a file that was left out.
+        };
+        if !good || !stays_inside(&link, &target) {
+            fs::remove_file(copy.join(&link)).map_err(Error::io(action))?;
+            left_out.push(LeftOut { path: with_slashes(&link), reason: OUTSIDE.to_owned() });
+        }
+    }
+    Ok(())
+}
+
+/// Whether a folder on the way to `path` is a link. Git doesn't follow it, so the file itself is gone.
+fn is_behind_link(root: &Path, path: &str) -> bool {
+    let folders = Path::new(path).ancestors().skip(1).filter(|folder| !folder.as_os_str().is_empty());
+    folders.into_iter().any(|folder| root.join(folder).is_symlink())
+}
+
 /// Copies one file. Returns the reason when it is left out.
 fn copy_file(from: &Path, to: &Path, path: &str, is_new: bool) -> io::Result<Option<&'static str>> {
     if let Some(reason) = unwanted(path) {
         return Ok(Some(reason));
+    }
+    if is_behind_link(from, path) {
+        return Err(io::ErrorKind::NotFound.into());
     }
     if is_new && looks_secret(path) {
         return Ok(Some("may hold a password or key"));
@@ -371,14 +394,18 @@ fn copy_file(from: &Path, to: &Path, path: &str, is_new: bool) -> io::Result<Opt
     std::os::unix::fs::symlink(&target, &copy)?;
     #[cfg(windows)]
     if source.is_file() {
-        // Making a link needs special rights there, so this copies what it leads to.
-        if looks_secret(&with_slashes(&target)) {
+        // Making a link needs special rights there, so this copies what it leads to in the end.
+        let real = dunce::canonicalize(&source)?;
+        if !real.starts_with(from) {
+            return Ok(Some(OUTSIDE));
+        }
+        if looks_secret(&with_slashes(&real)) {
             return Ok(Some("may hold a password or key"));
         }
-        if let Some(reason) = too_large(Some(fs::metadata(&source)?.len())) {
+        if let Some(reason) = too_large(Some(fs::metadata(&real)?.len())) {
             return Ok(Some(reason));
         }
-        fs::copy(&source, &copy)?;
+        fs::copy(&real, &copy)?;
     }
     Ok(None)
 }

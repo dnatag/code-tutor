@@ -159,15 +159,14 @@ impl Project {
         let Some(change) = self.change() else { return Ok(None) };
         let path = self.path_in_change(path);
         let Some(file) = change.file(&path).filter(|file| file.set_aside.is_none()) else { return Ok(None) };
-        let old = self.root().join(DETAILS).join("old").join(file.moved_from.as_ref().unwrap_or(&file.path));
-        let read = async |file: &Path| match tokio::fs::read(file).await {
-            Ok(bytes) => Ok(text_of(&bytes)),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
-            Err(error) => Err(Error::io(format!("read {path}"))(error)),
+        let old = format!("{DETAILS}/old/{}", file.moved_from.as_ref().unwrap_or(&file.path));
+        let read = async |file: &str| match self.locate(file) {
+            Ok(file) => Ok(text_of(&tokio::fs::read(file).await.map_err(Error::io(format!("read {path}")))?)),
+            Err(Error::NoFile(_)) => Ok(String::new()), // Such as an old link, which isn't saved.
+            Err(error) => Err(error),
         };
         let old = if file.change == FileChange::Added { String::new() } else { read(&old).await? };
-        let new =
-            if file.change == FileChange::Removed { String::new() } else { read(&self.root().join(&path)).await? };
+        let new = if file.change == FileChange::Removed { String::new() } else { read(&path).await? };
         Ok(Some((path, old, new)))
     }
 
@@ -191,7 +190,7 @@ impl Project {
 
     /// The path of a project file, also for a link to its diff or its old version, which agents sometimes make.
     pub(crate) fn path_in_change(&self, path: &str) -> String {
-        let path = path.replace('\\', "/");
+        let path = plain(path);
         let root = format!("{}/", with_slashes(self.root()));
         let path = path.strip_prefix(&root).unwrap_or(&path);
         let details = path.strip_prefix(DETAILS).and_then(|rest| rest.strip_prefix('/'));
@@ -383,10 +382,21 @@ fn links_of(text: &str) -> impl Iterator<Item = &str> {
     links.chain(text.lines().filter_map(|line| line.trim().strip_prefix("click ")?.split('"').nth(1)))
 }
 
+/// A path with slashes, without `file://`, `./` or the slash before `C:/`.
+fn plain(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    let mut path = path.strip_prefix("file://").unwrap_or(&path);
+    while let Some(rest) = path.strip_prefix("./") {
+        path = rest;
+    }
+    match path.as_bytes() {
+        [b'/', drive, b':', b'/', ..] if drive.is_ascii_alphabetic() => path[1..].to_owned(),
+        _ => path.to_owned(),
+    }
+}
+
 /// Splits `C:/shop/a.rs:12-20`, also with `#L12` or `:12:5`, into the path and the first line, if it names one.
 fn split_link(link: &str) -> (&str, Option<&str>) {
-    let link = link.strip_prefix("file://").unwrap_or(link);
-    let link = link.strip_prefix("./").unwrap_or(link);
     let name = link.rfind(['/', '\\']).map_or(0, |slash| slash + 1);
     let Some(end) = link[name..].find([':', '#']).map(|at| name + at) else { return (link, None) };
     let line = link[end + 1..].trim_start_matches('L');
@@ -426,12 +436,21 @@ mod tests {
     }
 
     #[test]
+    fn agents_write_a_path_in_many_ways() {
+        for path in ["src/a.rs", "./src/a.rs", r".\src\a.rs"] {
+            assert_eq!(plain(path), "src/a.rs");
+        }
+        assert_eq!(plain("file:///C:/shop/a.rs"), "C:/shop/a.rs");
+        assert_eq!(plain("file:///shop/a.rs"), "/shop/a.rs");
+    }
+
+    #[test]
     fn knows_where_a_lesson_links_to() {
         let text = "See [a](/copy/src/a.rs:12) and [b](src/b.rs#L3).\n```mermaid\nclick x \"/copy/c.rs:1\"\n```";
         assert_eq!(links_of(text).collect::<Vec<_>>(), ["/copy/src/a.rs:12", "src/b.rs#L3", "/copy/c.rs:1"]);
         for (link, expected) in [
             ("src/a.rs:12-20", ("src/a.rs", Some("12"))),
-            ("./src/a.rs:12:5", ("src/a.rs", Some("12"))),
+            ("src/a.rs:12:5", ("src/a.rs", Some("12"))),
             ("C:/shop/a.rs#L7-L9", ("C:/shop/a.rs", Some("7"))),
             (r"C:\shop\a.rs", (r"C:\shop\a.rs", None)),
         ] {

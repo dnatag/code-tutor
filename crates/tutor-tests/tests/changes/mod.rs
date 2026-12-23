@@ -153,6 +153,48 @@ async fn only_the_file_that_a_lesson_links_to_is_in_it() {
     assert_eq!(linked, ["src/lib.rs"]);
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn links_that_lead_out_together_are_left_out() {
+    use std::os::unix::fs::symlink;
+    let mut app = repository("").await;
+    let shop = app.path("shop");
+    git(&shop, &["switch", "--quiet", "--create", "feature"]);
+    // Each link looks harmless by itself. From the copy, in `state/changes/<id>/copy/shop`, they lead to the secret.
+    fs::write(app.path("secret.txt"), "secret").unwrap();
+    let deep = shop.join("a/b/c/d/e/f");
+    fs::create_dir_all(&deep).unwrap();
+    symlink("../../../../../..", deep.join("root")).unwrap();
+    symlink("root/../../../../../secret.txt", deep.join("leak")).unwrap();
+    symlink("round", shop.join("round")).unwrap();
+    for folder in ["folder", "committed"] {
+        if folder == "committed" {
+            commit(&shop, "Links");
+            git(&shop, &["switch", "--quiet", "main"]);
+        }
+        let id = app.changes().freeze(&shop, &found(&app, "feature").await, None).await.unwrap();
+        app.open_change(&id).await;
+        let left_out = app.tutor.overview().change.unwrap().left_out;
+        let paths: Vec<_> = left_out.iter().map(|file| file.path.as_str()).collect();
+        assert!(paths.contains(&"round") && paths.contains(&"a/b/c/d/e/f/leak"), "{folder}: {paths:?}");
+        assert!(app.tutor.read("a/b/c/d/e/f/leak").await.is_err(), "{folder}");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_that_became_a_link_is_a_link() {
+    let mut app = repository("").await;
+    let shop = app.path("shop");
+    fs::rename(shop.join("src"), shop.join("moved")).unwrap();
+    std::os::unix::fs::symlink("moved", shop.join("src")).unwrap();
+    let id = app.changes().freeze(&shop, &found(&app, "main").await, None).await.unwrap();
+    app.open_change(&id).await;
+    let files = app.tutor.overview().change.unwrap().files;
+    let removed = files.iter().find(|file| file.path == "src/lib.rs").unwrap();
+    assert_eq!(removed.change, FileChange::Removed);
+}
+
 #[tokio::test]
 async fn a_removed_lock_file_can_still_be_read() {
     let mut app = repository("").await;

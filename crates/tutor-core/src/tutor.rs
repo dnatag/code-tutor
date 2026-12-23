@@ -689,7 +689,8 @@ impl Shared {
         let ended = self.ask(id, text).await;
         if matches!(ended, Ok(StopReason::EndTurn)) {
             self.check_diagrams(id).await;
-        } else if let Some(turn) = self.state().turns.get_mut(id) {
+        }
+        if let Some(turn) = self.state().turns.get_mut(id).filter(|turn| turn.checked.is_none()) {
             // It ended early, so there is nobody to ask for a better diagram.
             turn.checked = Some(diagram::check(&turn.answer.text(), |link| self.project.has_code(link)).text);
         }
