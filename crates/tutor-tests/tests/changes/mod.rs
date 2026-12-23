@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use tutor_core::{Error, FileChange, Lines, Source};
+use tutor_core::{Error, FileChange, Lines, Question, Source};
 
 use crate::app::App;
 
@@ -411,7 +411,7 @@ async fn the_agent_is_told_about_the_change_and_not_about_the_course_or_notes() 
 
     let quote = "-    a + b\n+    a.saturating_add(b)".to_owned();
     let lines = Lines { path: "src/lib.rs".into(), start: 2, end: 3, quote, diff: true };
-    let thread = app.tutor.explain(lines, "echo", Some("lesson")).await.unwrap();
+    let thread = app.tutor.explain(lines, &Question::Own("echo".into()), Some("lesson")).await.unwrap();
     let told = app.answer(&thread.id).await;
     assert!(told.contains("```diff\n-    a + b\n+ ") && told.contains("lines with + the new ones"), "{told}");
     // After this comes the lesson, which echoed what it was told itself.

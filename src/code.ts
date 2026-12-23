@@ -1,5 +1,5 @@
 // The code on the right: opening files, marking lines, and the questions under them.
-import { api, type Numbers, type SourceFile, type Thread } from "./api";
+import { api, type Numbers, type Question, type SourceFile, type Thread } from "./api";
 import { connectReply, ConversationView } from "./conversation";
 import { openLesson } from "./course";
 import { $, make, report, sendOnEnter } from "./dom";
@@ -199,37 +199,59 @@ function askAbout() {
   const bar = make("div", "bar");
   const form = make("form");
   const input = make("textarea");
-  const submit = make("button", "", "Explain");
+  const submit = make("button", "primary", "Ask");
   box.id = "asking";
   submit.type = "submit";
+  submit.hidden = true;
   input.rows = 1;
-  input.placeholder = "Press Enter to explain line by line, or type a question";
+  input.placeholder = "Type a question, or choose";
   input.setAttribute("aria-label", `Question about ${name}`);
-  form.append(input, submit);
+  const ways = [
+    wayTo("Summarize", { type: "summary" }),
+    wayTo("Line by line", { type: "lineByLine" }),
+    wayTo("Diagram", { type: "diagram" }),
+  ];
+  form.append(input, ...ways, submit);
   bar.append(make("span", "", name));
   box.append(bar, form);
   const holder = place(end, box);
-  input.oninput = () => (submit.textContent = input.value.trim() ? "Ask" : "Explain");
+  input.oninput = () => {
+    submit.hidden = !input.value.trim();
+    for (const way of ways) way.hidden = !submit.hidden;
+  };
   input.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     holder.remove();
     code.focus();
   });
   sendOnEnter(input, form);
-  form.onsubmit = async (event) => {
+  form.onsubmit = (event) => {
     event.preventDefault();
-    if (submit.disabled) return;
-    submit.disabled = input.disabled = true;
+    const text = input.value.trim();
+    void ask(text ? { type: "own", text } : { type: "lineByLine" });
+  };
+  function wayTo(name: string, question: Question) {
+    const way = make("button", "", name);
+    way.type = "button";
+    way.onclick = () => void ask(question);
+    return way;
+  }
+  const allow = (allowed: boolean) => {
+    for (const control of [input, submit, ...ways]) control.disabled = !allowed;
+  };
+  async function ask(question: Question) {
+    if (input.disabled) return;
+    allow(false);
     try {
-      const thread = await api.explain({ path, start, end, quote, diff }, input.value, openLesson());
+      const thread = await api.explain({ path, start, end, quote, diff }, question, openLesson());
       threads.push(thread);
       holder.remove();
       if (current?.path === path) showThread(thread).scrollIntoView({ block: "nearest" });
     } catch (error) {
-      submit.disabled = input.disabled = false;
+      allow(true);
       report(error);
     }
-  };
+  }
   holder.scrollIntoView({ block: "nearest" });
   input.focus({ preventScroll: true });
 }

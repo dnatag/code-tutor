@@ -6,6 +6,7 @@
 //! - `Plan the rest of the course.` adds a second lesson.
 //! - `Teach me lesson 2: …` answers with a lesson of that name.
 //! - `add a lesson` makes it a course of three lessons, and `make it long` one of five.
+//! - `Show these lines as a diagram, …` answers with a sequence diagram.
 //! - `echo` answers with the whole prompt, to show what an agent is told.
 //! - `wait` answers only when it is cancelled.
 //! - `crash` ends the process.
@@ -37,6 +38,16 @@ const DIAGRAM: &str = "```mermaid\nflowchart TD\n  T[\"Add up all prices\"] --> 
 const BAD_DIAGRAM: &str = "```mermaid\nflowchart TD\n  A[add(a, b)] --> B\n```";
 const CHANGE_END: &str = "\n\n**Before and now:** 200 + 100 stopped the program. Now it gives 255. \
     [lib.rs:2](src/lib.rs:2)\n\n**Your turn:** what would happen to a sum of exactly 255?";
+
+/// As large as the app allows.
+const SEQUENCE: &str = "These lines take an order and charge for it.\n\n```mermaid\nsequenceDiagram\n  \
+    participant S as Shop\n  participant A as Adder\n  participant D as Database\n  participant B as Bank\n  \
+    participant C as The customer\n  S->>A: [Add up the prices](src/lib.rs:1)\n  \
+    A->>A: [Add two numbers](src/lib.rs:2)\n  A-->>S: The sum\n  \
+    S->>D: [Save the sum with the order](src/lib.rs:1)\n  D-->>S: Saved, or an error\n  \
+    S->>B: [Ask for the money, unless saving failed](src/lib.rs:1)\n  B->>C: [Show what it costs](src/lib.rs:1)\n  \
+    C->>C: [Agree or cancel](src/lib.rs:3)\n  C-->>B: The answer\n  B-->>S: Paid, or not\n```\n\n\
+    Nothing is charged when saving fails.";
 
 fn main() -> io::Result<()> {
     let options: Vec<String> = std::env::args().skip(1).collect();
@@ -115,6 +126,9 @@ fn main() -> io::Result<()> {
                         say(session, &format!("# Lesson {title}\n\nIt all starts in [lib.rs:1](src/lib.rs:1)."))?;
                     }
                     // After a question about some lines, the app adds rules of its own.
+                    _ if prompt.lines().any(|line| line.starts_with("Show these lines as a diagram,")) => {
+                        say(session, SEQUENCE)?;
+                    }
                     _ if prompt.lines().any(|line| line == "echo") => say(session, prompt)?,
                     _ => say(session, &format!("Answered with the {model} model."))?,
                 }

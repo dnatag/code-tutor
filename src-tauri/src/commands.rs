@@ -4,7 +4,7 @@ use std::path::Path;
 
 use tauri::{AppHandle, State};
 use tutor_core::{
-    ChangeList, Conversation, Lines, Models, Overview, RecentProject, Result, Source, SourceFile, Thread,
+    ChangeList, Conversation, Lines, Models, Overview, Question, RecentProject, Result, Source, SourceFile, Thread,
 };
 
 use crate::desktop::Desktop;
@@ -70,10 +70,10 @@ pub async fn explain(
     app: AppHandle,
     desktop: State<'_, Desktop>,
     lines: Lines,
-    question: &str,
+    question: Question,
     lesson: Option<&str>,
 ) -> Result<Thread> {
-    desktop.tutor(&app).await?.explain(lines, question, lesson).await
+    desktop.tutor(&app).await?.explain(lines, &question, lesson).await
 }
 
 #[tauri::command]

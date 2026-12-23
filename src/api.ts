@@ -6,6 +6,7 @@ import type { ChangeLesson } from "./bindings/ChangeLesson";
 import type { ChangeList } from "./bindings/ChangeList";
 import type { Conversation } from "./bindings/Conversation";
 import type { Diagram } from "./bindings/Diagram";
+import type { Flowchart } from "./bindings/Flowchart";
 import type { Event } from "./bindings/Event";
 import type { FileInChange } from "./bindings/FileInChange";
 import type { FoundChange } from "./bindings/FoundChange";
@@ -15,14 +16,16 @@ import type { Models } from "./bindings/Models";
 import type { Numbers } from "./bindings/Numbers";
 import type { Overview } from "./bindings/Overview";
 import type { Progress } from "./bindings/Progress";
+import type { Question } from "./bindings/Question";
 import type { RecentProject } from "./bindings/RecentProject";
 import type { Source } from "./bindings/Source";
+import type { Sequence } from "./bindings/Sequence";
 import type { SourceFile } from "./bindings/SourceFile";
 import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
-export type { ChangeInfo, ChangeLesson, Diagram, FileInChange, FoundChange, Numbers, Source };
-export type { Conversation, Lesson, Overview, Progress, RecentProject, SourceFile, Thread };
+export type { ChangeInfo, ChangeLesson, Diagram, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Source };
+export type { Conversation, Lesson, Overview, Progress, Question, RecentProject, SourceFile, Thread };
 
 export const api = {
   /** The open project, or null when there is none. */
@@ -39,7 +42,7 @@ export const api = {
   /** Finishes a lesson and opens the one after it. Gives that one's id, or null after the last lesson. */
   finishLesson: (lesson: string) => invoke<string | null>("finish_lesson", { lesson }),
   say: (talk: string, text: string) => invoke<void>("say", { talk, text }),
-  explain: (lines: Lines, question: string, lesson: string | null) =>
+  explain: (lines: Lines, question: Question, lesson: string | null) =>
     invoke<Thread>("explain", { lines, question, lesson }),
   stop: (talk: string) => invoke<void>("stop", { talk }),
   remove: (talk: string) => invoke<void>("remove", { talk }),

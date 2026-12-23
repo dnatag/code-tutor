@@ -25,8 +25,8 @@ use crate::change::Change;
 use crate::course::{self, FIRST_LESSON, Planned};
 use crate::store::{SaveFile, Saved, Talk};
 use crate::{
-    AgentKind, ChangeInfo, Error, Lesson, Lines, Message, Project, Result, SourceFile, Speaker, Store, background,
-    can_sandbox, diagram, notes, prompt,
+    AgentKind, ChangeInfo, Error, Lesson, Lines, Message, Project, Question, Result, SourceFile, Speaker, Store,
+    background, can_sandbox, diagram, notes, prompt,
 };
 
 /// How long an agent may take to stop.
@@ -471,22 +471,21 @@ impl Tutor {
             let mut state = self.shared.state();
             state.begin(id, text.to_owned())?;
             let about_lines = state.talk(id).is_some_and(|talk| talk.lines.is_some());
-            if about_lines { format!("{text}{}", prompt::SIDE_RULES) } else { text.to_owned() }
+            if about_lines { format!("{text}{}", prompt::side_rules()) } else { text.to_owned() }
         };
         self.answer(id, prompt).await
     }
 
-    /// Asks about some lines, while a lesson is open. Without a question, the lines are explained one by one.
+    /// Asks about some lines, while a lesson is open.
     ///
     /// The lines come with their text, because the file may have changed since the learner opened it.
-    pub async fn explain(&self, lines: Lines, question: &str, lesson: Option<&str>) -> Result<Thread> {
-        let question = question.trim();
-        let (shown, asked) = match question {
-            "" => ("Explain these lines", "Explain these lines."),
-            _ => (question, question),
-        };
+    pub async fn explain(&self, lines: Lines, question: &Question, lesson: Option<&str>) -> Result<Thread> {
+        let (shown, asked) = (question.shown(), question.asked());
+        if shown.is_empty() {
+            return Err(Error::EmptyMessage);
+        }
         let about = prompt::about_lines(self.shared.project.root(), &lines);
-        let text = format!("{asked}\n\n{about}{}", prompt::SIDE_RULES);
+        let text = format!("{asked}\n\n{about}{}", prompt::side_rules());
         let id = Uuid::new_v4().to_string();
         {
             let mut state = self.shared.state();

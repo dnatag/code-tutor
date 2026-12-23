@@ -10,7 +10,7 @@ This is a standard Tauri 2 project in a Cargo workspace.
 
 - `src/`, `index.html`: the page, in TypeScript without a framework. `api.ts` lists every command it can call. `bindings/` is generated from the Rust types, so never edit it.
 - `src-tauri/`: the desktop app. It only connects the page to `tutor-core`: `commands.rs` has the commands, `desktop.rs` the open project.
-- `crates/tutor-core/`: everything else, without a user interface. Start at `tutor.rs`, which holds the conversations. `tutor/ahead.rs` is what happens while the learner reads, `course.rs` keeps the list of lessons, `acp.rs` runs one agent, `sandbox.rs` decides what an agent may do, `store.rs` saves. `change/` finds unfinished work with Git and makes a frozen copy of it, `diagram.rs` reads and checks diagrams.
+- `crates/tutor-core/`: everything else, without a user interface. Start at `tutor.rs`, which holds the conversations. `tutor/ahead.rs` is what happens while the learner reads, `course.rs` keeps the list of lessons, `acp.rs` runs one agent, `sandbox.rs` decides what an agent may do, `store.rs` saves. `change/` finds unfinished work with Git and makes a frozen copy of it, `diagram.rs` finds and checks diagrams, and `diagram/` has a reader for each kind.
 - `crates/tutor-tests/`: a scripted agent that needs no model, and tests that run `tutor-core` against it.
 - `e2e/`: tests that click through the real app, with the scripted agent.
 - `skill/`: how to teach. The app sends `SKILL.md` and `example.md` with the first message of a session. The folder also works as a skill on its own. `scripts/check_links.py` checks the links and quotes in a saved lesson.
@@ -24,7 +24,7 @@ npm run build && npm test
 npm run e2e:build && npm run e2e    # screenshots in e2e/output
 ```
 
-Look at the screenshots after changing the page. When a behaviour is new, add it to the scripted agent and test it there first. After changing an adapter version, run `cargo test -p tutor-tests --test installed_agents every_installed -- --ignored`. After changing what an agent is told, read two real lessons: `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents two_lessons -- --ignored --nocapture`. That asks a real model.
+Look at the screenshots after changing the page. When a behaviour is new, add it to the scripted agent and test it there first. After changing an adapter version, run `cargo test -p tutor-tests --test installed_agents every_installed -- --ignored`. After changing what an agent is told, read two real lessons: `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents two_lessons -- --ignored --nocapture`, or `explains_lines` for what it is told about lines. That asks a real model.
 
 Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NOTES` to temporary folders, as the tests do.
 
@@ -45,7 +45,8 @@ Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NO
 - A lesson about a change is made from a frozen copy, because agents keep working. The copy is opened like a project, with one lesson and nothing written ahead. It lives in the state folder, and goes when its lesson is deleted.
 - The app asks Git only for facts, with hooks and optional locks switched off. Filters such as Git LFS stay on: only the learner's own settings can define them, and without them unchanged files look changed. It never changes the learner's repository.
 - A change is taught before it is reviewed. The lesson explains and gives no verdict. The page lists the files that it leaves out, so that nobody takes a lesson for the whole change.
-- Agents draw in Mermaid, because they know it, but only simple flowcharts of at most seven boxes. Rust reads and checks them, and asks the agent once to correct a bad one. The page draws them itself, so that a box can open its code. One that can't be read even then is left out, without an error, and a link that leads nowhere is taken out of its box.
+- Agents draw in Mermaid, because they know it, but only two simple kinds: flowcharts of at most seven boxes, and sequence diagrams of at most five parts and ten steps. For anything that compares cases, a table does. Rust reads and checks them, and asks the agent once to correct a bad one. The page draws them itself, so that a box or a step can open its code. One that can't be read even then is left out, without an error, and a link that leads nowhere is taken out of its box.
+- A sequence diagram belongs to an explanation of some lines, not to a lesson. The learner asks for one with **Diagram**, or the agent adds one when the lines make several parts act on each other.
 - The WebDriver server for the end-to-end tests sits behind the `e2e` feature, so a release never contains it.
 
 ## Not done

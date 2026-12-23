@@ -184,7 +184,7 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--faded)
 .bar button { padding: 2px 8px; }
 .box .talk { max-height: 60vh; padding: 6px 14px 14px; }
 .box .tutor { font-size: 15px; }
-.box form { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-top: 1px solid var(--rule); }
+.box form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-top: 1px solid var(--rule); }
 .box > .changed { padding: 0 14px 6px; color: var(--warning); font-size: 13px; }
 
 /* Diagrams. The boxes are links to their code. */
@@ -203,6 +203,33 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--faded)
 .part.changed { border: 2.5px solid var(--pen); }
 .part.removed { border-style: dashed; border-color: var(--removed-ink); background: var(--removed); text-decoration: line-through; }
 .part.removed small { color: var(--removed-ink); }
+
+/* A sequence diagram: a line down from every part, and the steps between them. */
+.sequence { min-width: calc(var(--parts) * 84px); position: relative; isolation: isolate; font: 13px/1.35 var(--sans); }
+.sequence :is(.names, li) { display: grid; grid-template-columns: repeat(calc(var(--parts) * 2), minmax(0, 1fr)); }
+.sequence .names { align-items: end; }
+.sequence ol + .names { align-items: start; }
+.sequence .names b { grid-column: span 2; justify-self: center; margin: 0 4px; padding: 6px 9px; border: 1.5px solid var(--faded); border-radius: 3px; background: var(--slip); font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+.sequence .down { position: absolute; top: 0; bottom: 0; z-index: -1; border-left: 1.5px solid var(--rule); }
+.sequence ol { margin: 0; padding: 4px 0 12px; list-style: none; }
+.sequence li { margin: 0; padding-top: 10px; }
+.step { display: block; min-width: 0; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+.step > span { display: inline-block; margin: 0 9px 3px; padding: 0 4px; border-radius: 3px; background: var(--desk); color: var(--ink); }
+.box .step > span { background: var(--slip); }
+.step b { color: var(--faded); font-weight: 600; }
+a.step > span { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+a.step:hover > span { background: var(--marker); }
+.step i { display: block; position: relative; height: 5px; border: 0 solid var(--faded); border-top-width: 1.5px; }
+.step i::after { content: ""; position: absolute; top: -5px; right: 1px; width: 8px; height: 8px; border: solid var(--faded); border-width: 1.5px 1.5px 0 0; rotate: 45deg; }
+.step.left i::after { right: auto; left: 1px; rotate: 225deg; }
+.step.reply i { border-top-style: dashed; }
+.step.self { display: flex; align-items: center; text-align: left; }
+.step.self i { flex: none; width: 18px; height: 16px; border-width: 1.5px 1.5px 1.5px 0; }
+.step.self i::after { top: auto; right: auto; bottom: -5px; left: 1px; rotate: 225deg; }
+.step.self > span { margin: 0 0 0 4px; }
+.step.self.last { flex-direction: row-reverse; text-align: right; }
+.step.self.last i { scale: -1 1; }
+.step.self.last > span { margin: 0 4px 0 0; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .drawing { padding: 20px 0; border: 1px dashed var(--rule); color: var(--faded); font: 13px var(--sans); text-align: center; }
 

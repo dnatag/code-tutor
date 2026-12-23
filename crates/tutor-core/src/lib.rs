@@ -24,10 +24,11 @@ pub use change::{
     ChangeInfo, ChangeLesson, ChangeList, Changes, FileChange, FileInChange, FoundChange, LeftOut, Numbers, Source,
 };
 pub use course::{Lesson, Progress};
-pub use diagram::{Arrow, BoxState, Diagram, DiagramBox};
+pub use diagram::{Arrow, BoxState, Diagram, DiagramBox, Flowchart, Part, Sequence, Step};
 pub use environment::shell_path;
 pub use error::{Error, Result};
 pub use project::{Project, SourceFile};
+pub use prompt::Question;
 pub use sandbox::can_sandbox;
 pub use store::{Lines, Message, RecentProject, Speaker, Store};
 pub use tutor::{Answering, Choice, Conversation, Event, Models, Overview, Settings, Thread, Tutor};

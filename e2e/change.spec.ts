@@ -58,7 +58,7 @@ describe("a change", () => {
     await $(".row.removed b").click();
     await $("#explain").click();
     await expect($("#asking .bar")).toHaveText("Line 2 of the old version");
-    await $("#asking button").click();
+    await $("#asking").$("button=Line by line").click();
     await expect($(".thread .tutor")).toBeDisplayed();
     await expect($(".thread .changed")).not.toExist();
   });

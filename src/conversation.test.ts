@@ -19,5 +19,8 @@ test("only a diagram from the app is drawn", () => {
   for (const text of ["not json", "{}", '"boxes"']) {
     expect(tutorSaid(`\`\`\`diagram\n${text}\n\`\`\``).querySelector("pre")?.textContent.trim()).toBe(text);
   }
+  const sequence = { parts: [{ id: "A", label: "App" }], steps: [{ from: "A", to: "A", label: "Wait", reply: false, link: "a.rs:1" }] };
+  const drawn = tutorSaid(`\`\`\`diagram\n${JSON.stringify(sequence)}\n\`\`\``);
+  expect(drawn.querySelector("a.step")?.getAttribute("href")).toBe("a.rs:1");
   expect(tutorSaid("```diagram\n```").querySelector(".drawing")).not.toBeNull();
 });

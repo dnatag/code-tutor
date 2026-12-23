@@ -2,6 +2,9 @@
 
 use std::path::Path;
 
+use serde::Deserialize;
+use ts_rs::TS;
+
 use crate::change::DETAILS;
 use crate::course::{self, Planned};
 use crate::project::with_slashes;
@@ -13,9 +16,64 @@ const MAX_HISTORY: usize = 40_000;
 const UNKNOWN_BACKGROUND: &str =
     "They haven't said what they know. Don't ask, and don't assume a language: compare with everyday things.";
 
-pub(crate) const SIDE_RULES: &str = "\n\n(From the code-tutor app: this is a side question, shown directly under \
-    these lines in the code. Answer only this. Do not start with a link to these lines, do not continue the course, \
-    and do not touch the notes.)";
+/// What the learner wants to know about some lines.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[serde(tag = "type", content = "text", rename_all = "camelCase")]
+#[ts(export)]
+pub enum Question {
+    Summary,
+    LineByLine,
+    Diagram,
+    /// In their own words.
+    Own(String),
+}
+
+impl Question {
+    /// What the learner sees that they asked.
+    pub(crate) fn shown(&self) -> &str {
+        match self {
+            Self::Summary => "Summarize these lines",
+            Self::LineByLine => "Explain these lines",
+            Self::Diagram => "Show these lines as a diagram",
+            Self::Own(text) => text.trim(),
+        }
+    }
+
+    /// What the agent is asked.
+    pub(crate) fn asked(&self) -> String {
+        match self {
+            Self::Summary => {
+                "Summarize these lines, in place of going line by line: what they do together and why the \
+                              code needs them, in at most three short sentences. No diagram."
+                    .to_owned()
+            }
+            Self::LineByLine => "Explain these lines.".to_owned(),
+            Self::Diagram => format!(
+                "Show these lines as a diagram, in place of going line by line. Say in one sentence what they do \
+                 together. Then draw one diagram, and add at most two sentences on what it can't show. Choose the kind \
+                 that fits: a sequence diagram when parts act on each other in an order, a flowchart when the lines \
+                 decide something or fit parts together. When they only compare or list cases, a small table is better \
+                 than either. When there is nothing to draw, say so and explain the lines in words.\n\n{}",
+                flowchart_rules()
+            ),
+            Self::Own(text) => text.trim().to_owned(),
+        }
+    }
+}
+
+/// Added to every message about some lines.
+pub(crate) fn side_rules() -> String {
+    format!(
+        "\n\n(From the code-tutor app: this is a side question, shown directly under these lines in the code. Answer \
+         only this. Do not start with a link to these lines, do not continue the course, and do not touch the \
+         notes.\n\n\
+         Most answers need no diagram. Unless they ask for one, draw one only when the lines make different parts act \
+         on each other in at least four steps, such as calls and their answers, messages, or things that wait for each \
+         other. Then put one sequence diagram right after your first sentence, and don't repeat in words what it shows. \
+         To compare a few cases or values, use a small table with at most three columns.\n\n{})",
+        sequence_rules()
+    )
+}
 
 /// Everything an agent needs to know at the start of a session.
 pub(crate) fn instructions(root: &Path, notes_file: Option<&Path>, background: &str) -> String {
@@ -122,15 +180,14 @@ pub(crate) fn change_rules() -> String {
          Begin your first message with a fenced code block in the language `course` that holds one line: the question \
          this lesson answers. The app takes it out and uses it as the title, so don't mention it, and don't send \
          another one. After the lesson, answer what the learner asks and stay with this change.",
-        diagram_rules()
+        flowchart_rules()
     )
 }
 
 /// How to draw. The app checks this in `diagram.rs`.
-fn diagram_rules() -> &'static str {
-    "Write a diagram as a fenced code block in the language `mermaid`. The app draws only simple flowcharts, from top \
-     to bottom: boxes, arrows, and a few words on an arrow. It has no subgraphs, colors or other kinds of diagram. Use \
-     3 to 7 boxes with at most six words each, in double quotes. Mark a box with `:::new`, `:::changed` or \
+fn flowchart_rules() -> &'static str {
+    "Write a flowchart as a fenced code block in the language `mermaid`. The app draws only simple ones, from top to \
+     bottom: boxes, arrows, and a few words on an arrow. It has no subgraphs or colors. Use 3 to 7 boxes with at most six words each, in double quotes. In a lesson about a change, mark a box with `:::new`, `:::changed` or \
      `:::removed` when this change did that to it. Every box needs a `click` line with a link to its code, which opens \
      when the learner clicks the box:\n\n\
      ```\n\
@@ -144,6 +201,24 @@ fn diagram_rules() -> &'static str {
      The diagram replaces text: don't repeat in words what it shows."
 }
 
+/// How to draw what happens in an order. The app checks this in `diagram/sequence.rs`.
+fn sequence_rules() -> &'static str {
+    "Write a sequence diagram as a fenced code block in the language `mermaid`. The app draws only simple ones: 2 to 5 \
+     parts and at most 10 steps, which it numbers itself. It has no notes, loops, alternatives or other blocks, so put \
+     a condition in the text of a step. Name the parts for what they are, such as \"Database\". The text of a step has \
+     at most eight words and is a link to its line of code. Use `->>` for a step and `-->>` for an answer, which needs \
+     no link:\n\n\
+     ```\n\
+     sequenceDiagram\n  \
+       participant U as Upload\n  \
+       participant S as Storage\n  \
+       U->>S: [Ask for a free place](/projects/photos/upload.go:52)\n  \
+       S-->>U: The place, or an error\n  \
+       U->>U: [If it failed, wait a second](/projects/photos/upload.go:55)\n  \
+       U->>S: [Save the photo there](/projects/photos/upload.go:58)\n\
+     ```"
+}
+
 /// Asks for diagrams that can be drawn, once. The learner doesn't see this.
 pub(crate) fn redraw(problems: &[Vec<String>]) -> String {
     let lists = problems.iter().enumerate().map(|(index, problems)| {
@@ -152,10 +227,11 @@ pub(crate) fn redraw(problems: &[Vec<String>]) -> String {
     });
     format!(
         "(From the code-tutor app: the learner won't see this message or your answer.) The app can't draw what you \
-         wrote.\n\n{}\n\n{}\n\nAnswer with only the corrected diagrams, each complete and in its own block, in the \
-         same order. Take line numbers from the files.\n\nSend the corrected diagrams.",
+         wrote.\n\n{}\n\n{}\n\n{}\n\nAnswer with only the corrected diagrams, each of the same kind as before, \
+         complete and in its own block, in the same order. Take line numbers from the files.\n\nSend the corrected diagrams.",
         lists.collect::<Vec<_>>().join("\n\n"),
-        diagram_rules()
+        flowchart_rules(),
+        sequence_rules()
     )
 }
 
@@ -265,10 +341,12 @@ mod tests {
     }
 
     #[test]
-    fn the_example_diagram_can_be_drawn() {
-        let source = diagram_rules().split("```").nth(1).unwrap();
-        let checked = diagram::check(&format!("```mermaid{source}```"), |_| true);
-        assert!(checked.problems.is_empty(), "{:?}", checked.problems);
+    fn the_example_diagrams_can_be_drawn() {
+        for rules in [flowchart_rules(), sequence_rules()] {
+            let source = rules.split("```").nth(1).unwrap();
+            let checked = diagram::check(&format!("```mermaid{source}```"), |_| true);
+            assert!(checked.problems.is_empty(), "{:?}", checked.problems);
+        }
     }
 
     #[test]

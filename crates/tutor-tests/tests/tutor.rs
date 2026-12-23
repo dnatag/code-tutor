@@ -7,7 +7,7 @@ mod changes;
 
 use std::fs;
 
-use tutor_core::{Error, Lines, Progress, Speaker, Tutor};
+use tutor_core::{Error, Lines, Progress, Question, Speaker, Tutor};
 
 use crate::app::App;
 
@@ -65,7 +65,7 @@ async fn a_question_about_lines_is_its_own_conversation() {
     for options in ["", "--fork"] {
         let mut app = App::new(options).await;
         app.start().await;
-        let thread = app.tutor.explain(body_of_add(), "", Some("lesson")).await.unwrap();
+        let thread = app.tutor.explain(body_of_add(), &Question::LineByLine, Some("lesson")).await.unwrap();
         assert_eq!(thread.lines, body_of_add());
         app.answer(&thread.id).await;
         assert_eq!(app.tutor.conversation(&thread.id).messages[0].text, "Explain these lines");
@@ -83,11 +83,22 @@ async fn a_question_about_lines_is_its_own_conversation() {
 }
 
 #[tokio::test]
+async fn lines_can_be_shown_as_a_diagram() {
+    let mut app = App::new("").await;
+    app.start().await;
+    let thread = app.tutor.explain(body_of_add(), &Question::Diagram, Some("lesson")).await.unwrap();
+    let text = app.answer(&thread.id).await;
+    assert!(text.contains("```diagram\n{\"parts\":[{") && text.contains("Add two numbers"), "{text}");
+    let nothing = app.tutor.explain(body_of_add(), &Question::Own(" ".into()), Some("lesson")).await;
+    assert!(matches!(nothing, Err(Error::EmptyMessage)), "{nothing:?}");
+}
+
+#[tokio::test]
 async fn a_question_is_about_the_lines_on_the_screen() {
     let mut app = App::new("").await;
     app.start().await;
     app.write("src/lib.rs", "// The agent has rewritten this file.\n");
-    let thread = app.tutor.explain(body_of_add(), "echo", Some("lesson")).await.unwrap();
+    let thread = app.tutor.explain(body_of_add(), &Question::Own("echo".into()), Some("lesson")).await.unwrap();
     assert_eq!(thread.lines, body_of_add());
     let told = app.answer(&thread.id).await;
     assert!(told.contains("    a + b\n}") && !told.contains("rewritten"), "{told}");

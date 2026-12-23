@@ -2,7 +2,7 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { api, type Conversation } from "./api";
-import { diagramOf, readDiagram } from "./diagram";
+import { drawingOf } from "./diagram";
 import { make, report, sendOnEnter } from "./dom";
 import { placeOf } from "./links";
 
@@ -78,8 +78,8 @@ export function tutorSaid(text: string) {
   for (const code of node.querySelectorAll("code.language-diagram")) {
     const source = code.textContent.trim();
     // From Rust, which has checked it. While the agent is still writing it, there is nothing in it.
-    const diagram = readDiagram(source);
-    if (diagram) code.parentElement!.replaceWith(diagramOf(diagram));
+    const drawing = drawingOf(source);
+    if (drawing) code.parentElement!.replaceWith(drawing);
     else if (!source) code.parentElement!.replaceWith(make("p", "drawing", "Drawing a diagram"));
   }
   return node;

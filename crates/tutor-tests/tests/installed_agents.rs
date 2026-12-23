@@ -4,7 +4,8 @@
 use std::path::Path;
 
 use tutor_core::{
-    AgentConfig, Changes, FoundChange, Project, Settings, Source, Store, Tutor, installed_agents, shell_path,
+    AgentConfig, Changes, FoundChange, Lines, Project, Question, Settings, Source, Store, Tutor, installed_agents,
+    shell_path,
 };
 
 #[tokio::test]
@@ -152,5 +153,46 @@ async fn teaches_a_change() {
     let files = overview.change.unwrap().files;
     let missed = files.iter().filter(|file| !file.in_lesson && file.set_aside.is_none());
     println!("\n=== not in the lesson: {:?}", missed.map(|file| &file.path).collect::<Vec<_>>());
+    tutor.close().await.unwrap();
+}
+
+/// Prints this repository's `check_diagrams` explained in every way that the page offers. It asks a real model:
+/// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents explains_lines -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "asks a real model"]
+async fn explains_lines_in_every_way() {
+    let folder = tempfile::tempdir().unwrap();
+    let search_path = shell_path().await;
+    let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
+    if let Ok(wanted) = std::env::var("CODE_TUTOR_TRY") {
+        agents.retain(|agent| agent.id == wanted);
+    }
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let settings = Settings {
+        agents,
+        store: Store::new(folder.path().join("state")),
+        notes: folder.path().join("notes"),
+        search_path,
+        on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
+    };
+    let project = Project::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
+    let path = "crates/tutor-core/src/tutor/diagrams.rs".to_owned();
+    let file = project.read(&path).await.unwrap().lines;
+    let start = file.iter().position(|line| line.contains("fn check_diagrams")).unwrap();
+    let quote = file[start..file.len() - 1].join("\n");
+    let lines = Lines { path, start: start + 1, end: file.len() - 1, quote, diff: false };
+    let tutor = Tutor::open(project, settings).await.unwrap();
+    tutor.use_background("Python, some SQL").await.unwrap();
+    for question in [Question::Summary, Question::LineByLine, Question::Diagram] {
+        let started = std::time::Instant::now();
+        let id = tutor.explain(lines.clone(), &question, None).await.unwrap().id;
+        let mut corrected = false;
+        while let Some(live) = tutor.conversation(&id).live {
+            corrected |= live.doing.starts_with("Correcting");
+            events.recv().await.unwrap();
+        }
+        println!("\n=== {question:?} after {:?}, corrected: {corrected}", started.elapsed());
+        println!("{}", tutor.conversation(&id).messages.last().unwrap().text);
+    }
     tutor.close().await.unwrap();
 }

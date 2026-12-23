@@ -34,7 +34,7 @@ describe("a course", () => {
     await $("#explain").click();
     await expect($("#asking .bar")).toHaveText("Line 6");
     await $("#asking textarea").setValue("Why fold?");
-    await $("#asking button").click();
+    await $("#asking").$("button=Ask").click();
     await expect($(".thread .you")).toHaveText("Why fold?");
     await expect($(".thread .tutor")).toBeDisplayed();
   });
@@ -46,7 +46,7 @@ describe("a course", () => {
     await $('[data-line="7"] b').click();
     await $("#explain").click();
     await $("#asking textarea").setValue("Why a brace?");
-    await $("#asking button").click();
+    await $("#asking").$("button=Ask").click();
     await expect($$(".thread .tutor")).toBeElementsArrayOfSize(2);
     await expect($(".thread .changed")).not.toExist();
     writeFileSync(file, before);
@@ -127,5 +127,21 @@ describe("a course", () => {
     await $("#talk a.file").click();
     await expect($$(".thread .you")).toHaveText(["Why fold?", "Why a brace?"]);
     await expect($(".thread .changed")).not.toExist();
+  });
+
+  it("shows lines as a diagram", async () => {
+    await $('[data-line="1"] b').click();
+    await $("#explain").click();
+    await browser.saveScreenshot("e2e/output/asking.png");
+    await $("#asking").$("button=Diagram").click();
+    await expect($$(".thread .step")).toBeElementsArrayOfSize(10);
+    await expect($(".thread .names")).toHaveText(expect.stringContaining("Database"));
+    await browser.saveScreenshot("e2e/output/sequence.png");
+    // Also with little room for the code. What doesn't fit can be scrolled to.
+    await browser.execute(() => document.documentElement.style.setProperty("--lesson", "62vw"));
+    await browser.saveScreenshot("e2e/output/sequence-narrow.png");
+    await browser.execute(() => document.documentElement.style.removeProperty("--lesson"));
+    await $(".thread a.step.last").click();
+    await expect($(".row.marked")).toHaveAttribute("data-line", "3");
   });
 });
