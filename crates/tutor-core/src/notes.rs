@@ -47,6 +47,20 @@ pub(crate) async fn find(folder: &Path, name: &str, root: &Path) -> Result<Optio
     Ok(None)
 }
 
+/// Adds the notes in `from` to those in `to`, which may already have some. `change` is applied to them on the way.
+pub(crate) async fn add(from: &Path, to: &Path, change: impl Fn(&str) -> String) -> Result<()> {
+    let action = "move the course notes";
+    let old = tokio::fs::read_to_string(from).await.map_err(Error::io(action))?;
+    let new = tokio::fs::read_to_string(to).await.map_err(Error::io(action))?;
+    // The first line says whose notes they are, however the agent wrote it.
+    let old = change(old.split_once('\n').map_or("", |(_, rest)| rest));
+    if old.trim().is_empty() || new.contains(&old) {
+        return Ok(()); // They are there already when an earlier attempt broke off.
+    }
+    let new = format!("{}\n{old}", if new.ends_with('\n') { &new[..new.len() - 1] } else { &new });
+    tokio::fs::write(to, new).await.map_err(Error::io(action))
+}
+
 /// Forgets what the notes say, but keeps the file for this project.
 pub(crate) async fn clear(file: &Path, root: &Path) -> Result<()> {
     tokio::fs::write(file, empty(root)).await.map_err(Error::io("clear the course notes"))

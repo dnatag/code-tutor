@@ -77,28 +77,31 @@ impl Library {
 
     /// Takes a course off the list. [`Self::bring_back`] undoes it until [`Self::forget_removed`].
     pub async fn remove(&self, root: &Path) -> Result<()> {
-        self.forget_removed().await?;
         self.course_at(root).await?.0.set_aside().await
     }
 
-    /// Undoes the last removal.
-    pub async fn bring_back(&self) -> Result<()> {
+    /// Undoes a removal.
+    pub async fn bring_back(&self, root: &Path) -> Result<()> {
+        match self.removed_at(root).await? {
+            Some(file) => file.bring_back().await,
+            None => Err(Error::NoCourse(name_of(root))),
+        }
+    }
+
+    /// Deletes what was removed, with its notes. From then on, those projects start afresh.
+    pub async fn forget_removed(&self) -> Result<()> {
         for file in self.store.set_aside().await? {
-            file.bring_back().await?;
+            self.forget(file).await?;
         }
         Ok(())
     }
 
-    /// Deletes what was removed, with its notes. From then on, that project starts afresh.
-    pub async fn forget_removed(&self) -> Result<()> {
-        for file in self.store.set_aside().await? {
-            // A file that can't be read doesn't say whose notes to clear.
-            if let Ok(saved) = file.load().await {
-                notes::forget(&self.notes, &name_of(&saved.root), &saved.root).await?;
-            }
-            file.delete().await?;
+    async fn forget(&self, removed: SaveFile) -> Result<()> {
+        // A file that can't be read doesn't say whose notes to clear.
+        if let Ok(saved) = removed.load().await {
+            notes::forget(&self.notes, &name_of(&saved.root), &saved.root).await?;
         }
-        Ok(())
+        removed.delete().await
     }
 
     /// Continues the course of a project whose folder is now at `to`. Links in what was said lead there too.
@@ -111,6 +114,10 @@ impl Library {
         if self.course_at(project.root()).await.is_ok() {
             return Err(Error::HasCourse(project.name()));
         }
+        // Its notes would be taken for those of the course that comes here, and be cleared later.
+        if let Some(removed) = self.removed_at(project.root()).await? {
+            self.forget(removed).await?;
+        }
         saved.restore();
         for talk in &mut saved.talks {
             // An agent's own session knows only the old folder. A new one gets the transcript.
@@ -120,16 +127,19 @@ impl Library {
             }
         }
         saved.root = project.root().to_owned();
-        if let Some(old) = notes::find(&self.notes, &name_of(from), from).await? {
-            let new = notes::file_for(&self.notes, &project).await?;
-            let text = tokio::fs::read_to_string(&old).await.map_err(Error::io("read the course notes"))?;
-            let text = moved(&text, from, project.root());
-            // The first line says whose notes they are, however the agent wrote it.
-            let rest = text.split_once('\n').map_or("", |(_, rest)| rest);
-            let text = format!("{}\n{rest}", project.root().display());
-            tokio::fs::write(&new, text).await.map_err(Error::io("move the course notes"))?;
+        let old = notes::find(&self.notes, &name_of(from), from).await?;
+        let new = notes::file_for(&self.notes, &project).await?;
+        // They are the same when the old folder is now a link to the new one.
+        let old = old.filter(|old| *old != new);
+        if let Some(old) = &old {
+            notes::add(old, &new, |text| moved(text, from, project.root())).await?;
         }
-        file.save(&saved).await
+        file.save(&saved).await?;
+        // Last, so that they are never lost. A new project in the old folder must not find them.
+        match old {
+            Some(old) => notes::clear(&old, from).await,
+            None => Ok(()),
+        }
     }
 
     /// What the learner knows. It holds for every course.
@@ -139,6 +149,15 @@ impl Library {
 
     pub async fn use_background(&self, text: &str) -> Result<String> {
         background::write(&self.notes, text).await
+    }
+
+    async fn removed_at(&self, root: &Path) -> Result<Option<SaveFile>> {
+        for file in self.store.set_aside().await? {
+            if file.load().await.is_ok_and(|saved| saved.root == root) {
+                return Ok(Some(file));
+            }
+        }
+        Ok(None)
     }
 
     async fn course_at(&self, root: &Path) -> Result<(SaveFile, Saved)> {
@@ -157,15 +176,26 @@ fn name_of(root: &Path) -> String {
     root.file_name().unwrap_or(root.as_os_str()).to_string_lossy().into_owned()
 }
 
-/// Replaces the folder at the start of every path. Links may have their spaces written as `%20`.
+/// Replaces the folder at the start of every path. Agents write it with either slash, and in links often with `%20`
+/// for a space. A link in Markdown ends at a space, so the new folder gets those there too.
 fn moved(text: &str, from: &Path, to: &Path) -> String {
-    let (from, to) = (with_slashes(from), with_slashes(to));
-    let text = text.replace(&format!("{from}/"), &format!("{to}/"));
     let escape = |path: &str| path.replace(' ', "%20");
-    if !from.contains(' ') {
-        return text;
+    let (from, to) = (with_slashes(from), with_slashes(to));
+    let forms = [format!("{from}/"), format!("{}/", escape(&from)), format!("{}\\", from.replace('/', "\\"))];
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    // In one pass, because the new folder may be inside the old one.
+    while let Some((at, form)) = forms.iter().filter_map(|form| Some((rest.find(form.as_str())?, form))).min() {
+        result.push_str(&rest[..at]);
+        if result.ends_with(char::is_alphanumeric) {
+            result.push_str(form); // The end of a longer path.
+        } else {
+            result.push_str(&if result.ends_with("](") { escape(&to) } else { to.clone() });
+            result.push('/');
+        }
+        rest = &rest[at + form.len()..];
     }
-    text.replace(&format!("{}/", escape(&from)), &format!("{}/", escape(&to)))
+    result + rest
 }
 
 #[cfg(test)]
@@ -177,5 +207,14 @@ mod tests {
         let moved = |text: &str| moved(text, Path::new("/a/my shop"), Path::new("/b/shop"));
         assert_eq!(moved("[x](/a/my%20shop/lib.rs:2) in /a/my shop/lib.rs"), "[x](/b/shop/lib.rs:2) in /b/shop/lib.rs");
         assert_eq!(moved("/a/my shop-old/lib.rs"), "/a/my shop-old/lib.rs");
+        assert_eq!(moved("/x/a/my shop/lib.rs"), "/x/a/my shop/lib.rs");
+    }
+
+    #[test]
+    fn links_stay_links_in_a_folder_with_a_space() {
+        let to = Path::new("/a/shop/my shop");
+        let text = moved("[x](/a/shop/lib.rs:2) in `/a/shop/lib.rs`", Path::new("/a/shop"), to);
+        assert_eq!(text, "[x](/a/shop/my%20shop/lib.rs:2) in `/a/shop/my shop/lib.rs`");
+        assert_eq!(moved("(C:\\shop\\src\\a.rs)", Path::new("C:/shop"), Path::new("D:/shop")), "(D:/shop/src\\a.rs)");
     }
 }

@@ -17,28 +17,25 @@ pub async fn overview(app: AppHandle, desktop: State<'_, Desktop>) -> Result<Opt
 
 #[tauri::command]
 pub async fn courses(desktop: State<'_, Desktop>) -> Result<Vec<Course>> {
-    desktop.library.courses().await
+    desktop.courses().await
 }
 
 /// Takes a course off the list, until a project is opened or the app closes. Then it is deleted.
 #[tauri::command]
 pub async fn remove_course(desktop: State<'_, Desktop>, root: &str) -> Result<()> {
-    desktop.leave().await?;
-    desktop.library.remove(Path::new(root)).await
+    desktop.remove_course(Path::new(root)).await
 }
 
-/// Undoes the last removal.
+/// Undoes a removal.
 #[tauri::command]
-pub async fn bring_course_back(desktop: State<'_, Desktop>) -> Result<()> {
-    desktop.library.bring_back().await
+pub async fn bring_course_back(desktop: State<'_, Desktop>, root: &str) -> Result<()> {
+    desktop.bring_course_back(Path::new(root)).await
 }
 
 /// Continues a course in the folder where its project is now, and opens it.
 #[tauri::command]
 pub async fn move_course(app: AppHandle, desktop: State<'_, Desktop>, from: &str, to: &str) -> Result<()> {
-    desktop.leave().await?;
-    desktop.library.move_course(Path::new(from), Path::new(to)).await?;
-    desktop.open(&app, Path::new(to)).await
+    desktop.move_course(&app, Path::new(from), Path::new(to)).await
 }
 
 /// Closes the project, to go back to the list of courses.
@@ -50,7 +47,7 @@ pub async fn close_project(desktop: State<'_, Desktop>) -> Result<()> {
 /// What the learner knows, also when no project is open.
 #[tauri::command]
 pub async fn background(desktop: State<'_, Desktop>) -> Result<String> {
-    desktop.library.background().await
+    desktop.background().await
 }
 
 #[tauri::command]

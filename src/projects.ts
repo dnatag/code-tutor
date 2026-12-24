@@ -141,26 +141,40 @@ async function reload() {
   draw();
 }
 
-function askToRemove({ name, root }: Course) {
+/** The courses that can still come back, the last one removed at the end. */
+const removed: Course[] = [];
+
+function drawUndo() {
+  const last = removed.at(-1);
+  $("undo").hidden = !last;
+  if (last) $("undo").querySelector("span")!.textContent = `Removed ${last.name}`;
+}
+
+async function undo() {
+  const course = removed.at(-1);
+  if (!course) return;
+  const button = $("undo").querySelector("button")!;
+  button.disabled = true; // Until it has worked, it can be tried again.
+  try {
+    await api.bringCourseBack(course.root);
+    removed.pop();
+    drawUndo();
+    await reload();
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function askToRemove(course: Course) {
   const dialog = $<HTMLDialogElement>("removing");
-  const undo = $("undo");
-  $("removing-title").textContent = `Remove the course on ${name}?`;
+  $("removing-title").textContent = `Remove the course on ${course.name}?`;
   $("keep-course").onclick = () => dialog.close();
   $("remove-course").onclick = async () => {
     dialog.close();
     try {
-      await api.removeCourse(root);
-      undo.querySelector("span")!.textContent = `Removed ${name}`;
-      undo.hidden = false;
-      await reload();
-    } catch (error) {
-      report(error);
-    }
-  };
-  undo.querySelector("button")!.onclick = async () => {
-    undo.hidden = true;
-    try {
-      await api.bringCourseBack();
+      await api.removeCourse(course.root);
+      removed.push(course);
+      drawUndo();
       await reload();
     } catch (error) {
       report(error);
@@ -173,6 +187,7 @@ export async function showHome() {
   $("home").hidden = false;
   $("open-folder").onclick = () => chooseFolder().catch(report);
   $("find-course").oninput = draw;
+  $("undo").querySelector("button")!.onclick = () => undo().catch(report);
   let background = await api.background();
   const button = $("home-background");
   const drawBackground = () => (button.textContent = background ? `You know: ${background}` : "What do you know well?");

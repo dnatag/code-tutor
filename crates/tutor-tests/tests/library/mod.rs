@@ -33,8 +33,8 @@ async fn a_removed_course_can_come_back_until_it_is_forgotten() {
 
     library.remove(&root).await.unwrap();
     assert!(library.courses().await.unwrap().is_empty());
-    library.forget_removed().await.unwrap(); // As the app does before it opens a project.
-    library.bring_back().await.unwrap();
+    library.forget_removed().await.unwrap(); // As the app does when it has opened a project.
+    assert!(matches!(library.bring_back(&root).await, Err(Error::NoCourse(_))));
     assert!(library.courses().await.unwrap().is_empty());
 
     app.reopen().await;
@@ -50,7 +50,7 @@ async fn undo_brings_back_everything() {
     let library = library(&app);
     let before = library.courses().await.unwrap();
     library.remove(&app.path("shop")).await.unwrap();
-    library.bring_back().await.unwrap();
+    library.bring_back(&app.path("shop")).await.unwrap();
     assert_eq!(library.courses().await.unwrap(), before);
     app.reopen().await;
     assert_eq!(app.tutor.overview().threads.len(), 1);
@@ -74,6 +74,8 @@ async fn a_course_follows_a_project_that_moved() {
     assert_eq!((course.name.as_str(), course.missing), ("market", false));
     let notes = fs::read_to_string(app.path("notes/market.md")).unwrap();
     assert_eq!(notes, format!("{}\n\nSee {}/src/lib.rs\n", to.display(), to.display()));
+    let old = fs::read_to_string(app.path("notes/shop.md")).unwrap();
+    assert_eq!(old, format!("{}\n", from.display()), "a new project there starts without them");
 
     app.reopen_at("market").await;
     // The agent has a new session for the new folder, with what was said before.
@@ -90,6 +92,59 @@ async fn a_course_does_not_move_onto_another() {
     app.tutor.close().await.unwrap();
     let moved = library(&app).move_course(&app.path("shop"), &app.path("market")).await;
     assert!(matches!(moved, Err(Error::HasCourse(name)) if name == "market"));
+}
+
+/// Two courses, `shop` and `market`, with notes about each.
+async fn two_courses() -> App {
+    let (mut app, _) = App::studied("").await;
+    app.tutor.close().await.unwrap();
+    fs::create_dir(app.path("market")).unwrap();
+    app.reopen_at("market").await;
+    app.start().await;
+    app.tutor.close().await.unwrap();
+    for name in ["shop", "market"] {
+        let text = format!("{}\nAbout the {name}\n", app.path(name).display());
+        fs::write(app.path(&format!("notes/{name}.md")), text).unwrap();
+    }
+    app
+}
+
+#[tokio::test]
+async fn removing_a_second_course_keeps_the_first_one_safe() {
+    let app = two_courses().await;
+    let library = library(&app);
+    library.remove(&app.path("shop")).await.unwrap();
+    library.remove(&app.path("market")).await.unwrap();
+    library.bring_back(&app.path("shop")).await.unwrap();
+    library.forget_removed().await.unwrap();
+    let names: Vec<_> = library.courses().await.unwrap().into_iter().map(|course| course.name).collect();
+    assert_eq!(names, ["shop"]);
+    assert!(fs::read_to_string(app.path("notes/shop.md")).unwrap().contains("About the shop"));
+    assert!(!fs::read_to_string(app.path("notes/market.md")).unwrap().contains("About"));
+}
+
+#[tokio::test]
+async fn a_course_keeps_its_notes_where_another_was_removed() {
+    let app = two_courses().await;
+    let library = library(&app);
+    library.remove(&app.path("market")).await.unwrap();
+    library.move_course(&app.path("shop"), &app.path("market")).await.unwrap();
+    library.forget_removed().await.unwrap();
+    let notes = fs::read_to_string(app.path("notes/market.md")).unwrap();
+    assert_eq!(notes, format!("{}\nAbout the shop\n", app.path("market").display()));
+}
+
+#[tokio::test]
+async fn notes_that_the_skill_wrote_stay_when_a_course_moves_there() {
+    let (app, _) = App::studied("").await;
+    app.tutor.close().await.unwrap();
+    let (from, to) = (app.path("shop"), app.path("market"));
+    fs::create_dir(&to).unwrap();
+    fs::write(app.path("notes/shop.md"), format!("{}\nAbout the shop\n", from.display())).unwrap();
+    fs::write(app.path("notes/market.md"), format!("{}\nFrom the skill\n", to.display())).unwrap();
+    library(&app).move_course(&from, &to).await.unwrap();
+    let notes = fs::read_to_string(app.path("notes/market.md")).unwrap();
+    assert_eq!(notes, format!("{}\nFrom the skill\nAbout the shop\n", to.display()));
 }
 
 #[tokio::test]

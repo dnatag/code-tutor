@@ -36,7 +36,7 @@ export const api = {
   courses: () => invoke<Course[]>("courses"),
   /** Takes a course off the list. It can come back until a project is opened or the app closes. */
   removeCourse: (root: string) => invoke<void>("remove_course", { root }),
-  bringCourseBack: () => invoke<void>("bring_course_back"),
+  bringCourseBack: (root: string) => invoke<void>("bring_course_back", { root }),
   /** Continues a course whose project is now in the folder `to`, and opens it. */
   moveCourse: (from: string, to: string) => invoke<void>("move_course", { from, to }),
   closeProject: () => invoke<void>("close_project"),

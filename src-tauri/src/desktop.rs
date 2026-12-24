@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::{Mutex, OnceCell};
 use tutor_core::{
-    AgentConfig, Changes, Error, Library, Project, Result, Settings, Store, Tutor, installed_agents, shell_path,
+    AgentConfig, Changes, Course, Error, Library, Project, Result, Settings, Store, Tutor, installed_agents, shell_path,
 };
 
 /// The event that carries every [`tutor_core::Event`] to the page.
@@ -13,8 +13,8 @@ const EVENT: &str = "tutor";
 /// What the app holds while it runs: the folders it uses, and the open project.
 pub struct Desktop {
     store: Store,
-    /// Every course, for the page that lists them.
-    pub library: Library,
+    /// Every course. It changes only while `open` is locked, so that no project is opened or saved meanwhile.
+    library: Library,
     /// The learner's own choice of agents. The file may not exist.
     agents: PathBuf,
     notes: PathBuf,
@@ -81,12 +81,38 @@ impl Desktop {
 
     /// Closes the project and leaves nothing open.
     pub async fn leave(&self) -> Result<()> {
+        close(&mut *self.open.lock().await).await
+    }
+
+    pub async fn courses(&self) -> Result<Vec<Course>> {
+        self.library.courses().await
+    }
+
+    /// Takes a course off the list, until a project is opened or the app closes. Then it is deleted.
+    pub async fn remove_course(&self, root: &Path) -> Result<()> {
         let mut open = self.open.lock().await;
-        if let Opened::Project(tutor) = &*open {
-            tutor.close().await?;
-        }
-        *open = Opened::Nothing;
+        close(&mut open).await?;
+        self.library.remove(root).await
+    }
+
+    /// Undoes a removal.
+    pub async fn bring_course_back(&self, root: &Path) -> Result<()> {
+        let _open = self.open.lock().await;
+        self.library.bring_back(root).await
+    }
+
+    /// Continues a course in the folder where its project is now, and opens it.
+    pub async fn move_course(&self, app: &AppHandle, from: &Path, to: &Path) -> Result<()> {
+        let mut open = self.open.lock().await;
+        close(&mut open).await?;
+        self.library.move_course(from, to).await?;
+        *open = Opened::Project(self.tutor_for(app, Project::open(to)?, self.store.clone()).await?);
         Ok(())
+    }
+
+    /// What the learner knows, also when no project is open.
+    pub async fn background(&self) -> Result<String> {
+        self.library.background().await
     }
 
     /// Saves what the learner knows, and tells the open project if there is one.
@@ -122,7 +148,8 @@ impl Desktop {
     }
 
     pub async fn close(&self) {
-        if let Opened::Project(tutor) = &*self.open.lock().await
+        let open = self.open.lock().await;
+        if let Opened::Project(tutor) = &*open
             && let Err(error) = tutor.close().await
         {
             eprintln!("{error}"); // The window has gone, so there is nowhere else to say it.
@@ -133,8 +160,6 @@ impl Desktop {
     }
 
     async fn tutor_for(&self, app: &AppHandle, project: Project, store: Store) -> Result<Tutor> {
-        // The project may have had a course that was just removed, and must start afresh.
-        self.library.forget_removed().await?;
         let search_path = self.search_path().await;
         let custom = env::var("CODE_TUTOR_AGENT").ok();
         // Read for every project that is opened, so a change to the file doesn't need a restart.
@@ -150,6 +175,22 @@ impl Desktop {
                 app.emit(EVENT, event).expect("events hold only text, and the page listens for them");
             }),
         };
-        Tutor::open(project, settings).await
+        let tutor = Tutor::open(project, settings).await?;
+        // Only now, because a project that can't be opened must not end the chance to undo. When this project had the
+        // course that was removed, it has a new one, and nobody has read the old notes yet.
+        if let Err(error) = self.library.forget_removed().await {
+            tutor.close().await?;
+            return Err(error);
+        }
+        Ok(tutor)
     }
+}
+
+/// Closes the project, if there is one. When that fails, it stays open.
+async fn close(open: &mut Opened) -> Result<()> {
+    if let Opened::Project(tutor) = open {
+        tutor.close().await?;
+    }
+    *open = Opened::Nothing;
+    Ok(())
 }
