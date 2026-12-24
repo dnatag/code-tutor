@@ -103,7 +103,7 @@ impl Family {
                 format!(r"{BEFORE}typealias\s+{name}"),
                 format!(r"{BEFORE}(?:def|func|function)\s+&?{plain}\s*(?:[<(\[:=]|$)"),
                 format!(r"{BEFORE}fun\s+(?:<[^>]+>\s*)?(?:[\w<>?, ]+\.)?{name}"),
-                format!(r"^(?:\w+\s+)*(?:val|var|let|const)\s+{name}"),
+                format!(r"^(?:\w+\s+)*(?:val|var|let|const)\s+{plain}\s*(?:[:=]|by\b)"),
                 format!(r"^\s*#\s*define\s+{name}"),
                 format!(r"^\s*(?:[\w<>\[\],.?&*:~@]+\s+)+[*&]*(?:\w+::)*~?{plain}\s*\([^;]*(?:$|\{{|=>)"),
             ],
@@ -128,8 +128,7 @@ impl Project {
     /// nothing, such as for a command that a page calls.
     pub(crate) fn definitions(&self, name: &str, from: &str) -> Vec<Definition> {
         let home = Family::of(from);
-        let braces = matches!(home, Some(Family::Script | Family::Braces));
-        if name.is_empty() || NOT_A_NAME.contains(&name) || (braces && NOT_A_NAME_WITH_BRACES.contains(&name)) {
+        if name.is_empty() || NOT_A_NAME.contains(&name) {
             return Vec::new();
         }
         let (near, far): (Vec<_>, Vec<_>) = self
@@ -150,6 +149,9 @@ impl Project {
         files.sort_by_key(|(family, _)| *family as u8); // So that each pattern is made once.
         let mut found = Vec::new();
         for files in files.chunk_by(|(one, _), (other, _)| one == other) {
+            if matches!(files[0].0, Family::Script | Family::Braces) && NOT_A_NAME_WITH_BRACES.contains(&name) {
+                continue;
+            }
             let pattern = files[0].0.pattern(name);
             let in_group = (files[0].0 == Family::Go).then(|| {
                 Regex::new(&format!(r"^\t{}(?:[\s,\[]|$)", regex::escape(name))).expect("the name is escaped")
@@ -193,7 +195,10 @@ impl Project {
 /// Whether a line that looks like a definition only uses the name, such as `return add(`, or is a comment.
 fn is_use(line: &str, name: &str) -> bool {
     let line = line.trim_start();
-    let first = line.split(|character: char| !character.is_alphanumeric()).next().unwrap_or_default();
+    let first = line
+        .split(|character: char| !(character.is_alphanumeric() || "_$".contains(character)))
+        .next()
+        .unwrap_or_default();
     (first != name && NOT_A_TYPE.contains(&first) && !line.starts_with("case class "))
         || ["//", "/*", "* ", "--"].iter().any(|comment| line.starts_with(comment))
 }
@@ -267,6 +272,10 @@ mod tests {
             ("a.c", "struct add p;", false),
             ("a.c", "struct add;", false),
             ("a.c", "} add;", true),
+            ("a.c", "static const add empty = {0};", false),
+            ("a.c", "const add *next(const add *a) {", false),
+            ("a.c", "return_code_t add(int a) {", true),
+            ("a.kt", "private val add by lazy {", true),
             ("a.kt", "    private fun String.add(a: Int) = 1", true),
             ("a.kt", "fun <T> add(a: T) {", true),
             ("a.swift", "    public func add(_ a: Int) {", true),
@@ -340,7 +349,14 @@ mod tests {
     fn a_word_of_one_language_is_a_name_in_another() {
         let (_folder, project) = shop(&[("a.py", "def match():"), ("a.ts", "  switch (a) {")]);
         assert_eq!(places(&project, "match", "a.py"), ["a.py:1"]);
-        assert!(places(&project, "switch", "a.ts").is_empty());
+        assert!(places(&project, "switch", "a.ts").is_empty() && places(&project, "switch", "a.py").is_empty());
+    }
+
+    #[test]
+    fn a_name_may_begin_with_a_word_of_the_language() {
+        let (_folder, project) = shop(&[("a.py", "in_memory = True"), ("a.sh", "print_usage() {")]);
+        assert_eq!(places(&project, "in_memory", "a.py"), ["a.py:1"]);
+        assert_eq!(places(&project, "print_usage", "a.sh"), ["a.sh:1"]);
     }
 
     #[test]
