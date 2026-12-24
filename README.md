@@ -2,7 +2,7 @@
 
 Understand the code that your agents wrote. code-tutor is a desktop app that teaches you a codebase in short lessons, with the code open beside them.
 
-![Lesson 1 about code-tutor itself. On the left, a diagram of its five main parts with a sentence for each. On the right, the code, with step 1 of the lesson marked.](docs/pictures/whole-picture.webp)
+![Lesson 1 about code-tutor itself. On the left, a diagram of its main parts with a sentence for each. On the right, the code, with step 1 of the lesson marked.](docs/pictures/whole-picture.webp)
 
 Agents can write, review and test code, but you still answer for it. You don't have to read every line for that. You need the whole picture, how the main parts work together, and why the critical ones are the way they are. A course teaches that, and you ask about the details you want to know.
 

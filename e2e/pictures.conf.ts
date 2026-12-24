@@ -35,11 +35,12 @@ export const config: WebdriverIO.Config = {
     writeFileSync(join(run, "state/agents.toml"), `default = "${agent}"\n`);
     writeFileSync(join(run, "notes/background.txt"), "Knows well: Java, SQL\nKnows a bit: TypeScript\nNew to them: Rust\n");
     const commit = execFileSync("git", ["rev-parse", change], { cwd: root, encoding: "utf8" }).trim();
-    execFileSync("git", ["clone", "--quiet", root, project]);
+    mkdirSync(project);
     const git = (...args: string[]) => execFileSync("git", args, { cwd: project });
-    git("remote", "remove", "origin"); // Its branches would count as what the change is compared with.
+    git("init", "--quiet", "--initial-branch=main");
+    git("fetch", "--quiet", root, commit); // Only this commit: other branches would be offered as changes too.
     git("switch", "--quiet", "--create", "whole-picture", commit);
-    git("branch", "--force", "main", `${commit}~1`);
+    git("branch", "main", `${commit}~1`);
   },
   afterTest: undefined,
 };
