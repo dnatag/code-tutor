@@ -114,9 +114,11 @@ impl Desktop {
     pub async fn move_course<R: Runtime>(&self, app: &AppHandle<R>, from: &Path, to: &Path) -> Result<()> {
         let mut open = self.open.lock().await;
         close(&mut open).await?;
+        let project = self.library.check_move(from, to).await?;
+        // Before the course, because only this can be done again when the other fails.
+        self.changes().await.move_project(from, project.root()).await?;
         self.library.move_course(from, to).await?;
         let place = self.place(to)?;
-        self.changes().await.move_project(from, place.project.root()).await?;
         *open = Opened::Project(self.tutor_for(app, place.clone()).await?, place);
         Ok(())
     }

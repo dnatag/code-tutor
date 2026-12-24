@@ -70,6 +70,11 @@ function showContents(shown: boolean) {
   // Nothing is written meanwhile, because they may change several things.
   if (wasShown !== shown && !change) tellChoosing(shown);
   drawNext();
+  // The button that they used may have gone.
+  const held = document.activeElement;
+  if (wasShown !== shown && (!held || held === document.body || held.closest("[hidden]"))) {
+    $(shown ? "contents-title" : "to-lessons").focus();
+  }
 }
 
 const currentStep = () => (open ? nextStep({ ...course, offers: overview?.offers.length }, open) : null);

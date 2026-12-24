@@ -12,6 +12,9 @@ const LANGUAGE: &str = "course";
 const BEFORE_WHY: &str = " | ";
 /// Begins a lesson that isn't in the course but could be. Agents that remember an older list use the second one.
 const OFFERED: [&str; 2] = ["more:", "left out:"];
+const SKIPPED: &str = "SKIPPED:";
+const KNOWN: &str = "KNOWN:";
+const REFUSED: [&str; 2] = [SKIPPED, KNOWN];
 /// How agents say that there is nothing to add.
 const NOTHING: [&str; 5] = ["", "nothing", "none", "nothing else", "nothing more"];
 /// Begins an idea that the project relies on.
@@ -290,6 +293,7 @@ enum Below {
     Lessons,
     Offers,
     Ideas,
+    Refused,
 }
 
 fn is_nothing(part: &str) -> bool {
@@ -332,6 +336,11 @@ pub(crate) fn split(text: &str, finished: bool) -> (String, Option<Outline>) {
         }
         let idea = after_word(&line, &IDEA);
         let part = offered(&line);
+        if let Some(refused) = after_word(&line, &REFUSED) {
+            // Copied from what the agent was told.
+            below = if refused.is_empty() { Below::Refused } else { Below::Lessons };
+            continue;
+        }
         below = match (idea, part) {
             (Some(""), _) => Below::Ideas,
             (_, Some("")) => Below::Offers,
@@ -356,6 +365,9 @@ pub(crate) fn split(text: &str, finished: bool) -> (String, Option<Outline>) {
             }
             continue;
         }
+        if below == Below::Refused {
+            continue;
+        }
         let chosen = Chosen::read(&line);
         if !chosen.title.is_empty() && !outline.lessons.iter().any(|other| same(&other.title, &chosen.title)) {
             outline.lessons.push(chosen);
@@ -373,7 +385,7 @@ fn goes_on<'a>(after: impl Iterator<Item = &'a str>, finished: bool) -> bool {
     if next.starts_with('#') {
         return false;
     }
-    if offered(&next).is_some() || after_word(&next, &IDEA).is_some() || !title_and_why(&next).1.is_empty() {
+    if after_word(&next, &[OFFERED, IDEA, REFUSED].concat()).is_some() || !title_and_why(&next).1.is_empty() {
         return true;
     }
     match after.iter().find(|line| line.starts_with(FENCE) || line.starts_with('#')) {
@@ -463,6 +475,21 @@ fn planned(chosen: Chosen, titles: &[String], offers: &mut Vec<Offer>, has_talk:
     Planned { why, angle, builds_on, prepared, ..Planned::new(id, title) }
 }
 
+/// Gives lessons in an answer the titles that they have by now.
+pub(crate) fn rename(lessons: &mut [Chosen], renamed: &[(String, String)]) {
+    for (old, new) in renamed {
+        for lesson in lessons.iter_mut().filter(|lesson| same(&lesson.title, old)) {
+            lesson.title.clone_from(new);
+        }
+    }
+}
+
+/// Offers the lessons that an agent left out of the course, because it may have forgotten them.
+pub(crate) fn keep_left_out(offers: &mut Vec<Offer>, mut left_out: Vec<Offer>) {
+    left_out.retain(|lesson| !offers.iter().any(|offer| same(&offer.title, &lesson.title)));
+    offers.splice(0..0, left_out);
+}
+
 /// Takes the lessons out of a list that the learner has taken off the course.
 pub(crate) fn leave_refused(lessons: &mut Vec<Chosen>, offers: &[Offer]) {
     let refused = |title: &str| offers.iter().any(|offer| offer.refused.is_some() && same(&offer.title, title));
@@ -480,7 +507,11 @@ pub(crate) fn extend(
     for chosen in lessons {
         if let Some(unnamed) = course.iter_mut().find(|lesson| lesson.title.is_empty()) {
             (unnamed.title, unnamed.angle, unnamed.why) = (chosen.title, chosen.angle, chosen.why);
-        } else if !course.iter().any(|lesson| same(&lesson.title, &chosen.title)) {
+        } else if let Some(lesson) = course.iter_mut().find(|lesson| same(&lesson.title, &chosen.title)) {
+            if lesson.why.is_empty() {
+                (lesson.angle, lesson.why) = (chosen.angle.or(lesson.angle), chosen.why);
+            }
+        } else {
             course.push(planned(chosen, titles, offers, &has_talk));
         }
     }
@@ -534,8 +565,8 @@ impl Offer {
     pub(crate) fn line(&self, course: &[Planned]) -> String {
         let word = match self.refused {
             None => "MORE:",
-            Some(Refusal::Skipped) => "SKIPPED:",
-            Some(Refusal::Known) => "KNOWN:",
+            Some(Refusal::Skipped) => SKIPPED,
+            Some(Refusal::Known) => KNOWN,
         };
         format!("{word} {}", line(&self.title, self.angle, &self.why, &self.builds_on, course))
     }
@@ -745,6 +776,9 @@ mod tests {
         assert_eq!(names, ["Mutexes", "Locks"]);
         assert_eq!(split_all("```course\nOne\nIDEA: nothing\n```").1.unwrap().ideas, Some(vec![]));
 
+        let text = "```course\nOne\nSKIPPED: Two | x\nThree\n\nKNOWN:\nFour\n```\nDone";
+        assert_eq!(split_all(text), ("Done".into(), list(&["One", "Three"])));
+
         let text = "```course\n## Lessons\nOne\n**IDEA:** **Locks** | x\n**MORE:** **Two** | y\nMORE: two\n```";
         let outline = split_all(text).1.unwrap();
         assert_eq!((outline.lessons, outline.offers), (chosen(&[("One", "")]), Some(chosen(&[("Two", "y")]))));
@@ -785,6 +819,7 @@ mod tests {
         let mut offers = Vec::new();
         let all = titles(&course);
         offer(&mut offers, &course, &all, outline.offers, true);
+        keep_left_out(&mut offers, vec!["four".into()]);
         course.swap(0, 1);
         assert_eq!(
             told(&course, &offers),

@@ -176,8 +176,8 @@ struct State {
     profile: Profile,
     /// How the last search for lessons ended.
     search: Search,
-    /// How often the learner has changed the list of lessons. An answer that began before the last time doesn't know
-    /// what they chose.
+    /// How often the list of lessons has changed, by the learner or by an answer. An answer that began before the last
+    /// time doesn't know it.
     choices: usize,
     /// Whether the learner has the list of lessons open.
     choosing: bool,
@@ -206,6 +206,8 @@ struct Turn {
     choices: usize,
     /// The lessons when it began, which are those that the agent's numbers are about.
     titles: Vec<String>,
+    /// Titles that a check has corrected since it began, from the old to the new one.
+    renamed: Vec<(String, String)>,
     cancelled: bool,
     /// What the agent answers when it is asked for better diagrams. The learner doesn't see it.
     redrawn: Option<Answer>,
@@ -248,16 +250,27 @@ impl State {
     /// Takes over the course in the answer to a conversation, if it is new. True when that changed something.
     fn take_course(&mut self, id: &str) -> bool {
         let Some(turn) = self.turns.get_mut(id) else { return false };
-        let Some(outline) = turn.answer.course().filter(|outline| turn.course.as_ref() != Some(outline)) else {
+        let Some(mut outline) = turn.answer.course().filter(|outline| turn.course.as_ref() != Some(outline)) else {
             return false;
         };
         turn.course = Some(outline.clone());
+        course::rename(&mut outline.lessons, &turn.renamed);
         let numbered = match outline.lessons.as_slice() {
-            [] => turn.titles.clone(),
-            lessons => lessons.iter().map(|lesson| lesson.title.clone()).collect(),
+            lessons if id != SEARCH && !lessons.is_empty() => {
+                lessons.iter().map(|lesson| lesson.title.clone()).collect()
+            }
+            _ => turn.titles.clone(),
         };
         let is_late = turn.choices != self.choices;
-        self.revise_course(id, outline, &numbered, is_late)
+        let before = course::told(&self.saved.course, &self.saved.offers);
+        let revised = self.revise_course(id, outline, &numbered, is_late);
+        if before != course::told(&self.saved.course, &self.saved.offers) {
+            self.choices += 1;
+            if let Some(turn) = self.turns.get_mut(id).filter(|_| !is_late) {
+                turn.choices = self.choices; // It knows its own list.
+            }
+        }
+        revised
     }
 
     /// Takes over a list from an answer. `numbered` are the lessons that its numbers are about, and `is_late` says that
@@ -302,7 +315,7 @@ impl State {
         course::offer(offers, course, numbered, outline.offers, asked);
         // The agent may have forgotten them, so the learner can add them again.
         let is_same = replaces && left_out.is_empty();
-        offers.splice(0..0, left_out);
+        course::keep_left_out(offers, left_out);
         if id == ahead::PLAN || course.len() > 1 {
             *planned = Some(true);
         }
@@ -332,6 +345,7 @@ impl State {
             course: None,
             choices: self.choices,
             titles: course::titles(&self.saved.course),
+            renamed: Vec::new(),
             cancelled: false,
             redrawn: None,
             checked: None,
@@ -821,6 +835,7 @@ impl Shared {
             }
             let (ahead, worked, planned) =
                 (state.is_ahead(id), problem.is_none(), turn.course.is_some() && !turn.cancelled);
+            let dropped = state.is_dropped(id);
             let rebuilt = state.saved.replaced.as_ref().filter(|replaced| replaced.lesson.id == id);
             let new_course = worked && rebuilt.is_some_and(|replaced| replaced.course.is_some());
             let failed_again = !worked && rebuilt.is_some();
@@ -845,7 +860,7 @@ impl Shared {
             let id = id.as_str();
             if failed_again && turn.cancelled {
                 // They stopped it themselves, so there is nothing to explain.
-            } else if ahead::is_hidden(id) || (ahead && !worked) {
+            } else if ahead::is_hidden(id) || (ahead && !worked) || (dropped && !state.is_offered(id)) {
                 // Nobody has seen it, so a lesson that didn't work is as good as new.
                 state.saved.talks.retain(|talk| talk.id != id);
                 for lesson in state.saved.course.iter_mut().filter(|lesson| lesson.id == id) {
@@ -860,7 +875,8 @@ impl Shared {
             // failure the learner's next step tries again, because trying at once could go on forever.
             let go_on = match id {
                 ahead::PLAN => planned && state.saved.course.len() > 1,
-                _ => worked || state.is_offered(id), // The learner took it off while it was being written.
+                SEARCH => !turn.cancelled, // The next lesson doesn't need what it found.
+                _ => worked || dropped,
             };
             (if go_on { state.begin_ahead() } else { None }, new_course, failed_again, check)
         };

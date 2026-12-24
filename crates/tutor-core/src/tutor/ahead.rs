@@ -26,11 +26,10 @@ pub(super) struct Begun {
 
 /// Removes what was being written when the app stopped.
 pub(super) fn forget_unfinished(saved: &mut Saved) {
-    let Saved { course, talks, offers, .. } = saved;
+    let Saved { course, talks, .. } = saved;
     talks.retain(|talk| {
-        let prepared = course.iter().any(|lesson| lesson.id == talk.id && lesson.prepared)
-            || offers.iter().any(|offer| offer.id == talk.id);
-        !is_hidden(&talk.id) && !(prepared && talk.messages.len() < 2)
+        let is_opened = course.iter().any(|lesson| lesson.id == talk.id && !lesson.prepared);
+        !is_hidden(&talk.id) && (is_opened || talk.lines.is_some() || talk.messages.len() >= 2)
     });
     for lesson in course {
         lesson.prepared &= talks.iter().any(|talk| talk.id == lesson.id);
@@ -40,10 +39,16 @@ pub(super) fn forget_unfinished(saved: &mut Saved) {
 impl State {
     /// Whether a conversation is one the learner hasn't opened.
     pub fn is_ahead(&self, id: &str) -> bool {
-        is_hidden(id) || self.is_offered(id) || self.planned(id).is_some_and(|lesson| lesson.prepared)
+        is_hidden(id) || self.is_dropped(id) || self.planned(id).is_some_and(|lesson| lesson.prepared)
     }
 
-    /// Whether a lesson isn't in the course. It may have been written before the learner took it off.
+    /// Whether this is a lesson that the learner took off the course. While it is being written, it may already be back
+    /// under another id.
+    pub fn is_dropped(&self, id: &str) -> bool {
+        !is_hidden(id) && self.planned(id).is_none() && self.talk(id).is_some_and(|talk| talk.lines.is_none())
+    }
+
+    /// Whether a lesson can be added to the course. It may have been written before the learner took it off.
     pub fn is_offered(&self, id: &str) -> bool {
         self.saved.offers.iter().any(|offer| offer.id == id)
     }
@@ -88,7 +93,7 @@ impl State {
         }
         self.saved.talks.push(Talk { id: PLAN.to_owned(), ..Talk::default() });
         self.begin(PLAN, String::new()).expect("the plan has a conversation and isn't being answered");
-        Some(Begun { id: PLAN.to_owned(), prompt: prompt::plan(&self.saved.course) })
+        Some(Begun { id: PLAN.to_owned(), prompt: prompt::plan(&self.saved.course, &self.saved.offers) })
     }
 
     /// The lesson that the learner opened last.

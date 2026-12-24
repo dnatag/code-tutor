@@ -157,8 +157,14 @@ impl State {
         };
         let text = apply(lesson, &mut corrections, has_code);
         if let Some(planned) = self.saved.course.iter_mut().find(|planned| planned.id == *id) {
+            let old = planned.title.clone();
             for correction in corrections.iter().filter(|correction| correction.applied) {
                 planned.title = planned.title.replace(&correction.says, &correction.instead);
+            }
+            if planned.title != old {
+                for turn in self.turns.values_mut() {
+                    turn.renamed.push((old.clone(), planned.title.clone()));
+                }
             }
         }
         if corrections.iter().any(|correction| correction.applied) {

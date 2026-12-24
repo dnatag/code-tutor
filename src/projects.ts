@@ -33,7 +33,9 @@ async function chooseFolder() {
 
 async function findAgain({ name, root }: Course) {
   const path = await askForFolder(`Where is ${name} now?`);
-  if (path) await leaveFor(api.moveCourse(root, path));
+  if (!path) return;
+  await leaveFor(api.moveCourse(root, path));
+  await reload(); // It may have moved although it couldn't be opened.
 }
 
 export const isFinished = ({ lessons }: Course) => lessons.length > 0 && lessons.every(({ done }) => done);

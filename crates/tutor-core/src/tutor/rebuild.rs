@@ -81,7 +81,9 @@ impl State {
         // When only one lesson is replaced, the learner may go on choosing others meanwhile.
         let (offers, ideas, planned) = if whole {
             let Saved { offers, ideas, planned, .. } = &mut self.saved;
-            (std::mem::take(offers), std::mem::take(ideas), planned.replace(false))
+            // What they took off stays off. It has no conversation any more, so it would be written anew.
+            let refused = offers.iter().filter(|offer| offer.refused.is_some()).cloned().collect();
+            (std::mem::replace(offers, refused), std::mem::take(ideas), planned.replace(false))
         } else {
             Default::default()
         };

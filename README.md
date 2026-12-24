@@ -29,7 +29,7 @@ Each lesson ends with a question for you. **Next lesson** finishes the one you a
 
 A course teaches the critical part of a project, not all of it. The agent suggests the lessons and says why each one is there, for example **Risk** or **Hard to change**. You decide: move the lessons that you haven't opened, take off those that you don't need, and add others from **More to choose from**. **I know this** also tells the agent to build on it without explaining it; **Skip** only says that you don't want it. A lesson says which others it builds on. To find lessons about something else, type what you want to understand and click **Find lessons**. The agent looks in the code and suggests some; nothing joins the course until you add it. What you take off stays in the list, so you can bring them back.
 
-An agent can be wrong about your code, so each lesson is checked while you read. One new session looks for mistakes, and another has to agree before a correction goes into the lesson. The line under the lesson says what was corrected and why. This finds many mistakes, not all of them, so the links to the code are still the proof.
+An agent can be wrong about your code, so each lesson is checked while you read. One new session looks for mistakes, and another has to agree before a correction goes into the lesson. The line under the lesson’s title says what was corrected and why. This finds many mistakes, not all of them, so the links to the code are still the proof.
 
 The round arrow at the top writes the open lesson, or the whole course, again from the code as it is now. The old version goes only when the new one is complete. Your questions about the code stay, unless you start the whole course again.
 

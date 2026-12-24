@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 use ts_rs::TS;
+use uuid::Uuid;
 
 use super::ahead::{Begun, SEARCH};
 use super::{State, Tutor};
@@ -49,7 +50,10 @@ impl State {
     fn add(&mut self, id: &str) -> Result<()> {
         let at = self.saved.offers.iter().position(|offer| offer.id == id).ok_or(Error::NoLesson)?;
         self.choices += 1;
-        let Offer { id, title, angle, why, builds_on, .. } = self.saved.offers.remove(at);
+        let Offer { mut id, title, angle, why, builds_on, .. } = self.saved.offers.remove(at);
+        if self.turns.contains_key(&id) {
+            id = Uuid::new_v4().to_string(); // It was stopped when they took it off, and is written anew.
+        }
         let prepared = self.talk(&id).is_some();
         self.saved.course.push(Planned { angle, why, builds_on, prepared, ..Planned::new(id, title) });
         Ok(())

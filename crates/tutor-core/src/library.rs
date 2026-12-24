@@ -104,15 +104,22 @@ impl Library {
         removed.delete().await
     }
 
+    /// Whether [`Self::move_course`] can do this. Returns the project in its new folder.
+    pub async fn check_move(&self, from: &Path, to: &Path) -> Result<Project> {
+        let project = Project::open(to)?;
+        self.course_at(from).await?;
+        if project.root() != from && self.course_at(project.root()).await.is_ok() {
+            return Err(Error::HasCourse(project.name()));
+        }
+        Ok(project)
+    }
+
     /// Continues the course of a project whose folder is now at `to`. Links in what was said lead there too.
     pub async fn move_course(&self, from: &Path, to: &Path) -> Result<()> {
-        let project = Project::open(to)?;
+        let project = self.check_move(from, to).await?;
         let (file, mut saved) = self.course_at(from).await?;
         if project.root() == saved.root {
             return Ok(());
-        }
-        if self.course_at(project.root()).await.is_ok() {
-            return Err(Error::HasCourse(project.name()));
         }
         // Its notes would be taken for those of the course that comes here, and be cleared later.
         if let Some(removed) = self.removed_at(project.root()).await? {

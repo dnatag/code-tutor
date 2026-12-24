@@ -934,3 +934,105 @@ async fn a_check_can_be_done_again_after_closing_failed() {
     allow(0o700);
     assert_eq!(app.tutor.conversation("lesson").check, Some(FactCheck::Missing { problem: None }));
 }
+
+/// Lets the agent send the answers that it holds back.
+async fn let_go(app: &mut App) {
+    let lines = Lines { path: "src/lib.rs".into(), start: 2, end: 2, quote: "    a + b".into(), ..Lines::default() };
+    let thread =
+        app.tutor.explain(lines, &Question::Own("let go".into()), Some("lesson")).await.expect("it can be asked");
+    app.answer(&thread.id).await;
+}
+
+#[tokio::test]
+async fn a_plan_and_a_chat_keep_each_others_lessons() {
+    let all = |titles: Vec<String>| {
+        let mut titles = titles;
+        titles.sort();
+        assert_eq!(titles, ["How are prices rounded?", "What does add do?", "Who calls add?"]);
+    };
+    let planning = |tutor: &Tutor| tutor.overview().planning;
+
+    let mut app = App::new("--held-plan").await;
+    app.start().await;
+    app.until("the plan", planning).await;
+    // The agent has the plan's request before the chat's.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    app.say("lesson", "add a lesson about rounding").await;
+    let_go(&mut app).await;
+    app.settled().await;
+    all(titles(&app));
+
+    let mut app = App::new("--held-plan").await;
+    app.start().await;
+    app.until("the plan", planning).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    app.tutor.say("lesson", "hold a lesson about rounding").await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let_go(&mut app).await;
+    app.answer("lesson").await;
+    app.settled().await;
+    all(titles(&app));
+}
+
+#[tokio::test]
+async fn a_lesson_that_the_agent_takes_off_is_offered_once() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    let offer = app.tutor.overview().offers[0].id.clone();
+    app.tutor.add_lesson(&offer).await.unwrap();
+    app.say("lesson", "take the README out").await;
+    let offers: Vec<_> = app.tutor.overview().offers.into_iter().map(|offer| offer.title).collect();
+    assert_eq!(offers, ["What is in the README?"]);
+}
+
+#[tokio::test]
+async fn a_lesson_that_comes_back_while_it_is_stopped_is_written_anew() {
+    let mut app = App::new("--slow-lesson --slow-cancel").await;
+    app.start().await;
+    let writing = |tutor: &Tutor| {
+        let course = tutor.overview().course;
+        let live = course.get(1).and_then(|lesson| tutor.conversation(&lesson.id).live);
+        live.is_some_and(|live| !live.text.is_empty())
+    };
+    app.until("the second lesson", writing).await;
+    app.tutor.choose_lessons(true);
+    let second = app.tutor.overview().course[1].id.clone();
+    app.tutor.refuse_lesson(&second, Refusal::Skipped).await.unwrap();
+    app.tutor.add_lesson(&second).await.unwrap();
+    let again = app.tutor.overview().course[1].id.clone();
+    assert_ne!(again, second);
+    app.tutor.choose_lessons(false);
+    app.until("it to be written again", writing).await;
+    assert_eq!(app.tutor.overview().course[1].id, again);
+    assert!(app.tutor.conversation(&second).messages.is_empty());
+}
+
+#[tokio::test]
+async fn the_next_lesson_is_written_after_a_failed_search() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    app.tutor.choose_lessons(true);
+    let overview = app.tutor.overview();
+    app.tutor.refuse_lesson(&overview.course[1].id, Refusal::Skipped).await.unwrap();
+    app.tutor.add_lesson(&overview.offers[0].id).await.unwrap();
+    app.tutor.find_lessons("say nothing").unwrap();
+    app.tutor.choose_lessons(false);
+    app.until("the next lesson", |tutor| tutor.overview().course[1].progress == Progress::Ready).await;
+    assert!(matches!(app.tutor.overview().search, Search::Failed(_)));
+}
+
+#[tokio::test]
+async fn a_new_course_leaves_out_what_the_learner_took_off() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    let second = app.tutor.overview().course[1].id.clone();
+    app.tutor.refuse_lesson(&second, Refusal::Known).await.unwrap();
+    app.tutor.rebuild_course().await.unwrap();
+    app.answer("lesson").await;
+    app.until("the plan", |tutor| tutor.overview().planned).await;
+    assert_eq!(titles(&app), ["What does add do?"]);
+    assert!(app.tutor.overview().offers.iter().any(|offer| offer.refused == Some(Refusal::Known)));
+}
