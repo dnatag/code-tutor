@@ -19,7 +19,12 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::overview,
-            commands::recent_projects,
+            commands::courses,
+            commands::remove_course,
+            commands::bring_course_back,
+            commands::move_course,
+            commands::close_project,
+            commands::background,
             commands::open_project,
             commands::files,
             commands::definitions,

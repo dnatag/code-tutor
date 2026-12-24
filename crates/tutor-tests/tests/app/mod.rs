@@ -78,6 +78,13 @@ impl App {
         (self.tutor, self.events) = open(&self.folder, self.options).await;
     }
 
+    /// Opens another folder beside the project.
+    pub async fn reopen_at(&mut self, folder: &str) {
+        let project = Project::open(&self.path(folder)).unwrap();
+        (self.tutor, self.events) =
+            open_project(&self.folder, self.options, project, Store::new(self.state_folder())).await;
+    }
+
     /// Opens a frozen change in place of the project.
     pub async fn open_change(&mut self, id: &str) {
         self.tutor.close().await.unwrap();

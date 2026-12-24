@@ -56,6 +56,10 @@ pub enum Error {
     BackgroundTooLong(usize),
     #[error("That conversation no longer exists")]
     NoConversation,
+    #[error("There is no course on {0}")]
+    NoCourse(String),
+    #[error("{0} already has a course. Remove that one first, or choose another folder")]
+    HasCourse(String),
     #[error("That lesson is not in the course")]
     NoLesson,
     #[error("The lesson can't be removed")]

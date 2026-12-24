@@ -24,23 +24,28 @@ export function connectSettings(project: Overview) {
   draw();
   connectAssistants(() => overview, reloadSettings);
 
+  connectBackground($("background"), () => overview.background, saveBackground);
+  connectLayout();
+}
+
+/** Lets a button open the learner's background, to change it. */
+export function connectBackground(button: HTMLElement, now: () => string, save: (text: string) => Promise<void>) {
   const about = $<HTMLDialogElement>("about");
   const known = $<HTMLInputElement>("known");
-  $("background").onclick = () => {
-    known.value = overview.background;
+  button.onclick = () => {
+    known.value = now();
     about.showModal();
   };
   $("cancel").onclick = () => about.close();
   $<HTMLFormElement>("change").onsubmit = async (event) => {
     event.preventDefault();
     try {
-      await saveBackground(known.value);
+      await save(known.value);
     } catch (error) {
       report(error);
     }
     about.close(); // Also after a problem, whose message would be hidden behind the dialog.
   };
-  connectLayout();
 }
 
 function connectLayout() {
@@ -60,10 +65,10 @@ function connectLayout() {
     document.documentElement.style.setProperty("--lesson", `${width}vw`);
     localStorage.setItem("lesson", String(width));
   };
-  setWidth(Number(localStorage.getItem("lesson") ?? 32));
+  setWidth(Number(localStorage.getItem("lesson") ?? 36));
   divider.onpointerdown = (event) => {
     divider.setPointerCapture(event.pointerId);
-    divider.onpointermove = (move) => setWidth((move.clientX / innerWidth) * 100);
+    divider.onpointermove = (move) => setWidth(((move.clientX - $("rail").offsetWidth) / innerWidth) * 100);
   };
   divider.onpointerup = () => (divider.onpointermove = null);
   divider.onkeydown = (event) => {

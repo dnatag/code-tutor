@@ -31,6 +31,9 @@
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.5",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/literata": "^5.3.1",
     "@pierre/theme": "^2.1.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",

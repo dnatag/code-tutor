@@ -3,14 +3,18 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Emitter};
 use tokio::sync::{Mutex, OnceCell};
-use tutor_core::{AgentConfig, Changes, Error, Project, Result, Settings, Store, Tutor, installed_agents, shell_path};
+use tutor_core::{
+    AgentConfig, Changes, Error, Library, Project, Result, Settings, Store, Tutor, installed_agents, shell_path,
+};
 
 /// The event that carries every [`tutor_core::Event`] to the page.
 const EVENT: &str = "tutor";
 
 /// What the app holds while it runs: the folders it uses, and the open project.
 pub struct Desktop {
-    pub store: Store,
+    store: Store,
+    /// Every course, for the page that lists them.
+    pub library: Library,
     /// The learner's own choice of agents. The file may not exist.
     agents: PathBuf,
     notes: PathBuf,
@@ -36,11 +40,14 @@ impl Desktop {
     pub fn new(home: PathBuf) -> Self {
         let requested = env::args_os().nth(1).map(PathBuf::from).filter(|path| path.is_dir());
         let state = folder("CODE_TUTOR_STATE", home.join(".code-tutor-app"));
+        let notes = folder("CODE_TUTOR_NOTES", home.join(".code-tutor"));
+        let store = Store::new(state.clone());
         Self {
             agents: state.join("agents.toml"),
             changes: state.join("changes"),
-            store: Store::new(state),
-            notes: folder("CODE_TUTOR_NOTES", home.join(".code-tutor")),
+            library: Library::new(store.clone(), notes.clone()),
+            store,
+            notes,
             search_path: OnceCell::new(),
             open: Mutex::new(requested.map_or(Opened::Nothing, Opened::Requested)),
         }
@@ -70,6 +77,24 @@ impl Desktop {
     /// Opens a project in place of the current one, which stays open if this fails.
     pub async fn open(&self, app: &AppHandle, path: &Path) -> Result<()> {
         self.replace(app, Project::open(path)?, self.store.clone()).await
+    }
+
+    /// Closes the project and leaves nothing open.
+    pub async fn leave(&self) -> Result<()> {
+        let mut open = self.open.lock().await;
+        if let Opened::Project(tutor) = &*open {
+            tutor.close().await?;
+        }
+        *open = Opened::Nothing;
+        Ok(())
+    }
+
+    /// Saves what the learner knows, and tells the open project if there is one.
+    pub async fn use_background(&self, text: &str) -> Result<String> {
+        match &*self.open.lock().await {
+            Opened::Project(tutor) => tutor.use_background(text).await,
+            Opened::Requested(_) | Opened::Nothing => self.library.use_background(text).await,
+        }
     }
 
     /// Opens the lesson about a frozen change in place of the project.
@@ -102,9 +127,14 @@ impl Desktop {
         {
             eprintln!("{error}"); // The window has gone, so there is nowhere else to say it.
         }
+        if let Err(error) = self.library.forget_removed().await {
+            eprintln!("{error}");
+        }
     }
 
     async fn tutor_for(&self, app: &AppHandle, project: Project, store: Store) -> Result<Tutor> {
+        // The project may have had a course that was just removed, and must start afresh.
+        self.library.forget_removed().await?;
         let search_path = self.search_path().await;
         let custom = env::var("CODE_TUTOR_AGENT").ok();
         // Read for every project that is opened, so a change to the file doesn't need a restart.

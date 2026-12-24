@@ -4,6 +4,8 @@
 mod app;
 #[cfg(test)]
 mod changes;
+#[cfg(test)]
+mod library;
 
 use std::fs;
 

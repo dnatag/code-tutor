@@ -1,4 +1,4 @@
-// Says under a lesson whether its facts were checked, and what was wrong.
+// Says in a lesson whether its facts were checked, and what was wrong.
 import { api, type FactCheck } from "./api";
 import { make, report } from "./dom";
 
@@ -19,7 +19,12 @@ export function factCheckOf(lesson: string, check: FactCheck): HTMLElement {
     return row;
   }
   const { corrections } = check;
-  if (!corrections.length) return make("div", "check", "Checked against the code. No mistakes found.");
+  if (!corrections.length) {
+    const right = make("div", "check right");
+    right.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>';
+    right.append("Checked against the code");
+    return right;
+  }
   const all = make("details", "check");
   const many = corrections.length === 1 ? "1 correction" : `${corrections.length} corrections`;
   all.append(make("summary", "", `Checked against the code, with ${many}`));

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, $$, browser, expect } from "@wdio/globals";
-import { reload } from "./page";
+import { lookAt, reload } from "./page";
 
 describe("a course", () => {
   it("asks what the learner knows and starts lesson 1", async () => {
@@ -12,7 +12,7 @@ describe("a course", () => {
     expect(await $("#unprotected").isDisplayed()).toBe(process.platform !== "darwin");
     await $("#knows").setValue("Python");
     await $("#start").click();
-    await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?");
+    await expect($("#talk h1")).toHaveText("What does add do?");
     await expect($("#welcome")).not.toBeDisplayed();
   });
 
@@ -27,9 +27,18 @@ describe("a course", () => {
     await expect($("#talk .check")).toHaveText(expect.stringContaining("Checked against the code"));
   });
 
+  it("shows the steps beside their code", async () => {
+    await expect($(".row .waypoint.here")).toHaveText("1"); // The first step is there from the start.
+    await expect($(".journey > .here .title")).toHaveText("Add them.");
+    await $('[data-line="1"] b').click();
+    await $(".row .waypoint").click();
+    await expect($(".row.marked")).toHaveAttribute("data-line", "2");
+    await lookAt("lesson");
+  });
+
   it("opens the code that a lesson links to", async () => {
     await $("#talk a.file").click();
-    await expect($("#open")).toHaveText("src/lib.rs");
+    await expect($("#path")).toHaveText("src/lib.rs");
     await expect($(".row.marked code")).toHaveText("a + b");
     await expect($$(".row.marked code span")).toBeElementsArrayOfSize({ gte: 3 }); // Coloured.
   });
@@ -101,13 +110,13 @@ describe("a course", () => {
     await $("#open").click();
     await $("#search").setValue("readme");
     await $(".choice=README.md").click();
-    await expect($("#open")).toHaveText("README.md");
+    await expect($("#path")).toHaveText("README.md");
   });
 
   it("goes to the next lesson", async () => {
     await expect($("#next")).toHaveText("Next lesson: Who calls add?");
     await $("#next").click();
-    await expect($("#talk h1")).toHaveText("Lesson 2: Who calls add?");
+    await expect($("#talk h1")).toHaveText("Who calls add?");
     await expect($("#where")).toHaveText("Lesson 2 of 2");
     await expect($("#next")).toHaveText("Finish this lesson");
   });
@@ -128,12 +137,13 @@ describe("a course", () => {
     await expect($("#lessons li:first-child i")).toHaveText("Every price goes through it.");
     await expect($$("#parts li")).toHaveText(["The README. It only says what the shop is."]);
     await browser.saveScreenshot("e2e/output/contents.png");
+    await lookAt("contents");
     await expect($("#talk")).not.toBeDisplayed();
   });
 
   it("goes back to an earlier lesson and asks there", async () => {
     await $("#lessons li:first-child button").click();
-    await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?");
+    await expect($("#talk h1")).toHaveText("What does add do?");
     await $("#reply").setValue("One more question");
     await $("#say .send").click();
     await browser.waitUntil(async () => (await $$("#talk .you").length) === 4);
@@ -142,7 +152,7 @@ describe("a course", () => {
 
   it("keeps everything when the page is opened again", async () => {
     await reload();
-    await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?"); // The lesson that was open.
+    await expect($("#talk h1")).toHaveText("What does add do?"); // The lesson that was open.
     await $("#talk a.file").click();
     await expect($$(".thread .you")).toHaveText(["Why fold?", "Why a brace?"]);
     await expect($(".thread .changed")).not.toExist();
@@ -208,6 +218,7 @@ describe("a course", () => {
     await $('[data-line="1"] b').click();
     await $("#explain").click();
     await browser.saveScreenshot("e2e/output/asking.png");
+    await lookAt("asking");
     await $("#asking").$("button=Diagram").click();
     await expect($$(".thread .step")).toBeElementsArrayOfSize(10);
     await expect($(".thread .names:last-child")).toHaveText(expect.stringContaining("Database"));
@@ -226,7 +237,7 @@ describe("a course", () => {
     await browser.saveScreenshot("e2e/output/rebuild.png");
     await $("#rebuild-lesson").click();
     await browser.waitUntil(async () => (await $$("#talk .you").length) === 1);
-    await expect($("#talk h1")).toHaveText(expect.stringContaining("Lesson 1"));
+    await expect($("#talk h1")).toHaveText("What does add do?");
     await expect($("#where")).toHaveText("Lesson 1 of 3");
     await $("#talk a.file").click();
     await expect($(".row.marked")).toExist();
@@ -237,7 +248,7 @@ describe("a course", () => {
     await $("#rebuild").click();
     await $("#rebuild-course").click();
     await expect($("#where")).toHaveText("Lesson 1 of 2");
-    await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?");
+    await expect($("#talk h1")).toHaveText("What does add do?");
     await expect($("#ahead")).toHaveText("Lesson 2 is ready");
   });
 });

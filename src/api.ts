@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { ChangeInfo } from "./bindings/ChangeInfo";
 import type { ChangeLesson } from "./bindings/ChangeLesson";
 import type { ChangeList } from "./bindings/ChangeList";
+import type { Course } from "./bindings/Course";
 import type { Conversation } from "./bindings/Conversation";
 import type { Definition } from "./bindings/Definition";
 import type { Diagram } from "./bindings/Diagram";
@@ -19,7 +20,6 @@ import type { Numbers } from "./bindings/Numbers";
 import type { Overview } from "./bindings/Overview";
 import type { Progress } from "./bindings/Progress";
 import type { Question } from "./bindings/Question";
-import type { RecentProject } from "./bindings/RecentProject";
 import type { Source } from "./bindings/Source";
 import type { Sequence } from "./bindings/Sequence";
 import type { SourceFile } from "./bindings/SourceFile";
@@ -27,12 +27,20 @@ import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
 export type { AgentOptions, ChangeInfo, ChangeLesson, Diagram, FactCheck, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Source };
-export type { Conversation, Definition, Lesson, Lines, Overview, Progress, Question, RecentProject, SourceFile, Thread };
+export type { Conversation, Course, Definition, Lesson, Lines, Overview, Progress, Question, SourceFile, Thread };
 
 export const api = {
   /** The open project, or null when there is none. */
   overview: () => invoke<Overview | null>("overview"),
-  recentProjects: () => invoke<RecentProject[]>("recent_projects"),
+  /** Every course on this computer, last used first. */
+  courses: () => invoke<Course[]>("courses"),
+  /** Takes a course off the list. It can come back until a project is opened or the app closes. */
+  removeCourse: (root: string) => invoke<void>("remove_course", { root }),
+  bringCourseBack: () => invoke<void>("bring_course_back"),
+  /** Continues a course whose project is now in the folder `to`, and opens it. */
+  moveCourse: (from: string, to: string) => invoke<void>("move_course", { from, to }),
+  closeProject: () => invoke<void>("close_project"),
+  background: () => invoke<string>("background"),
   openProject: (path: string) => invoke<void>("open_project", { path }),
   files: () => invoke<string[]>("files"),
   /** Where a name in the file `from` is defined, the likeliest place first. */

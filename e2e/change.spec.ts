@@ -47,7 +47,7 @@ describe("a change", () => {
 
   it("opens the changed code from a box", async () => {
     await $(".diagram .part.changed").click();
-    await expect($("#open")).toHaveText("src/lib.rs");
+    await expect($("#path")).toHaveText("src/lib.rs");
     await expect($(".row.removed code")).toHaveText("a + b");
     await expect($(".row.added code")).toHaveText("a.saturating_add(b)");
     await $("#hop").click();
@@ -67,7 +67,7 @@ describe("a change", () => {
     await $("#place").click();
     await expect($("#files")).toHaveText(expect.stringContaining("Not in the lesson (1)"));
     await $("#files a.added").click();
-    await expect($("#open")).toHaveText("src/receipt.rs");
+    await expect($("#path")).toHaveText("src/receipt.rs");
     await expect($("#hop")).toHaveText("New file");
   });
 

@@ -13,6 +13,7 @@ mod definitions;
 mod diagram;
 mod environment;
 mod error;
+mod library;
 mod notes;
 mod project;
 mod prompt;
@@ -29,10 +30,11 @@ pub use definitions::Definition;
 pub use diagram::{Arrow, BoxState, Diagram, DiagramBox, Flowchart, Part, Sequence, Step};
 pub use environment::shell_path;
 pub use error::{Error, Result};
+pub use library::{Course, CourseLesson, Library};
 pub use project::{Project, SourceFile};
 pub use prompt::Question;
 pub use sandbox::can_sandbox;
-pub use store::{Lines, Message, RecentProject, Speaker, Store};
+pub use store::{Lines, Message, Speaker, Store};
 pub use tutor::{
     AgentOptions, Answering, Choice, Conversation, Correction, Event, FactCheck, Overview, Setting, Settings, Thread,
     Tutor,

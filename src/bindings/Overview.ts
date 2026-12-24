@@ -9,6 +9,10 @@ import type { Thread } from "./Thread";
  */
 export type Overview = { name: string, 
 /**
+ * The project's folder, with forward slashes, as in links.
+ */
+root: string, 
+/**
  * Empty until the learner starts.
  */
 course: Array<Lesson>, 

@@ -4,8 +4,8 @@ use std::path::Path;
 
 use tauri::{AppHandle, State};
 use tutor_core::{
-    AgentOptions, ChangeList, Conversation, Definition, Lines, Overview, Question, RecentProject, Result, Source,
-    SourceFile, Thread,
+    AgentOptions, ChangeList, Conversation, Course, Definition, Lines, Overview, Question, Result, Source, SourceFile,
+    Thread,
 };
 
 use crate::desktop::Desktop;
@@ -16,8 +16,41 @@ pub async fn overview(app: AppHandle, desktop: State<'_, Desktop>) -> Result<Opt
 }
 
 #[tauri::command]
-pub async fn recent_projects(desktop: State<'_, Desktop>) -> Result<Vec<RecentProject>> {
-    desktop.store.recent().await
+pub async fn courses(desktop: State<'_, Desktop>) -> Result<Vec<Course>> {
+    desktop.library.courses().await
+}
+
+/// Takes a course off the list, until a project is opened or the app closes. Then it is deleted.
+#[tauri::command]
+pub async fn remove_course(desktop: State<'_, Desktop>, root: &str) -> Result<()> {
+    desktop.leave().await?;
+    desktop.library.remove(Path::new(root)).await
+}
+
+/// Undoes the last removal.
+#[tauri::command]
+pub async fn bring_course_back(desktop: State<'_, Desktop>) -> Result<()> {
+    desktop.library.bring_back().await
+}
+
+/// Continues a course in the folder where its project is now, and opens it.
+#[tauri::command]
+pub async fn move_course(app: AppHandle, desktop: State<'_, Desktop>, from: &str, to: &str) -> Result<()> {
+    desktop.leave().await?;
+    desktop.library.move_course(Path::new(from), Path::new(to)).await?;
+    desktop.open(&app, Path::new(to)).await
+}
+
+/// Closes the project, to go back to the list of courses.
+#[tauri::command]
+pub async fn close_project(desktop: State<'_, Desktop>) -> Result<()> {
+    desktop.leave().await
+}
+
+/// What the learner knows, also when no project is open.
+#[tauri::command]
+pub async fn background(desktop: State<'_, Desktop>) -> Result<String> {
+    desktop.library.background().await
 }
 
 #[tauri::command]
@@ -130,8 +163,8 @@ pub async fn choose_agent(
 }
 
 #[tauri::command]
-pub async fn use_background(app: AppHandle, desktop: State<'_, Desktop>, text: &str) -> Result<String> {
-    desktop.tutor(&app).await?.use_background(text).await
+pub async fn use_background(desktop: State<'_, Desktop>, text: &str) -> Result<String> {
+    desktop.use_background(text).await
 }
 
 /// Unfinished work in the project's repository, and the lessons about it.

@@ -4,5 +4,6 @@ import { defineConfig } from "vite";
 export default defineConfig({
   clearScreen: false,
   server: { port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**", "**/crates/**", "**/target/**"] } },
-  build: { target: "es2023" },
+  // The content security policy allows no fonts from data URLs.
+  build: { target: "es2023", assetsInlineLimit: 0 },
 });

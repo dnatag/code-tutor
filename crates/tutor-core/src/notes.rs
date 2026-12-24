@@ -15,13 +15,10 @@ pub(crate) async fn file_for(folder: &Path, project: &Project) -> Result<PathBuf
     let name = project.name();
     let mut number = 1;
     loop {
-        let file = match number {
-            1 => folder.join(format!("{name}.md")),
-            _ => folder.join(format!("{name}-{number}.md")),
-        };
+        let file = numbered(folder, &name, number);
         match tokio::fs::OpenOptions::new().write(true).create_new(true).open(&file).await {
             Ok(mut new) => {
-                new.write_all(empty(project).as_bytes()).await.map_err(Error::io(action))?;
+                new.write_all(empty(project.root()).as_bytes()).await.map_err(Error::io(action))?;
                 new.flush().await.map_err(Error::io(action))?;
                 return Ok(file);
             }
@@ -36,13 +33,43 @@ pub(crate) async fn file_for(folder: &Path, project: &Project) -> Result<PathBuf
     }
 }
 
-/// Forgets what the notes say, but keeps the file for this project.
-pub(crate) async fn clear(file: &Path, project: &Project) -> Result<()> {
-    tokio::fs::write(file, empty(project)).await.map_err(Error::io("clear the course notes"))
+/// The notes of a project whose folder may be gone. None when there aren't any.
+pub(crate) async fn find(folder: &Path, name: &str, root: &Path) -> Result<Option<PathBuf>> {
+    for number in 1.. {
+        let file = numbered(folder, name, number);
+        match tokio::fs::read(&file).await {
+            Ok(text) if belongs_to(&String::from_utf8_lossy(&text), root) => return Ok(Some(file)),
+            Ok(_) => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => break,
+            Err(error) => return Err(Error::io("find the course notes")(error)),
+        }
+    }
+    Ok(None)
 }
 
-fn empty(project: &Project) -> String {
-    format!("{}\n", project.root().display())
+/// Forgets what the notes say, but keeps the file for this project.
+pub(crate) async fn clear(file: &Path, root: &Path) -> Result<()> {
+    tokio::fs::write(file, empty(root)).await.map_err(Error::io("clear the course notes"))
+}
+
+/// Clears the notes of a project whose folder may be gone. The file stays, because without it, the search for the
+/// notes of another project with the same folder name would stop too early.
+pub(crate) async fn forget(folder: &Path, name: &str, root: &Path) -> Result<()> {
+    match find(folder, name, root).await? {
+        Some(file) => clear(&file, root).await,
+        None => Ok(()),
+    }
+}
+
+fn numbered(folder: &Path, name: &str, number: usize) -> PathBuf {
+    match number {
+        1 => folder.join(format!("{name}.md")),
+        _ => folder.join(format!("{name}-{number}.md")),
+    }
+}
+
+fn empty(root: &Path) -> String {
+    format!("{}\n", root.display())
 }
 
 /// Agents write the first line, so there may be something around the path, such as `# ` or backticks.

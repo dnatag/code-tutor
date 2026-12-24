@@ -13,6 +13,8 @@ use crate::tutor::{Correction, Replaced};
 use crate::{Error, Project, Result};
 
 const EXTENSION: &str = ".v2.json";
+/// Added to the name of a file whose course was removed, until nobody can want it back.
+const REMOVED: &str = ".removed";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
@@ -105,13 +107,6 @@ pub(crate) struct Saved {
     pub replaced: Option<Replaced>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[ts(export)]
-pub struct RecentProject {
-    pub name: String,
-    pub root: String,
-}
-
 /// The folder with a file for each project.
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -127,25 +122,6 @@ pub(crate) struct SaveFile {
 impl Store {
     pub fn new(folder: PathBuf) -> Self {
         Self { folder }
-    }
-
-    /// Projects with lessons whose folder still exists, last used first.
-    pub async fn recent(&self) -> Result<Vec<RecentProject>> {
-        let mut found: Vec<(SystemTime, PathBuf)> = Vec::new();
-        for file in self.files().await? {
-            // One broken file must not hide the other projects. Opening that project reports it.
-            let Ok(saved) = file.load().await else { continue };
-            let Ok(info) = tokio::fs::metadata(&file.path).await else { continue };
-            if saved.root.is_dir() {
-                found.push((info.modified().unwrap_or(SystemTime::UNIX_EPOCH), saved.root));
-            }
-        }
-        found.sort_by(|a, b| b.cmp(a));
-        let recent = found.into_iter().map(|(_, root)| RecentProject {
-            name: root.file_name().unwrap_or(root.as_os_str()).to_string_lossy().into_owned(),
-            root: root.to_string_lossy().into_owned(),
-        });
-        Ok(recent.collect())
     }
 
     /// Finds the project's file by the path inside it, so the file's own name doesn't matter.
@@ -164,7 +140,17 @@ impl Store {
         Ok((SaveFile { path }, None))
     }
 
-    async fn files(&self) -> Result<Vec<SaveFile>> {
+    /// The file of every course.
+    pub(crate) async fn files(&self) -> Result<Vec<SaveFile>> {
+        self.files_ending(EXTENSION).await
+    }
+
+    /// The files that were set aside.
+    pub(crate) async fn set_aside(&self) -> Result<Vec<SaveFile>> {
+        self.files_ending(&format!("{EXTENSION}{REMOVED}")).await
+    }
+
+    async fn files_ending(&self, end: &str) -> Result<Vec<SaveFile>> {
         let action = "look for saved lessons";
         let mut entries = match tokio::fs::read_dir(&self.folder).await {
             Ok(entries) => entries,
@@ -174,7 +160,7 @@ impl Store {
         let mut files = Vec::new();
         while let Some(entry) = entries.next_entry().await.map_err(Error::io(action))? {
             let file = SaveFile { path: entry.path() };
-            if file.name().ends_with(EXTENSION) {
+            if file.name().ends_with(end) {
                 files.push(file);
             }
         }
@@ -187,7 +173,27 @@ impl SaveFile {
         self.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
     }
 
-    async fn load(&self) -> Result<Saved> {
+    pub(crate) async fn modified(&self) -> Result<SystemTime> {
+        let info = tokio::fs::metadata(&self.path).await;
+        info.and_then(|info| info.modified()).map_err(Error::io("read your saved lessons"))
+    }
+
+    pub(crate) async fn set_aside(self) -> Result<()> {
+        let aside = self.path.with_file_name(format!("{}{REMOVED}", self.name()));
+        tokio::fs::rename(&self.path, aside).await.map_err(Error::io("remove the course"))
+    }
+
+    pub(crate) async fn bring_back(self) -> Result<()> {
+        let name = self.name();
+        let back = self.path.with_file_name(name.strip_suffix(REMOVED).unwrap_or(&name));
+        tokio::fs::rename(&self.path, back).await.map_err(Error::io("bring the course back"))
+    }
+
+    pub(crate) async fn delete(self) -> Result<()> {
+        tokio::fs::remove_file(&self.path).await.map_err(Error::io("remove the course"))
+    }
+
+    pub(crate) async fn load(&self) -> Result<Saved> {
         let bytes = tokio::fs::read(&self.path).await.map_err(Error::io("read your saved lessons"))?;
         let mut saved: Saved = serde_json::from_slice(&bytes)
             .map_err(|source| Error::BrokenSave { path: self.path.display().to_string(), source })?;
@@ -245,9 +251,6 @@ mod tests {
 
         assert_eq!(store.find(&projects[0]).await.unwrap().1.unwrap().agent, "pi");
         assert!(store.find(&projects[1]).await.unwrap().1.is_none());
-        assert_eq!(store.recent().await.unwrap().len(), 1);
-        fs::remove_dir_all(base.path().join("one")).unwrap();
-        assert!(store.recent().await.unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -269,6 +272,5 @@ mod tests {
 
         fs::write(&file, "{").unwrap();
         assert!(matches!(store.find(&project).await, Err(Error::BrokenSave { .. })));
-        assert!(store.recent().await.unwrap().is_empty());
     }
 }

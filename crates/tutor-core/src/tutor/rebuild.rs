@@ -29,7 +29,7 @@ pub(crate) struct Replaced {
 
 impl Saved {
     /// Brings back what a rebuild was replacing. Questions asked meanwhile stay.
-    pub(super) fn restore(&mut self) {
+    pub(crate) fn restore(&mut self) {
         let Some(Replaced { lesson, course, left_out, reading, talks, at }) = self.replaced.take() else { return };
         let whole = course.is_some();
         self.talks.retain(|talk| talk.lines.is_some() || (!whole && talk.id != lesson.id));

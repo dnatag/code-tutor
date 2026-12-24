@@ -5,6 +5,7 @@ import { connectReply, ConversationView } from "./conversation";
 import { openLesson } from "./course";
 import { $, make, report, sendOnEnter } from "./dom";
 import { highlight } from "./highlight";
+import { currentWaypoint, goTo, waypointsIn } from "./journey";
 import type { Place } from "./links";
 import { pick } from "./picker";
 
@@ -12,7 +13,7 @@ const code = $("code");
 const offer = $("offer");
 const define = $<HTMLButtonElement>("define");
 const hop = $<HTMLButtonElement>("hop");
-const visited: { path: string; start: number; end: number }[] = [];
+const visited: { path: string; start: number; end: number; line: number }[] = [];
 let threads: Thread[] = [];
 /** The questions under the file that is open. */
 let questions: ConversationView[] = [];
@@ -87,8 +88,11 @@ export async function openFile({ path, line, end }: Place) {
 
 async function show(file: SourceFile, start: number, end: number, remember = true) {
   const pieces = await highlight(file.path, file.lines);
-  if (remember && current) visited.push({ path: current.path, start: selected?.start ?? 1, end: selected?.end ?? 1 });
-  $<HTMLButtonElement>("back").disabled = visited.length === 0;
+  if (remember && current) {
+    const { start, end } = selected ?? { start: 1, end: 1 };
+    visited.push({ path: current.path, start, end, line: nameOf(start, current.numbers) });
+  }
+  drawTrail();
   for (const question of questions) question.close();
   questions = [];
   current = file;
@@ -118,6 +122,7 @@ async function show(file: SourceFile, start: number, end: number, remember = tru
     rows.append(node);
   });
   code.replaceChildren(rows);
+  drawWaypoints();
   code.scrollLeft = 0;
   if (file.lines.length === 0) return;
   for (const thread of threads) if (thread.lines.path === file.path) showThread(thread);
@@ -128,7 +133,37 @@ async function show(file: SourceFile, start: number, end: number, remember = tru
 
 function showName(path: string) {
   const at = path.lastIndexOf("/") + 1;
-  $("open").replaceChildren(make("span", "folder", path.slice(0, at)), make("span", "", path.slice(at)));
+  $("path").replaceChildren(make("span", "folder", path.slice(0, at)), make("span", "", path.slice(at)));
+}
+
+/** Names the place that the back button returns to. */
+function drawTrail() {
+  const last = visited.at(-1);
+  const trail = $("trail");
+  $<HTMLButtonElement>("back").disabled = trail.hidden = !last;
+  trail.textContent = last ? `${last.path.split("/").at(-1)}:${last.line}` : "";
+}
+
+/** Puts the numbers of the lesson's steps beside their lines. */
+export function drawWaypoints() {
+  for (const old of code.querySelectorAll(".waypoint")) old.remove();
+  if (!current) return;
+  const { path, numbers } = current;
+  for (const { number, place } of waypointsIn(path)) {
+    const at = row(rowOf(place.line, numbers))?.querySelector("b");
+    if (!at) continue; // The file is shorter than the link says.
+    const button = make("button", "waypoint", String(number));
+    button.classList.toggle("here", number === currentWaypoint());
+    button.setAttribute("aria-label", `Step ${number} of the lesson`);
+    button.onclick = () => {
+      mark(rowOf(place.line, numbers), rowOf(place.end, numbers));
+      goTo(number);
+      document.querySelector(`.journey > [data-waypoint="${number}"]`)?.scrollIntoView({ block: "nearest" });
+    };
+    const others = at.querySelectorAll(".waypoint").length;
+    button.style.setProperty("--others", String(others));
+    at.append(button);
+  }
 }
 
 /** Puts a box under a line, after any boxes that are already there. */
@@ -336,6 +371,8 @@ function connectJumps() {
   const backKey = onMac ? "⌘[" : "Alt+←";
   $("jump-key").textContent = onMac ? "⌘-click" : "Ctrl-click";
   $("back-key").textContent = backKey;
+  $("find-key").textContent = onMac ? "⌘P" : "Ctrl+P";
+  $("trail").onclick = () => $("back").click();
   $("back").title += ` (${backKey})`;
   code.addEventListener("click", (event) => {
     const under = wantsJump(event) && nameUnder(event);

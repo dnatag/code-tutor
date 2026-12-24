@@ -5,6 +5,7 @@ import { api, type Conversation } from "./api";
 import { factCheckOf } from "./check";
 import { drawingOf } from "./diagram";
 import { make, report, sendOnEnter } from "./dom";
+import { layOut } from "./lesson";
 import { placeOf } from "./links";
 
 const shown = new Map<string, ConversationView>();
@@ -17,6 +18,8 @@ export class ConversationView {
     private readonly id: string,
     private readonly view: HTMLElement,
     private readonly onDraw = () => {},
+    /** For a lesson, why it is in the course. Its first answer is then laid out as a lesson. */
+    private readonly why: (() => string) | null = null,
   ) {
     shown.set(id, this);
   }
@@ -49,7 +52,6 @@ export class ConversationView {
     const { view, now } = this;
     const atEnd = view.scrollHeight - view.scrollTop - view.clientHeight < 60;
     const nodes: HTMLElement[] = now.messages.map(({ from, text }) => (from === "you" ? make("div", "you", text) : tutorSaid(text)));
-    if (now.check) nodes.splice(2, 0, factCheckOf(this.id, now.check)); // After the request and the lesson.
     if (now.live) {
       if (now.live.text) nodes.push(tutorSaid(now.live.text));
       const working = make("div", "working");
@@ -58,6 +60,8 @@ export class ConversationView {
       working.append(make("span", "", now.live.doing), stop);
       nodes.push(working);
     }
+    const lesson = this.why && nodes.find((node) => node.classList.contains("tutor"));
+    if (lesson) layOut(lesson, this.why!(), now.check && factCheckOf(this.id, now.check));
     view.replaceChildren(...nodes);
     if (atEnd) view.scrollTop = view.scrollHeight;
     this.onDraw();

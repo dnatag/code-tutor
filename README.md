@@ -19,9 +19,11 @@ npm run tauri dev
 
 ## Use it
 
-Open a project folder. Say what you already know well, such as "Python, some SQL", and lessons will compare new ideas with it. Change it at any time with **Your background**.
+Click **Learn a new project** and pick its folder. Say what you already know well, such as "Python, some SQL", and lessons will compare new ideas with it. Change it at any time with **You**.
 
 The first lesson comes right away. While you read it, the agent plans the rest of the course and writes the next lesson, so it is usually ready when you are. It always stays one lesson ahead, which uses your agent even for a lesson you never open.
+
+A lesson goes through the code in numbered steps, and the same numbers stand beside the lines they are about. Click a step to see its lines, or a number in the code to find its step.
 
 Each lesson ends with a question for you. **Next lesson** finishes the one you are in and starts the next. Click **Lesson 2 of 7** at the top to see the whole course, go back to a lesson or skip ahead.
 
@@ -35,13 +37,19 @@ Select lines in the code and click **Explain** to ask about them. Type a questio
 
 To see where a name in the code is defined, ⌘-click it (Ctrl-click on Linux and Windows), or double-click it and choose **Go to definition**. When several places define that name, you get a list. The arrow above the code, or ⌘[ (Alt+← on Linux and Windows), goes back to the line you came from. Both keys are shown below the code. This goes by names and not by types, so it needs nothing installed, but it doesn't find what a library defines.
 
-From lesson 2 on, a lesson begins with a short question about an earlier one, to answer in your head or in the chat. Say "Let me work it out" to be guided with questions and hints instead of getting the answer.
+From lesson 2 on, a lesson begins with a short question about an earlier one, to answer in your head or in the chat. Click **Let me work it out** to be guided with questions and hints instead of getting the answer, or **I’m lost** for a simpler explanation.
 
 The button under the message box says who answers: the agent, its model and how long it thinks first. Click it to change them. Only agents that are installed are offered. Star the models you use often to find them under **Favorites**.
 
+## Your courses
+
+The app opens with your courses. The one you used last is at the top, to go on where you stopped. Search by project, folder or lesson, or show only those in progress or finished. **Courses** brings you back here from a lesson.
+
+The bin removes a course, with its lessons, chats, notes and your questions about the code. The project itself is never touched. **Undo** brings it back until you open a project or close the app. When you have moved a project, its course says that the folder is gone, and lets you point to the new one.
+
 ## Learn what changed
 
-When a coding agent has worked for a while, click **What changed** to understand its work before you review it. The app lists unfinished work in every branch and worktree of the repository: everything since the branch began, with uncommitted files. Click **since main** to compare with another branch. On `main` or `develop`, only uncommitted work counts.
+When a coding agent has worked for a while, click **Changes** to understand its work before you review it. The app lists unfinished work in every branch and worktree of the repository: everything since the branch began, with uncommitted files. Click **since main** to compare with another branch. On `main` or `develop`, only uncommitted work counts.
 
 You get one short lesson: what is different, a diagram of how it is built, one example before and after, what was decided without asking you, and what to look at before review. Click a box in the diagram to see its code, with the old and new lines together. The bar at the top says how many of the changed files the lesson mentions. Click it to see them all, those it leaves out first.
 
@@ -85,4 +93,4 @@ On macOS, the agent runs in a sandbox that stops it from changing the project, w
 
 ## License
 
-[MIT](LICENSE). The icons in the page are from Lucide; see [THIRD_PARTY.md](THIRD_PARTY.md).
+[MIT](LICENSE). The icons and fonts in the page have their own licenses; see [THIRD_PARTY.md](THIRD_PARTY.md).

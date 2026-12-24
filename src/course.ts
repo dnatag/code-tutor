@@ -4,6 +4,8 @@ import { api, type ChangeInfo, type Lesson, type Progress } from "./api";
 import { drawFiles } from "./change";
 import { ConversationView } from "./conversation";
 import { $, make, report } from "./dom";
+import { firstWaypoint, forgetJourney, goTo } from "./journey";
+import { currentPath, openFile } from "./code";
 
 const contents = $("contents");
 const next = $<HTMLButtonElement>("next");
@@ -22,6 +24,8 @@ let leftOut: string[] = [];
 let change: ChangeInfo | null = null;
 let open: string | null = null;
 let view: ConversationView | null = null;
+/** Whether the first step of the open lesson has been shown in the code. */
+let begun = false;
 
 /** The id of the lesson on the page, or null before the course starts. */
 export const openLesson = () => open;
@@ -56,7 +60,7 @@ export function aheadOf({ lessons, planning }: Course, id: string): string {
 
 function showContents(shown: boolean) {
   contents.hidden = !shown;
-  $("place").setAttribute("aria-expanded", String(shown));
+  for (const id of ["place", "to-lessons"]) $(id).setAttribute("aria-expanded", String(shown));
   for (const id of ["talk", "say"]) $(id).hidden = shown;
   drawNext();
 }
@@ -86,6 +90,7 @@ function draw() {
   );
   const ahead = open ? aheadOf(course, open) : "";
   $("ahead").textContent = ahead;
+  $("ahead").classList.toggle("ready", ahead.endsWith("ready"));
   $("ahead").classList.toggle("planning", planning || ahead.startsWith("Writing"));
   $("progress").textContent = many ? `${done} of ${lessons.length} finished` : "";
   const items = lessons.map((lesson, index) => {
@@ -110,16 +115,40 @@ function draw() {
   drawNext();
 }
 
+/** Shows the code of the lesson's first step, unless the learner is already reading code while the lesson is written. */
+function begin() {
+  if (!view || begun) return;
+  if (view.answering) {
+    begun = currentPath() !== null;
+    return;
+  }
+  begun = true;
+  const first = firstWaypoint();
+  if (!first) return;
+  goTo(first.number);
+  openFile(first.place).catch(() => {}); // They didn't ask for it, so a file that is gone is no problem to report.
+}
+
+const whyOpen = () => course.lessons.find((lesson) => lesson.id === open)?.why ?? "";
+
+function drawTalk() {
+  drawNext();
+  begin();
+}
+
 async function show(id: string) {
   await api.openLesson(id);
   if (id !== open) {
     view?.close();
     open = id;
+    begun = false;
+    forgetJourney();
     $("talk").replaceChildren();
-    view = new ConversationView(id, $("talk"), drawNext);
+    view = new ConversationView(id, $("talk"), drawTalk, whyOpen);
   }
   showContents(false);
-  await Promise.all([reloadCourse(), view!.refresh()]);
+  await reloadCourse(); // First, because the lesson says why it is in the course.
+  await view!.refresh();
   // A lesson that is already written is read from its start.
   if (!view!.answering && $("talk").querySelectorAll(".you").length === 1) $("talk").scrollTop = 0;
 }
@@ -144,7 +173,7 @@ export async function continueCourse(): Promise<boolean> {
 }
 
 export function connectCourse() {
-  $("place").onclick = () => showContents(Boolean(contents.hidden));
+  for (const id of ["place", "to-lessons"]) $(id).onclick = () => showContents(Boolean(contents.hidden));
   next.onclick = async () => {
     const step = open && nextStep(course, open);
     if (!open || !step) return;

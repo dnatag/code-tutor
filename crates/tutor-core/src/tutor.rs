@@ -33,6 +33,7 @@ use crate::answer::Answer;
 use crate::change::Change;
 use crate::course::{self, FIRST_LESSON, Outline, Planned};
 use crate::definitions::Definition;
+use crate::project::with_slashes;
 use crate::store::{SaveFile, Saved, Talk};
 use crate::{
     AgentKind, ChangeInfo, Error, Lesson, Lines, Message, Project, Question, Result, SourceFile, Speaker, Store,
@@ -92,6 +93,8 @@ pub struct Thread {
 #[ts(export)]
 pub struct Overview {
     pub name: String,
+    /// The project's folder, with forward slashes, as in links.
+    pub root: String,
     /// Empty until the learner starts.
     pub course: Vec<Lesson>,
     /// Parts of the project that the course leaves out, with the reason.
@@ -360,6 +363,7 @@ impl Tutor {
             .filter_map(|talk| Some(Thread { id: talk.id.clone(), lines: talk.lines.clone()? }));
         Overview {
             name: self.shared.project.name(),
+            root: with_slashes(self.shared.project.root()),
             course: state
                 .saved
                 .course
@@ -794,7 +798,7 @@ impl Shared {
 
     async fn clear_notes(&self) -> Result<()> {
         match self.notes_file().await? {
-            Some(file) => notes::clear(file, &self.project).await,
+            Some(file) => notes::clear(file, self.project.root()).await,
             None => Ok(()),
         }
     }

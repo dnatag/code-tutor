@@ -1,10 +1,11 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, type Overview } from "./api";
 import { connectChanges } from "./changes";
-import { connectCode, currentPath, openFile, setThreads } from "./code";
+import { connectCode, currentPath, drawWaypoints, openFile, setThreads } from "./code";
 import { connectReply, followConversations } from "./conversation";
 import { connectCourse, continueCourse, openLesson, reloadCourse } from "./course";
 import { $, report } from "./dom";
+import { followJourney, goTo, waypointOf } from "./journey";
 import { placeOf } from "./links";
 import { pick } from "./picker";
 import { connectRebuild } from "./rebuild";
@@ -18,19 +19,21 @@ let isChange = false;
 function showStarted(started: boolean) {
   $("welcome").hidden = started;
   // The button for the next lesson shows itself when there is one.
-  for (const id of ["place", "talk", "say"]) $(id).hidden = !started;
+  for (const id of ["place", "talk", "say", "to-lessons"]) $(id).hidden = !started;
   $("background").hidden = !started || isChange; // The welcome page asks for it.
   $("rebuild").hidden = !started;
 }
 
 async function showCourse(project: Overview) {
-  for (const id of ["lesson", "divider", "source"]) $(id).hidden = false;
+  for (const id of ["rail", "lesson", "divider", "source"]) $(id).hidden = false;
   isChange = project.change !== null;
   document.body.classList.toggle("about-change", isChange);
   document.title = `${project.name} · code-tutor`;
   $("subject").textContent = project.name;
   $("unprotected").hidden = project.sandboxed;
+  followJourney(project.root, drawWaypoints);
   if (isChange) {
+    $("to-lessons").querySelector("span")!.textContent = "Files";
     $("welcome-title").textContent = "Learn what changed";
     $("welcome-text").textContent = "One short lesson: how it is built, what is different, and what to look at before review.";
     $("start").textContent = "Teach me this change";
@@ -42,6 +45,9 @@ async function showCourse(project: Overview) {
   connectSettings(project);
   connectCode();
   connectReply($<HTMLFormElement>("say"), reply, openLesson);
+  for (const button of document.querySelectorAll<HTMLButtonElement>(".ready-reply")) {
+    button.onclick = () => api.say(openLesson()!, button.textContent).catch(report);
+  }
   connectCourse();
   connectChanges(project.change);
   connectRebuild(project.change);
@@ -86,7 +92,10 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
   const href = link.getAttribute("href") ?? "";
   const place = placeOf(href);
-  if (place) openFile(place).catch(report);
+  if (place) {
+    if (link.closest("#talk")) goTo(waypointOf(link));
+    openFile(place).catch(report);
+  }
   else if (/^https?:/.test(href)) openUrl(href).catch(report);
 });
 

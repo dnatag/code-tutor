@@ -7,19 +7,47 @@
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <section id="home" aria-label="Choose a project" hidden>
-      <h1>Learn a codebase</h1>
-      <p>Pick a project folder. An agent on this computer teaches it to you, beside the code.</p>
-      <button id="open-folder" class="primary" type="button">Open a folder…</button>
-      <h2 id="recent-title">Continue</h2>
-      <div id="recent"></div>
+    <section id="home" aria-label="Your courses" hidden>
+      <div id="shelf">
+        <header>
+          <h1 id="home-title">Your courses</h1>
+          <button id="home-background" type="button"></button>
+          <button id="open-folder" class="strong" type="button">Learn a new project</button>
+        </header>
+        <p id="first-time" hidden>Pick a project folder. An agent on this computer teaches it to you, beside the code.</p>
+        <section id="latest" aria-label="Continue" hidden>
+          <div>
+            <p id="latest-where"></p>
+            <h2 id="latest-title"></h2>
+            <p id="latest-why"></p>
+            <button id="continue" class="primary" type="button"></button>
+          </div>
+          <ol id="latest-lessons"></ol>
+        </section>
+        <section id="courses" aria-label="All courses" hidden>
+          <div id="narrow">
+            <label id="find">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.3-4.3M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z" /></svg>
+              <input id="find-course" type="search" autocomplete="off" spellcheck="false" aria-label="Find a course" placeholder="Find by project, folder or lesson" />
+            </label>
+            <div id="kinds" role="group" aria-label="Show"></div>
+          </div>
+          <ul id="course-list"></ul>
+          <p id="no-course" class="note" hidden>No course matches. Try part of the folder name, or show all courses.</p>
+        </section>
+      </div>
+      <div id="undo" role="status" hidden><span></span><button type="button">Undo</button></div>
     </section>
+    <nav id="rail" aria-label="Main" hidden>
+      <button id="to-courses" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" /></svg>Courses</button>
+      <button id="to-lessons" type="button" aria-expanded="false" aria-controls="contents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></svg><span>Lessons</span></button>
+      <button id="changed" type="button" title="Learn what a coding agent changed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8v8M18 8v3a4 4 0 0 1-4 4H9M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" /></svg>Changes</button>
+      <button id="background" type="button" title="What you already know"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c1-4 4-5 7-5s6 1 7 5" /></svg>You</button>
+    </nav>
     <section id="lesson" aria-label="Lesson" hidden>
       <header>
         <button id="project" class="quiet" type="button" title="Switch project"></button>
         <button id="to-project" class="quiet" type="button" hidden>Back to project</button>
-        <button id="changed" class="quiet" type="button" title="Learn what a coding agent changed">What changed</button>
-        <button id="background" class="quiet" type="button">Your background</button>
         <button id="rebuild" class="quiet icon" type="button" title="Write this lesson or the course again" aria-label="Write this lesson or the course again" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6.3M20 5v6h-6" /></svg>
         </button>
@@ -37,8 +65,9 @@
         </form>
       </div>
       <button id="place" type="button" aria-expanded="false" aria-controls="contents" hidden>
-        <span id="where"></span><span id="steps" aria-hidden="true"></span><span id="ahead"></span>
+        <span id="where"></span><span id="ahead"></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        <span id="steps" aria-hidden="true"></span>
       </button>
       <div id="moved-on" role="status" hidden>
         <span>This work has changed since the lesson was written.</span>
@@ -58,8 +87,10 @@
       <div id="talk" class="talk"></div>
       <button id="next" type="button" hidden></button>
       <form id="say" class="composer">
-        <textarea id="reply" rows="2" aria-label="Your reply" placeholder="Answer, ask, or say “I’m lost” or “Let me work it out”"></textarea>
+        <textarea id="reply" rows="2" aria-label="Your reply" placeholder="Answer, or ask anything about this lesson"></textarea>
         <div class="tools">
+          <button class="ready-reply" type="button">I’m lost</button>
+          <button class="ready-reply" type="button">Let me work it out</button>
           <button id="assistant" class="quiet" type="button" title="Choose who answers" aria-haspopup="dialog"></button>
           <button class="send" type="submit" aria-label="Send">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 19V5" /></svg>
@@ -73,12 +104,14 @@
         <button id="back" class="quiet icon" type="button" title="Back to where you were" aria-label="Back to the previous place" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5" /></svg>
         </button>
-        <button id="open" class="quiet" type="button" title="Find a file (⌘P)"><span class="folder">Find a file…</span></button>
+        <button id="trail" class="quiet" type="button" hidden></button>
+        <span id="path"></span>
         <button id="hop" class="quiet" type="button" title="Go to the next changed lines" hidden></button>
         <label><input id="wrap" type="checkbox" /> Wrap lines</label>
+        <button id="open" type="button">Find a file <kbd id="find-key"></kbd></button>
       </header>
       <div id="code" tabindex="0"><p class="hint">Click a file link in the lesson to open it here.<br />Then select lines and right-click to ask about them.</p></div>
-      <footer id="keys"><span><kbd id="jump-key"></kbd> a name to go to its definition</span><span><kbd id="back-key"></kbd> to go back</span></footer>
+      <footer id="keys"><span><kbd>Select lines</kbd> to ask about them</span><span><kbd id="jump-key"></kbd> a name to go to its definition</span><span><kbd id="back-key"></kbd> to go back</span></footer>
     </section>
     <div id="offer" hidden>
       <button id="explain" class="primary" type="button">Explain</button>
@@ -99,6 +132,14 @@
       <ul id="found" class="changes"></ul>
       <h2 id="taught-title" hidden>Lessons so far</h2>
       <ul id="taught" class="changes"></ul>
+    </dialog>
+    <dialog id="removing" aria-labelledby="removing-title">
+      <h1 id="removing-title"></h1>
+      <p>This removes its lessons, chats, notes and your questions about the code. The project folder stays as it is, and so do lessons about changes.</p>
+      <div class="actions">
+        <button id="keep-course" type="button">Keep it</button>
+        <button id="remove-course" class="danger" type="button">Remove course</button>
+      </div>
     </dialog>
     <dialog id="rebuilding" aria-labelledby="rebuilding-title">
       <h1 id="rebuilding-title">Write it again</h1>
