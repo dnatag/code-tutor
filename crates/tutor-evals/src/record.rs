@@ -12,8 +12,8 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tutor_core::{
-    AgentConfig, Event, FactCheck, Frontier, Lines, Project, Question, Settings, Store, Tutor, installed_agents,
-    shell_path,
+    AgentConfig, Event, FactCheck, Frontier, Lines, Profile, Project, Question, Settings, Store, Tutor,
+    installed_agents, shell_path,
 };
 
 use crate::files;
@@ -190,7 +190,7 @@ async fn lessons(
     learner: &Learner,
     lines: &Selection,
 ) -> Result<()> {
-    tutor.use_background(&learner.knows).await?;
+    tutor.use_profile(&Profile::parse(&learner.knows)).await?;
     let started = Instant::now();
     tutor.start().await?;
     let mut id = tutor.overview().course.first().context("no lesson was begun")?.id.clone();

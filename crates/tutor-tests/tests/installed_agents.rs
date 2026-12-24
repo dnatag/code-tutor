@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use tutor_core::{
-    AgentConfig, AgentOptions, Changes, FactCheck, FoundChange, Frontier, Lines, Project, Question, Settings, Source,
-    Store, Tutor, installed_agents, shell_path,
+    AgentConfig, AgentOptions, Changes, FactCheck, FoundChange, Frontier, Lines, Profile, Project, Question, Settings,
+    Source, Store, Tutor, installed_agents, shell_path,
 };
 
 #[tokio::test]
@@ -70,7 +70,7 @@ async fn teaches_two_lessons() {
     let repository = std::env::var("CODE_TUTOR_PROJECT")
         .map_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), Into::into);
     let tutor = Tutor::open(Project::open(&repository).unwrap(), settings).await.unwrap();
-    tutor.use_background("Python, some SQL").await.unwrap();
+    tutor.use_profile(&Profile::parse("Python, some SQL")).await.unwrap();
     tutor.start().await.unwrap();
     let started = std::time::Instant::now();
     let first = tutor.overview().course[0].id.clone();
@@ -170,7 +170,7 @@ async fn teaches_a_change() {
         on_event,
     };
     let tutor = Tutor::open(copy, settings).await.unwrap();
-    tutor.use_background("Python, some SQL").await.unwrap();
+    tutor.use_profile(&Profile::parse("Python, some SQL")).await.unwrap();
     let started = std::time::Instant::now();
     tutor.start().await.unwrap();
     let lesson = tutor.overview().course[0].id.clone();
@@ -213,7 +213,7 @@ async fn explains_lines_in_every_way() {
     let quote = file[start..file.len() - 1].join("\n");
     let lines = Lines { path, start: start + 1, end: file.len() - 1, quote, ..Lines::default() };
     let tutor = Tutor::open(project, settings).await.unwrap();
-    tutor.use_background("Python, some SQL").await.unwrap();
+    tutor.use_profile(&Profile::parse("Python, some SQL")).await.unwrap();
     for question in [Question::Summary, Question::LineByLine, Question::Diagram] {
         let started = std::time::Instant::now();
         let id = tutor.explain(lines.clone(), &question, None).await.unwrap().id;

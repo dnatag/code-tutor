@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::{Mutex, OnceCell};
 use tutor_core::{
-    AgentConfig, Changes, Course, Error, Library, Project, Result, Settings, Store, Tutor, installed_agents, shell_path,
+    AgentConfig, Changes, Course, Error, Library, Profile, Project, Result, Settings, Store, Tutor, installed_agents,
+    shell_path,
 };
 
 /// The event that carries every [`tutor_core::Event`] to the page.
@@ -111,15 +112,15 @@ impl Desktop {
     }
 
     /// What the learner knows, also when no project is open.
-    pub async fn background(&self) -> Result<String> {
-        self.library.background().await
+    pub async fn profile(&self) -> Result<Profile> {
+        self.library.profile().await
     }
 
     /// Saves what the learner knows, and tells the open project if there is one.
-    pub async fn use_background(&self, text: &str) -> Result<String> {
+    pub async fn use_profile(&self, profile: &Profile) -> Result<Profile> {
         match &*self.open.lock().await {
-            Opened::Project(tutor) => tutor.use_background(text).await,
-            Opened::Requested(_) | Opened::Nothing => self.library.use_background(text).await,
+            Opened::Project(tutor) => tutor.use_profile(profile).await,
+            Opened::Requested(_) | Opened::Nothing => self.library.use_profile(profile).await,
         }
     }
 

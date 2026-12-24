@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::course::{FIRST_LESSON, Planned};
 use crate::tutor::{Correction, Replaced};
-use crate::{Error, Project, Result};
+use crate::{Aim, Error, Project, Result};
 
 const EXTENSION: &str = ".v2.json";
 /// Added to the name of a file whose course was removed, until nobody can want it back.
@@ -101,6 +101,9 @@ pub(crate) struct Saved {
     /// The lesson that was opened last.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading: Option<String>,
+    /// What the learner wants from this project.
+    #[serde(default)]
+    pub aim: Aim,
     pub talks: Vec<Talk>,
     /// What comes back when the lesson being written again doesn't work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -243,6 +246,7 @@ mod tests {
             left_out: Vec::new(),
             course: vec![],
             reading: None,
+            aim: Aim::default(),
             talks: vec![],
             replaced: None,
         })

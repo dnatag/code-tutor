@@ -10,7 +10,9 @@ describe("a course", () => {
     expect(heights[0]).toBe(heights[1]); // The page fills the window.
     // Only macOS keeps an agent from changing the project, so the others must say so before it starts.
     expect(await $("#unprotected").isDisplayed()).toBe(process.platform !== "darwin");
-    await $("#knows").setValue("Python");
+    await browser.saveScreenshot("e2e/output/welcome.png");
+    await lookAt("welcome");
+    await $("#knows .adder input").setValue("Python");
     await $("#start").click();
     await expect($("#talk h1")).toHaveText("What does add do?");
     await expect($("#welcome")).not.toBeDisplayed();
@@ -100,8 +102,11 @@ describe("a course", () => {
 
   it("changes the background", async () => {
     await $("#background").click();
-    await expect($("#known")).toHaveValue("Python");
-    await $("#known").setValue("Haskell");
+    await expect($("#known .skill:last-child [aria-label=Python] [value=well]")).toBeSelected();
+    await $("#known .adder input").setValue("Haskell");
+    await $("#known label:has([value=steers])").click();
+    await browser.saveScreenshot("e2e/output/you.png");
+    await lookAt("you");
     await $("#change .primary").click();
     await expect($("#about")).not.toBeDisplayed();
   });

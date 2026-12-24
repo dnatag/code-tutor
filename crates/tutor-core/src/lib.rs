@@ -6,7 +6,6 @@
 mod acp;
 mod agents;
 mod answer;
-mod background;
 mod change;
 mod course;
 mod definitions;
@@ -15,9 +14,11 @@ mod environment;
 mod error;
 mod library;
 mod notes;
+mod profile;
 mod project;
 mod prompt;
 mod sandbox;
+mod stack;
 mod store;
 mod tutor;
 
@@ -31,9 +32,11 @@ pub use diagram::{Arrow, BoxState, Diagram, DiagramBox, Flowchart, Part, Sequenc
 pub use environment::shell_path;
 pub use error::{Error, Result};
 pub use library::{Course, CourseLesson, Library};
+pub use profile::{Aim, Familiarity, Level, Profile, Skill};
 pub use project::{Project, SourceFile};
 pub use prompt::Question;
 pub use sandbox::can_sandbox;
+pub use stack::Technology;
 pub use store::{Lines, Message, Speaker, Store};
 pub use tutor::{
     AgentOptions, Answering, Choice, Conversation, Correction, Event, FactCheck, Overview, Setting, Settings, Thread,

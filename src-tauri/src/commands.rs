@@ -4,8 +4,8 @@ use std::path::Path;
 
 use tauri::{AppHandle, State};
 use tutor_core::{
-    AgentOptions, ChangeList, Conversation, Course, Definition, Lines, Overview, Question, Result, Source, SourceFile,
-    Thread,
+    AgentOptions, Aim, ChangeList, Conversation, Course, Definition, Lines, Overview, Profile, Question, Result,
+    Source, SourceFile, Technology, Thread,
 };
 
 use crate::desktop::Desktop;
@@ -46,8 +46,8 @@ pub async fn close_project(desktop: State<'_, Desktop>) -> Result<()> {
 
 /// What the learner knows, also when no project is open.
 #[tauri::command]
-pub async fn background(desktop: State<'_, Desktop>) -> Result<String> {
-    desktop.background().await
+pub async fn profile(desktop: State<'_, Desktop>) -> Result<Profile> {
+    desktop.profile().await
 }
 
 #[tauri::command]
@@ -160,8 +160,20 @@ pub async fn choose_agent(
 }
 
 #[tauri::command]
-pub async fn use_background(desktop: State<'_, Desktop>, text: &str) -> Result<String> {
-    desktop.use_background(text).await
+pub async fn use_profile(desktop: State<'_, Desktop>, profile: Profile) -> Result<Profile> {
+    desktop.use_profile(&profile).await
+}
+
+/// What the learner wants from the open project.
+#[tauri::command]
+pub async fn use_aim(app: AppHandle, desktop: State<'_, Desktop>, aim: Aim) -> Result<()> {
+    desktop.tutor(&app).await?.use_aim(aim).await
+}
+
+/// What the open project is built with.
+#[tauri::command]
+pub async fn stack(app: AppHandle, desktop: State<'_, Desktop>) -> Result<Vec<Technology>> {
+    Ok(desktop.tutor(&app).await?.stack().await)
 }
 
 /// Unfinished work in the project's repository, and the lessons about it.

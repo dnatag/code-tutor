@@ -56,10 +56,8 @@
         <h1 id="welcome-title">Learn <span id="subject"></span></h1>
         <p id="welcome-text">Short lessons, one idea at a time. The code opens beside them.</p>
         <form id="begin">
-          <label class="field">What do you already know well?
-            <input id="knows" maxlength="500" autocomplete="off" placeholder="For example: Python, some SQL, new to web apps" />
-          </label>
-          <span class="note">Lessons compare new ideas with this. You can leave it empty and change it later.</span>
+          <div id="knows" class="learner"></div>
+          <span class="note">Lessons skip what you know well and explain what is new. Leave anything open, or change it later under You.</span>
           <p id="unprotected" class="note" hidden>On this system, code-tutor can’t block the agent from changing your project. The agent is told not to, but commit or back up your work first.</p>
           <button id="start" class="primary" type="submit">Start lesson 1</button>
         </form>
@@ -156,12 +154,11 @@
       </ul>
       <div class="actions"><button id="keep" type="button">Cancel</button></div>
     </dialog>
-    <dialog id="about" aria-label="Your background">
+    <dialog id="about" aria-labelledby="about-title">
       <form id="change">
-        <label class="field">What do you already know well?
-          <input id="known" maxlength="500" autocomplete="off" placeholder="For example: Python, some SQL, new to web apps" />
-        </label>
-        <span class="note">Used in every project, from your next message on.</span>
+        <h1 id="about-title">You</h1>
+        <p class="note">Lessons skip what you know well, compare with it, and explain what is new. What you know holds for every project, from your next message on.</p>
+        <div id="known" class="learner"></div>
         <div class="actions">
           <button id="cancel" type="button">Cancel</button>
           <button class="primary" type="submit">Save</button>

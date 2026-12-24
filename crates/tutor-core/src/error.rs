@@ -52,8 +52,8 @@ pub enum Error {
 
     #[error("The message is empty")]
     EmptyMessage,
-    #[error("Keep your background under {0} characters")]
-    BackgroundTooLong(usize),
+    #[error("Keep your profile under {0} characters")]
+    ProfileTooLong(usize),
     #[error("That conversation no longer exists")]
     NoConversation,
     #[error("There is no course on {0}")]

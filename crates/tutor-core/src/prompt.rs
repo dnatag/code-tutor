@@ -112,7 +112,7 @@ pub(crate) fn instructions(root: &Path, notes_file: Option<&Path>, background: &
         skill,
         "The example.md that the instructions mention is included here, so don't look for it:",
         EXAMPLE,
-        &format!("The learner's background, already read for you: {}", known(background)),
+        &format!("The learner's background, already read for you:\n{}", known(background)),
         &format!(
             "You are running inside the code-tutor app, with the code of {root} open beside this chat. The project is \
              read-only. Use your file reading and search tools rather than a shell, and take line numbers from their \
@@ -335,7 +335,7 @@ pub(crate) fn check(root: &Path, change: bool, background: &str, lesson: &str) -
          The app replaces the first by the third wherever they stand, without anyone looking. So copy the words \
          exactly, with their formatting and complete links, and without quotes around them. Take only the sentence or \
          link that is wrong, but enough of it to be clear. Keep the tone and plainness of the lesson; the learner \
-         knows: {}. When a mistake is repeated or other sentences depend on it, correct each of them. Never write \
+         has said about themselves: \"{}\". When a mistake is repeated or other sentences depend on it, correct each of them. Never write \
          `…` for something you leave out.\n\n\
          Report only what you have seen in the code. If everything is right, write only ALL RIGHT.\n\n\
          The lesson:\n\n{lesson}\n\nCheck this lesson.",
@@ -388,8 +388,8 @@ pub(crate) const CHECKLIST: &str = "(From the code-tutor app.) Before you send t
     the order in which it runs, and you know which parts run in the background.\n\
     - Every number, limit and \"only\", \"never\" or \"always\" is in the lines you link.\n\
     - No names of functions, types or fields in your sentences. Say what the thing does; the link shows its name.\n\
-    - Each piece of syntax in the code you quote that the learner's background doesn't cover has a few words of \
-    explanation. Quote fewer lines rather than explain more.\n\
+    - Each piece of syntax in the code you quote that is new to the learner has a few words of explanation, and nothing \
+    that they know well has any. Quote fewer lines rather than explain more.\n\
     - A `course` block is as you were asked for it. With the very first lesson, it has one line: the question that \
     this lesson answers, word for word as in the lesson's heading. The word `course` is on the same line as the \
     backticks.\n\
@@ -407,8 +407,8 @@ pub(crate) fn again(request: &str) -> String {
 /// Told to a session that started before the learner changed their background.
 pub(crate) fn background_changed(background: &str) -> String {
     format!(
-        "(From the code-tutor app: the learner changed their background. Use this from now on, without mentioning \
-         it: {})",
+        "(From the code-tutor app: the learner changed what they said about themselves. Use this from now on, without mentioning \
+         it:\n{})",
         known(background)
     )
 }
@@ -517,7 +517,7 @@ mod tests {
         let text = instructions(Path::new("/p"), Some(Path::new("/n/p.md")), "Python");
         assert!(!text.contains("description: Teaches"));
         assert!(text.contains("# Code tutor"));
-        assert!(text.contains("already read for you: Python"));
+        assert!(text.contains("already read for you:\nPython"));
         assert!(instructions(Path::new("/p"), None, "").contains(UNKNOWN_BACKGROUND));
     }
 

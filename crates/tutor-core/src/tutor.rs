@@ -36,8 +36,8 @@ use crate::definitions::Definition;
 use crate::project::with_slashes;
 use crate::store::{SaveFile, Saved, Talk};
 use crate::{
-    AgentKind, ChangeInfo, Error, Lesson, Lines, Message, Project, Question, Result, SourceFile, Speaker, Store,
-    background, can_sandbox, diagram, notes, prompt,
+    AgentKind, Aim, ChangeInfo, Error, Lesson, Lines, Message, Profile, Project, Question, Result, SourceFile, Speaker,
+    Store, Technology, can_sandbox, diagram, notes, profile, prompt,
 };
 
 /// How long an agent may take to stop.
@@ -103,7 +103,10 @@ pub struct Overview {
     pub planning: bool,
     /// The id of the lesson that the learner opened last.
     pub reading: Option<String>,
-    pub background: String,
+    /// What the learner knows, in every project.
+    pub profile: Profile,
+    /// What they want from this one.
+    pub aim: Aim,
     /// Whether the system stops agents from changing the project.
     pub sandboxed: bool,
     pub agent: String,
@@ -122,7 +125,7 @@ pub struct Settings {
     /// The models that need no help with the instructions.
     pub frontier: Frontier,
     pub store: Store,
-    /// The folder for course notes and the learner's background.
+    /// The folder for course notes and the learner's profile.
     pub notes: PathBuf,
     /// The PATH that agents run with.
     pub search_path: String,
@@ -162,7 +165,7 @@ struct State {
     /// Whether this is about a change, which has one lesson and never another one ahead.
     one_lesson: bool,
     saved: Saved,
-    background: String,
+    profile: Profile,
     /// Answers being written, by conversation.
     turns: HashMap<String, Turn>,
     /// Sessions that are ready to use, by session id.
@@ -200,6 +203,11 @@ struct Ready {
 }
 
 impl State {
+    /// What agents are told about the learner.
+    fn learner(&self) -> String {
+        profile::learner(&self.profile, &self.saved.aim)
+    }
+
     fn talk(&self, id: &str) -> Option<&Talk> {
         self.saved.talks.iter().find(|talk| talk.id == id)
     }
@@ -305,7 +313,7 @@ impl Tutor {
         tokio::fs::create_dir_all(&notes).await.map_err(Error::io("make the folder for course notes"))?;
         // The sandbox and permission checks compare real paths.
         let notes = dunce::canonicalize(notes).map_err(Error::io("find the folder for course notes"))?;
-        let background = background::read(&notes).await?;
+        let profile = profile::read(&notes).await?;
         let (file, saved) = store.find(&project).await?;
         let mut saved = saved.unwrap_or_else(|| Saved {
             root: project.root().to_owned(),
@@ -315,6 +323,7 @@ impl Tutor {
             course: Vec::new(),
             left_out: Vec::new(),
             reading: None,
+            aim: Aim::default(),
             talks: Vec::new(),
             replaced: None,
         });
@@ -326,7 +335,7 @@ impl Tutor {
         let state = State {
             one_lesson: project.change().is_some(),
             saved,
-            background,
+            profile,
             turns: HashMap::new(),
             open: HashMap::new(),
             options: HashMap::new(),
@@ -378,7 +387,8 @@ impl Tutor {
             left_out: state.saved.left_out.clone(),
             planning: state.is_planning(),
             reading: state.reading().map(|lesson| lesson.id.clone()),
-            background: state.background.clone(),
+            profile: state.profile.clone(),
+            aim: state.saved.aim.clone(),
             sandboxed: can_sandbox(),
             agent: agent.clone(),
             model,
@@ -554,10 +564,24 @@ impl Tutor {
         self.shared.save().await
     }
 
-    pub async fn use_background(&self, text: &str) -> Result<String> {
-        let background = background::write(&self.shared.notes, text).await?;
-        self.shared.state().background.clone_from(&background);
-        Ok(background)
+    /// What the project is built with.
+    pub async fn stack(&self) -> Vec<Technology> {
+        let project = self.shared.project.clone();
+        let looking = tokio::task::spawn_blocking(move || project.stack());
+        looking.await.expect("looking at the files does not panic")
+    }
+
+    /// Saves what the learner knows. Sessions that are under way hear about it with the next message.
+    pub async fn use_profile(&self, profile: &Profile) -> Result<Profile> {
+        let profile = profile::write(&self.shared.notes, profile).await?;
+        self.shared.state().profile.clone_from(&profile);
+        Ok(profile)
+    }
+
+    /// Saves what the learner wants from this project.
+    pub async fn use_aim(&self, aim: Aim) -> Result<()> {
+        self.shared.state().saved.aim = aim;
+        self.shared.save().await
     }
 
     /// Stops every answer and agent, and saves.
@@ -808,7 +832,7 @@ impl Shared {
         let notes_file = self.notes_file().await?;
         let (prompt, background, untold) = {
             let mut state = self.state();
-            let background = state.background.clone();
+            let background = state.learner();
             let turn = state.turns.get_mut(id).ok_or(Error::NoConversation)?;
             if turn.cancelled {
                 return Ok(StopReason::Cancelled);
@@ -856,7 +880,7 @@ impl Shared {
     /// The first prompt of a session, with everything the agent missed.
     fn introduction(&self, notes_file: Option<&Path>, talk: &Talk, state: &State, text: &str) -> String {
         let root = self.project.root();
-        let mut parts = vec![prompt::instructions(root, notes_file, &state.background)];
+        let mut parts = vec![prompt::instructions(root, notes_file, &state.learner())];
         if state.one_lesson {
             parts.push(prompt::about_change(root));
         }

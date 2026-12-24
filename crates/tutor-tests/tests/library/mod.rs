@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use tutor_core::{Error, Library, Store};
+use tutor_core::{Error, Library, Profile, Store};
 
 use crate::app::App;
 
@@ -150,9 +150,9 @@ async fn notes_that_the_skill_wrote_stay_when_a_course_moves_there() {
 #[tokio::test]
 async fn knows_the_background_without_a_project() {
     let app = App::new("").await;
-    app.tutor.use_background("Python").await.unwrap();
+    app.tutor.use_profile(&Profile::parse("Python")).await.unwrap();
     app.tutor.close().await.unwrap();
     let library = library(&app);
-    assert_eq!(library.background().await.unwrap(), "Python");
-    assert_eq!(library.use_background(" Python,  SQL ").await.unwrap(), "Python, SQL");
+    assert_eq!(library.profile().await.unwrap().about, "Python");
+    assert_eq!(library.use_profile(&Profile::parse(" Python,  SQL ")).await.unwrap().about, "Python, SQL");
 }

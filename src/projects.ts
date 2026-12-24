@@ -4,7 +4,7 @@ import { api, type Course } from "./api";
 import { ago } from "./change";
 import { $, make, report } from "./dom";
 import { pick } from "./picker";
-import { connectBackground } from "./settings";
+import { connectLearner } from "./settings";
 
 const FOLDER = "";
 const COURSES = " ";
@@ -188,13 +188,16 @@ export async function showHome() {
   $("open-folder").onclick = () => chooseFolder().catch(report);
   $("find-course").oninput = draw;
   $("undo").querySelector("button")!.onclick = () => undo().catch(report);
-  let background = await api.background();
+  let profile = await api.profile();
   const button = $("home-background");
-  const drawBackground = () => (button.textContent = background ? `You know: ${background}` : "What do you know well?");
-  drawBackground();
-  connectBackground(button, () => background, async (text) => {
-    background = await api.useBackground(text);
-    drawBackground();
+  const drawProfile = () => {
+    const known = profile.skills.filter(({ level }) => level === "well").map(({ name }) => name).join(", ") || profile.about;
+    button.textContent = known ? `You know: ${known}` : "What do you know well?";
+  };
+  drawProfile();
+  connectLearner(button, async () => ({ profile, stack: [], project: null, aim: null }), async (said) => {
+    profile = await api.useProfile(said.profile);
+    drawProfile();
   });
   await reload();
 }

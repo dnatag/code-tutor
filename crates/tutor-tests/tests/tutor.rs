@@ -9,7 +9,7 @@ mod library;
 
 use std::fs;
 
-use tutor_core::{Error, FactCheck, Lines, Progress, Question, Speaker, Tutor};
+use tutor_core::{Aim, Error, FactCheck, Familiarity, Lines, Profile, Progress, Question, Speaker, Tutor};
 
 use crate::app::App;
 
@@ -39,29 +39,29 @@ fn nothing_new(told: &str) -> bool {
 #[tokio::test]
 async fn an_agent_hears_the_instructions_once_and_the_background_when_it_changes() {
     let mut app = App::new("").await;
-    app.tutor.use_background("Python").await.unwrap();
+    app.tutor.use_profile(&Profile::parse("Python")).await.unwrap();
     app.start().await;
     app.settled().await;
     let told = app.say("lesson", "echo").await;
     assert!(!told.contains("# Code tutor") && told.contains("The course now"), "it wasn't there for the plan: {told}");
     assert!(nothing_new(&app.say("lesson", "echo").await));
 
-    app.tutor.use_background("Haskell").await.unwrap();
+    app.tutor.use_profile(&Profile::parse("Haskell")).await.unwrap();
     let told = app.say("lesson", "echo").await;
-    assert!(told.contains("changed their background") && told.contains("Haskell"), "{told}");
+    assert!(told.contains("changed what they said about themselves") && told.contains("Haskell"), "{told}");
     assert!(nothing_new(&app.say("lesson", "echo").await));
 }
 
 #[tokio::test]
 async fn a_new_session_gets_the_instructions_and_the_transcript() {
     let mut app = App::new("").await;
-    app.tutor.use_background("Python").await.unwrap();
+    app.tutor.use_profile(&Profile::parse("Python")).await.unwrap();
     app.start().await;
     app.restart().await;
-    assert_eq!(app.tutor.overview().background, "Python");
+    assert_eq!(app.tutor.overview().profile.about, "Python");
     let told = app.say("lesson", "echo").await;
     for part in
-        ["# Code tutor", "already read for you: Python", "LEARNER:\nTeach me this project.", "TUTOR:\n# Lesson 1"]
+        ["# Code tutor", "already read for you:\nPython", "LEARNER:\nTeach me this project.", "TUTOR:\n# Lesson 1"]
     {
         assert!(told.contains(part), "{part} is missing");
     }
@@ -698,4 +698,16 @@ async fn closing_during_a_check_starts_nothing_new() {
     app.restart().await;
     assert!(started.elapsed().as_secs() < 5);
     assert_eq!(app.tutor.conversation("lesson").check, Some(FactCheck::Missing { problem: None }));
+}
+
+#[tokio::test]
+async fn what_the_learner_wants_from_a_project_stays_with_it() {
+    let mut app = App::new("").await;
+    let aim = Aim { familiarity: Some(Familiarity::Steers), goal: "Decide what to build".to_owned() };
+    app.tutor.use_aim(aim.clone()).await.unwrap();
+    app.start().await;
+    app.restart().await;
+    assert_eq!(app.tutor.overview().aim, aim);
+    let told = app.say("lesson", "echo").await;
+    assert!(told.contains("agents write the code") && told.contains("this course: Decide what to build"), "{told}");
 }

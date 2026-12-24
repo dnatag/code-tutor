@@ -225,7 +225,7 @@ impl Shared {
     async fn check(self: &Arc<Self>, begun: &BegunCheck) -> std::result::Result<Vec<Correction>, String> {
         let lesson = &begun.lesson;
         let change = self.project.change().is_some();
-        let request = prompt::check(self.project.root(), change, &self.state().background, lesson);
+        let request = prompt::check(self.project.root(), change, &self.state().learner(), lesson);
         let mut found = self.ask_reviewer(begun, request, read).await?;
         if !found.is_empty() {
             // Reviewers misread code too, and a false correction is worse than none. So another one, who

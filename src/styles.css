@@ -136,13 +136,30 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 #project { margin-left: -13px; font-weight: 600; }
 #lesson #project { color: var(--ink); }
 #rebuild { flex: none; margin-left: auto; }
-#welcome { width: min(440px, 100%); margin: auto; padding: 24px 32px; }
+#welcome { width: min(640px, 100%); margin: auto; padding: 24px 32px; overflow: auto; }
 #welcome h1 { margin: 0; font: 600 32px/1.2 var(--serif); overflow-wrap: anywhere; }
 #welcome p { margin: 12px 0 26px; color: var(--soft); font: 18px/1.55 var(--serif); }
 .field { display: block; font-weight: 600; }
-.field input { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--raised); font-weight: 400; }
+.field :is(input, textarea) { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--raised); font-weight: 400; }
 .note { display: block; margin: 8px 0 20px; color: var(--soft); font-size: 14px; }
 #welcome #unprotected { margin: 0 0 18px; color: var(--warning); font: 14px/1.5 var(--sans); }
+/* What the learner knows */
+.learner { container-type: inline-size; margin-bottom: 18px; }
+.learner h2 { margin: 26px 0 8px; font: 600 18px/1.35 var(--serif); }
+.learner > :first-child { margin-top: 0; }
+.learner .field { margin-top: 24px; }
+.skill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid var(--rule); }
+.skill > span { flex: 1 1 120px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.skill small { margin-left: 10px; color: var(--soft); font-size: 14px; font-weight: 400; }
+.options { display: inline-flex; flex-wrap: wrap; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; }
+.options label { position: relative; cursor: pointer; }
+.options input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.options span { display: block; padding: 5px 12px; color: var(--soft); font-size: 14px; font-weight: 500; }
+.options label:hover span { background: var(--hover); color: var(--ink); }
+.options input:checked + span { background: var(--marker); color: var(--on-marker); font-weight: 600; }
+.options input:focus-visible + span { outline: 2px solid var(--go); outline-offset: -2px; }
+.adder { display: flex; gap: 8px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.adder input { flex: 1; min-width: 0; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--raised); }
 #start { min-height: 44px; padding: 0 20px; font-size: 15px; }
 #place { display: grid; flex: none; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px 10px; padding: 4px 24px 14px 32px; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
 #place:hover:not(:disabled) { background: none; }
@@ -429,7 +446,9 @@ dialog::backdrop { background: none; }
 .star { flex: none; padding: 4px 12px; border: 0; background: none; color: var(--soft); opacity: 0; }
 .star[aria-pressed="true"] { color: var(--marker); }
 .offer:is(:hover, .at) .star, .star[aria-pressed="true"] { opacity: 1; }
-#about { width: min(440px, calc(100vw - 16px)); padding: 20px; }
+#about { width: min(720px, calc(100vw - 16px)); padding: 28px 32px; }
+#about h1 { margin: 0; font: 600 28px/1.2 var(--serif); }
+#about .actions { position: sticky; bottom: -28px; margin: 0 -32px -28px; padding: 14px 32px; border-top: 1px solid var(--rule); background: var(--sheet); }
 :is(#about, #rebuilding, #removing, #changes)::backdrop { background: #0008; }
 :is(#rebuilding, #removing) { width: min(480px, calc(100vw - 16px)); padding: 22px 8px 18px; }
 :is(#rebuilding, #removing) :is(h1, .actions) { margin: 0 20px; }

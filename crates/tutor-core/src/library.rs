@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 use crate::project::with_slashes;
 use crate::store::{SaveFile, Saved, Speaker, Store};
-use crate::{Error, Project, Result, background, notes};
+use crate::{Error, Profile, Project, Result, notes, profile};
 
 /// A course, as the page lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -143,12 +143,12 @@ impl Library {
     }
 
     /// What the learner knows. It holds for every course.
-    pub async fn background(&self) -> Result<String> {
-        background::read(&self.notes).await
+    pub async fn profile(&self) -> Result<Profile> {
+        profile::read(&self.notes).await
     }
 
-    pub async fn use_background(&self, text: &str) -> Result<String> {
-        background::write(&self.notes, text).await
+    pub async fn use_profile(&self, profile: &Profile) -> Result<Profile> {
+        profile::write(&self.notes, profile).await
     }
 
     async fn removed_at(&self, root: &Path) -> Result<Option<SaveFile>> {

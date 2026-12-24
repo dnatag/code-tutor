@@ -10,7 +10,8 @@ import { placeOf } from "./links";
 import { pick } from "./picker";
 import { connectRebuild } from "./rebuild";
 import { connectSwitcher, showHome } from "./projects";
-import { connectSettings, reloadSettings, saveBackground } from "./settings";
+import { LearnerForm } from "./learner";
+import { aboutLearner, connectSettings, reloadSettings, saveLearner } from "./settings";
 
 const reply = $<HTMLTextAreaElement>("reply");
 
@@ -38,8 +39,6 @@ async function showCourse(project: Overview) {
     $("welcome-text").textContent = "One short lesson: how it is built, what is different, and what to look at before review.";
     $("start").textContent = "Teach me this change";
   }
-  const knows = $<HTMLInputElement>("knows");
-  knows.value = project.background;
   setThreads(project.threads);
   connectSwitcher(project.name);
   connectSettings(project);
@@ -52,10 +51,11 @@ async function showCourse(project: Overview) {
   connectChanges(project.change);
   connectRebuild(project.change);
 
+  const learner = project.course.length ? null : new LearnerForm($("knows"), await aboutLearner(), false);
   $<HTMLFormElement>("begin").onsubmit = async (event) => {
     event.preventDefault();
     try {
-      await saveBackground(knows.value);
+      if (learner) await saveLearner(learner.read());
       await api.startCourse();
       await showCourseSoFar();
     } catch (error) {
@@ -66,7 +66,7 @@ async function showCourse(project: Overview) {
     await Promise.all([reloadCourse(), reloadSettings()]);
   });
   // There is nothing left to ask before a lesson that they have already chosen.
-  if (project.change && !project.course.length && project.background && project.sandboxed) await api.startCourse();
+  if (project.change && !project.course.length && (project.profile.about || project.profile.skills.length) && project.sandboxed) await api.startCourse();
   await showCourseSoFar();
 }
 

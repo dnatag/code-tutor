@@ -1,6 +1,7 @@
 // The commands in src-tauri/src/commands.rs. `cargo test` generates the types in ./bindings.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Aim } from "./bindings/Aim";
 import type { ChangeInfo } from "./bindings/ChangeInfo";
 import type { ChangeLesson } from "./bindings/ChangeLesson";
 import type { ChangeList } from "./bindings/ChangeList";
@@ -11,6 +12,11 @@ import type { Diagram } from "./bindings/Diagram";
 import type { Flowchart } from "./bindings/Flowchart";
 import type { Event } from "./bindings/Event";
 import type { FactCheck } from "./bindings/FactCheck";
+import type { Familiarity } from "./bindings/Familiarity";
+import type { Level } from "./bindings/Level";
+import type { Profile } from "./bindings/Profile";
+import type { Skill } from "./bindings/Skill";
+import type { Technology } from "./bindings/Technology";
 import type { FileInChange } from "./bindings/FileInChange";
 import type { FoundChange } from "./bindings/FoundChange";
 import type { Lesson } from "./bindings/Lesson";
@@ -26,6 +32,7 @@ import type { SourceFile } from "./bindings/SourceFile";
 import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
+export type { Aim, Familiarity, Level, Profile, Skill, Technology };
 export type { AgentOptions, ChangeInfo, ChangeLesson, Diagram, FactCheck, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Source };
 export type { Conversation, Course, Definition, Lesson, Lines, Overview, Progress, Question, SourceFile, Thread };
 
@@ -40,7 +47,7 @@ export const api = {
   /** Continues a course whose project is now in the folder `to`, and opens it. */
   moveCourse: (from: string, to: string) => invoke<void>("move_course", { from, to }),
   closeProject: () => invoke<void>("close_project"),
-  background: () => invoke<string>("background"),
+  profile: () => invoke<Profile>("profile"),
   openProject: (path: string) => invoke<void>("open_project", { path }),
   files: () => invoke<string[]>("files"),
   /** Where a name in the file `from` is defined, the likeliest place first. */
@@ -66,7 +73,11 @@ export const api = {
   agentOptions: (agent: string) => invoke<AgentOptions>("agent_options", { agent }),
   chooseAgent: (agent: string, model: string | null, thinking: string | null) =>
     invoke<void>("choose_agent", { agent, model, thinking }),
-  useBackground: (text: string) => invoke<string>("use_background", { text }),
+  useProfile: (profile: Profile) => invoke<Profile>("use_profile", { profile }),
+  /** What the learner wants from the open project. */
+  useAim: (aim: Aim) => invoke<void>("use_aim", { aim }),
+  /** What the open project is built with. */
+  stack: () => invoke<Technology[]>("stack"),
   /** Unfinished work in the project's repository, and the lessons about it. */
   changes: () => invoke<ChangeList>("changes"),
   /** Copies a change and opens it in place of the project. Without a base, the app finds where the work began. */

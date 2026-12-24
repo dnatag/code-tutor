@@ -1,7 +1,8 @@
-// What the learner can choose: who answers, their background, and how the page is divided.
+// What the learner can choose: who answers, what they know, and how the page is divided.
 import { api, type Overview } from "./api";
 import { $, report } from "./dom";
 import { connectAssistants, nameOf } from "./assistants";
+import { LearnerForm, type About } from "./learner";
 
 let overview: Overview;
 
@@ -15,8 +16,17 @@ export async function reloadSettings() {
   draw();
 }
 
-export async function saveBackground(text: string) {
-  overview.background = await api.useBackground(text);
+/** What the form about the learner needs. A lesson about a change isn't a course, so nobody is asked what it is for. */
+export async function aboutLearner(): Promise<About> {
+  const { profile, aim, name, change } = overview;
+  return { profile, stack: await api.stack(), project: name, aim: change ? null : aim };
+}
+
+export async function saveLearner({ profile, aim }: ReturnType<LearnerForm["read"]>) {
+  overview.profile = await api.useProfile(profile);
+  if (!aim) return;
+  await api.useAim(aim);
+  overview.aim = aim;
 }
 
 export function connectSettings(project: Overview) {
@@ -24,28 +34,36 @@ export function connectSettings(project: Overview) {
   draw();
   connectAssistants(() => overview, reloadSettings);
 
-  connectBackground($("background"), () => overview.background, saveBackground);
+  connectLearner($("background"), aboutLearner, saveLearner);
   connectLayout();
 }
 
-/** Lets a button open the learner's background, to change it. */
-export function connectBackground(button: HTMLElement, now: () => string, save: (text: string) => Promise<void>) {
-  const about = $<HTMLDialogElement>("about");
-  const known = $<HTMLInputElement>("known");
-  button.onclick = () => {
-    known.value = now();
-    about.showModal();
-  };
-  $("cancel").onclick = () => about.close();
-  $<HTMLFormElement>("change").onsubmit = async (event) => {
-    event.preventDefault();
+/** Lets a button open what the app knows about the learner, to change it. */
+export function connectLearner(
+  button: HTMLElement,
+  load: () => Promise<About>,
+  save: (said: ReturnType<LearnerForm["read"]>) => Promise<void>,
+) {
+  const dialog = $<HTMLDialogElement>("about");
+  button.onclick = async () => {
     try {
-      await save(known.value);
+      const form = new LearnerForm($("known"), await load(), true);
+      $<HTMLFormElement>("change").onsubmit = async (event) => {
+        event.preventDefault();
+        try {
+          await save(form.read());
+        } catch (error) {
+          report(error);
+        }
+        dialog.close(); // Also after a problem, whose message would be hidden behind the dialog.
+      };
+      dialog.showModal();
+      dialog.scrollTop = 0;
     } catch (error) {
       report(error);
     }
-    about.close(); // Also after a problem, whose message would be hidden behind the dialog.
   };
+  $("cancel").onclick = () => dialog.close();
 }
 
 function connectLayout() {
