@@ -121,7 +121,8 @@ pub(crate) fn instructions(root: &Path, notes_file: Option<&Path>, background: &
         &format!(
             "You can draw a diagram in an answer when the learner or the app asks for one, but not in a lesson unless \
              the app asks. The whole picture in lesson 1 is the one exception: always draw it, as a flowchart whose \
-             boxes are the parts. When a part is outside this project, such as a program that it starts, link its box \
+             boxes are the parts, with at most one arrow between two of them. The sentences below it say what each part \
+             does, which it doesn't show. When a part is outside this project, such as a program that it starts, link its box \
              to the code that talks to it. Never draw with characters. Choose the kind that fits: a sequence diagram when parts act on \
              each other in an order, a flowchart when the code decides something or fits parts together. To compare \
              cases, a small table is better than either.\n\n{}\n\n{}",
@@ -215,7 +216,8 @@ pub(crate) fn course_rules(course: &[Planned], offers: &[Offer]) -> String {
          chat. This chat is for one lesson only. When it is finished, say so in one short sentence and stop: the \
          learner opens the next lesson with a button. Never teach the next lesson here, not even when they ask for it \
          here; point them to the button.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n{COURSE_FIRST}\n\n\
-         Send a new list only if the learner asks for something the course lacks, for another choice or for missing \
+         When they want another choice of lessons, order the new ones from what the main parts do, to what they do \
+         together, to what can go wrong. Send a new list only if the learner asks for something the course lacks, for another choice or for missing \
          reasons. If you find that a coming lesson is wrong, say so in a sentence. Give the whole list with the `MORE:` lines, and keep \
          the lines of all other lessons exactly as they are, but without \"{FINISHED}\". The learner chooses in the app \
          and has put the lessons in this order, so change only what they ask you for. What begins with `SKIPPED:` they \
@@ -463,7 +465,7 @@ pub(crate) fn corrected(corrections: &[Correction]) -> String {
 
 /// Mistakes that weaker models make in lessons, although the instructions forbid them. At the end of the request,
 /// because such a model follows best what it read last. Written for DeepSeek, and sent to all but frontier models.
-pub(crate) const CHECKLIST: &str = "(From the code-tutor app.) Before you send the lesson, go through this list and \
+const CHECKLIST: &str = "(From the code-tutor app.) Before you send the lesson, go through this list and \
     correct what fails. Don't mention the list.\n\n\
     - Every button, label or message you name is copied from code you have read in this session. If you haven't seen \
     it there, look it up, or say in plain words what the person does.\n\
@@ -475,17 +477,26 @@ pub(crate) const CHECKLIST: &str = "(From the code-tutor app.) Before you send t
     that they know well has any. Quote fewer lines rather than explain more.\n\
     - A `course` block is as you were asked for it. With the very first lesson, it has one line: the question that \
     this lesson answers, word for word as in the lesson's heading. The word `course` is on the same line as the \
-    backticks.\n\
-    - Lesson 1 has the whole picture before its steps: a flowchart of three to five parts, and one plain sentence for \
-    each. Every later lesson says where it is in that picture, with the same names.\n\
+    backticks.\n";
+
+/// The end of the checklist for a lesson of a course, and for one about a change.
+const COURSE_FORM: &str = "- Lesson 1 has the whole picture before its steps: a flowchart of three to five parts, and \
+    one plain sentence for each. Every later lesson says where it is in that picture, with the same names, or in the \
+    project if lesson 1 has no picture.\n\
     - At most 350 words besides the code and the diagram, at most four steps and at most six links in the text.";
+const CHANGE_FORM: &str = "- It has the parts that you were asked for, in under 250 words besides the diagram.";
+
+pub(crate) fn checklist(change: bool) -> String {
+    format!("{CHECKLIST}{}", if change { CHANGE_FORM } else { COURSE_FORM })
+}
 
 /// Asks for a lesson that was written before.
 pub(crate) fn again(request: &str) -> String {
     format!(
         "(From the code-tutor app: the learner had this lesson before and wants it written again. Read the code as it \
          is now, and check what the notes and other lessons say against it. Teach the lesson as if it were new, \
-         without mentioning the earlier one.)\n\n{request}"
+         without mentioning the earlier one. When other lessons already name the main parts of the project, keep those \
+         names.)\n\n{request}"
     )
 }
 
@@ -503,16 +514,25 @@ fn known(background: &str) -> &str {
 }
 
 /// What was said in some conversations, for an agent that wasn't there. Each begins with a request and its answer, such
-/// as a lesson. Those stay when there isn't room for everything, and then the newest messages.
+/// as a lesson. Those stay when there isn't room for everything, and then the newest messages. The first of all stays
+/// longest, because lesson 1 has the picture that the others refer to.
 pub(crate) fn history(talks: &[&[Message]]) -> String {
-    let said: Vec<(bool, String)> = talks
+    let rank = |talk: usize, at: usize| match (talk, at) {
+        (0, 0 | 1) => 0,
+        (_, 0 | 1) => 1,
+        _ => 2,
+    };
+    let said: Vec<(u8, String)> = talks
         .iter()
-        .flat_map(|messages| messages.iter().enumerate().map(|(at, message)| (at < 2, said(message))))
+        .enumerate()
+        .flat_map(|(talk, messages)| {
+            messages.iter().enumerate().map(move |(at, message)| (rank(talk, at), said(message)))
+        })
         .collect();
     let mut kept = vec![false; said.len()];
     let mut room = MAX_HISTORY;
-    for opening in [true, false] {
-        for (at, (_, text)) in said.iter().enumerate().rev().filter(|(_, (is_opening, _))| *is_opening == opening) {
+    for wanted in 0..=2 {
+        for (at, (_, text)) in said.iter().enumerate().rev().filter(|(_, (rank, _))| *rank == wanted) {
             let Some(left) = room.checked_sub(text.len()) else { break };
             (room, kept[at]) = (left, true);
         }
@@ -665,6 +685,22 @@ mod tests {
         let text = questions(&talks).unwrap();
         assert!(text.contains("- a.rs, at \"a + b\": Why 2?\n") && !text.contains("Why 1?"), "{text}");
         assert!(text.ends_with(&format!(": {}…", "é".repeat(MAX_QUESTION))) && !text.contains("Because"), "{text}");
+    }
+
+    #[test]
+    fn a_long_history_keeps_lesson_1_longest() {
+        let message = |text: String| Message { from: Speaker::Tutor, text };
+        let lesson = |name: &str| [message("Teach me.".into()), message(format!("{name} {}", "x".repeat(9_000)))];
+        let lessons: Vec<_> = ["one", "two", "three", "four", "five", "six"].map(lesson).into();
+        let text = history(&lessons.iter().map(|lesson| lesson.as_slice()).collect::<Vec<_>>());
+        assert!(text.contains("one x") && text.contains("six x"));
+        assert!(!text.contains("two x"));
+    }
+
+    #[test]
+    fn the_checklist_fits_the_kind_of_lesson() {
+        assert!(checklist(false).contains("whole picture") && checklist(false).contains("350 words"));
+        assert!(!checklist(true).contains("whole picture") && checklist(true).contains("250 words"));
     }
 
     #[test]

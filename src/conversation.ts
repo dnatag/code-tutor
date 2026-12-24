@@ -5,6 +5,7 @@ import { api, type Conversation } from "./api";
 import { factCheckOf } from "./check";
 import { drawingOf } from "./diagram";
 import { make, report, sendOnEnter } from "./dom";
+import { arrangeFlowcharts } from "./flowchart";
 import { layOut } from "./lesson";
 import { placeOf } from "./links";
 
@@ -53,6 +54,7 @@ export class ConversationView {
 
   private draw(toEnd = false) {
     const { view, now } = this;
+    const place = view.scrollTop;
     const atEnd = toEnd || view.scrollHeight - view.scrollTop - view.clientHeight < 60;
     const nodes: HTMLElement[] = now.messages.map(({ from, text }) => (from === "you" ? make("div", "you", text) : tutorSaid(text)));
     if (now.live) {
@@ -66,7 +68,8 @@ export class ConversationView {
     const lesson = this.why && nodes.find((node) => node.classList.contains("tutor"));
     if (lesson) layOut(lesson, this.why!(), now.check && factCheckOf(this.id, now.check));
     view.replaceChildren(...nodes);
-    if (atEnd) view.scrollTop = view.scrollHeight;
+    arrangeFlowcharts(view); // Without their height, the view would be too short to keep its place.
+    view.scrollTop = atEnd ? view.scrollHeight : place;
     this.onDraw();
   }
 }

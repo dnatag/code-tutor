@@ -7,19 +7,22 @@ import re
 import sys
 from pathlib import Path
 
+# A box of a diagram opens its code with a line such as: click A "/shop/upload.go:31"
+CLICK = re.compile(r'^\s*click \S+ "(/[^"]+?):(\d+)(?:-\d+)?"')
 LINK = re.compile(r"\]\((/[^)\s]+?):(\d+)(?:-\d+)?\)")
 NEAR = 40
 
 
 def problems(text):
-    recent, code, found, counts = [], False, [], [0, 0]
+    recent, code, drawing, found, counts = [], False, False, [], [0, 0]
     rows = text.splitlines()
     for index, row in enumerate(rows):
         if row.strip().startswith("```"):
             code = not code
+            drawing = code and row.strip() == "```mermaid"
             continue
-        if not code:
-            links = [(Path(p), int(n)) for p, n in LINK.findall(row)]
+        if drawing or not code:
+            links = [(Path(p), int(n)) for p, n in (CLICK if drawing else LINK).findall(row)]
             for path, number in links:
                 counts[0] += 1
                 if not path.is_file() or number > len(path.read_text().splitlines()):

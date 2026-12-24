@@ -366,10 +366,10 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--soft);
 
 /* Diagrams. The boxes are links to their code. */
 .diagram { margin: 14px 0; overflow-x: auto; }
-.canvas { position: relative; margin: 0 auto; }
+.canvas { position: relative; margin: 0 auto; transform-origin: 0 0; }
 .canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; stroke: var(--soft); stroke-width: 1.5; }
 .canvas .dashed { stroke-dasharray: 5 4; }
-.canvas i { position: absolute; overflow-wrap: anywhere; text-align: center; padding: 0 5px; background: var(--sheet); color: var(--soft); font: 13px/1.3 var(--sans); }
+.canvas i { position: absolute; width: max-content; overflow-wrap: anywhere; text-align: center; padding: 0 5px; background: var(--sheet); color: var(--soft); font: 13px/1.3 var(--sans); }
 .box .canvas i { background: var(--sheet); }
 .part { position: absolute; padding: 8px 10px; border: 1.5px solid var(--soft); border-radius: 3px; background: var(--raised); color: var(--ink); font: 600 13px/1.3 var(--sans); text-align: center; text-decoration: none; overflow-wrap: anywhere; }
 .tutor a.part { color: var(--ink); }

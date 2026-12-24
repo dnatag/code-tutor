@@ -7,7 +7,10 @@ import { make } from "./dom";
 type Point = { x: number; y: number };
 const SVG = "http://www.w3.org/2000/svg";
 /** The widths of a box and of the words on an arrow, tried in this order until the diagram fits. */
-const WIDTHS = [[200, 110], [160, 110], [132, 110], [112, 90], [96, 80], [80, 64]] as const;
+const WIDTHS = [[200, 110], [160, 110], [132, 110], [112, 90], [96, 80], [96, 64]] as const;
+/** One that doesn't fit even then is drawn smaller, but not less than this. */
+const SMALLEST = 0.5;
+const arrangers = new WeakMap<Element, () => void>();
 const tags = { same: "", new: "New", changed: "Changed", removed: "Removed" };
 
 /** Finds places for boxes and labels of these sizes, from top to bottom. */
@@ -98,6 +101,11 @@ export function flowchartOf(diagram: Flowchart): HTMLElement {
     const size = graph!.graph() as { width: number; height: number };
     canvas.style.width = `${size.width}px`;
     canvas.style.height = `${size.height}px`;
+    const scale = Math.max(SMALLEST, Math.min(1, available / size.width));
+    canvas.style.transform = scale < 1 ? `scale(${scale})` : "";
+    // A transform doesn't change the room that the canvas takes.
+    canvas.style.marginRight = scale < 1 ? `${(scale - 1) * size.width}px` : "";
+    canvas.style.marginBottom = `${(scale - 1) * size.height}px`;
     for (const [id, box] of parts.boxes) put(box, graph!.node(id) as Point);
     const paths = diagram.arrows.flatMap(({ from, to, dashed }, index) => {
       const edge = graph!.edge(from, to, String(index)) as Point & { points: Point[] };
@@ -106,13 +114,22 @@ export function flowchartOf(diagram: Flowchart): HTMLElement {
     });
     lines.replaceChildren(...paths);
   };
-  // Also runs once when the figure is put on the page, before it is painted, and once when it is taken away.
-  new ResizeObserver((_, observer) => {
-    if (!figure.isConnected) observer.disconnect();
+  const arrangeAgain = () => {
     const available = figure.clientWidth;
     if (!available || available === width) return;
     width = available;
     arrangeFor(available);
+  };
+  arrangers.set(figure, arrangeAgain);
+  // Also runs once when the figure is put on the page, before it is painted, and once when it is taken away.
+  new ResizeObserver((_, observer) => {
+    if (!figure.isConnected) observer.disconnect();
+    arrangeAgain();
   }).observe(figure);
   return figure;
+}
+
+/** Gives the flowcharts in `view` their height now, for somebody who is about to scroll it. */
+export function arrangeFlowcharts(view: HTMLElement) {
+  for (const figure of view.querySelectorAll(".diagram")) arrangers.get(figure)?.();
 }

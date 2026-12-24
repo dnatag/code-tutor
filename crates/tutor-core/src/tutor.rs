@@ -939,7 +939,7 @@ impl Shared {
             let told = state.planned(id).map(|_| course::told(&state.saved.course, &state.saved.offers));
             let is_lesson = told.is_some() && talk.messages.len() < 2;
             let text = if is_lesson && !state.has_frontier_model(agent.kind(), &self.frontier) {
-                format!("{text}\n\n{}", prompt::CHECKLIST)
+                format!("{text}\n\n{}", prompt::checklist(state.one_lesson))
             } else {
                 text
             };

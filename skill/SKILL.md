@@ -34,7 +34,7 @@ Read the real code before you teach it. Documents and comments are claims. Check
 
 ## A lesson
 
-One lesson covers one idea, in under 350 words besides the code. Introduce at most three new terms, besides the names of the parts in the whole picture, and use at most six links. If you need more, the lesson is too big: split it. Say in one line what you are leaving for later.
+One lesson covers one idea, in under 350 words besides the code. Introduce at most three new terms, besides the names of the parts in the whole picture, and use at most six links, besides those in the picture. If you need more, the lesson is too big: split it. Say in one line what you are leaving for later.
 
 Read [example.md](example.md) before your first lesson. Match its size, pace and plainness.
 
@@ -89,6 +89,7 @@ The same step, taught to someone who knows Python:
 Save the notes when you set the course, after each answer they give, and when a lesson ends. Do it before your final message, and don't mention it. Keep them under 60 lines:
 
 - the course, with finished lessons marked
+- the main parts from the whole picture in lesson 1, by the same names, with a few words on what each does: later lessons need them
 - where you stopped, with the exact questions still waiting for an answer
 - what they have shown they understand, and what is still shaky
 - decisions they want to keep, change or think about

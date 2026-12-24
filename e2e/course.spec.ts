@@ -31,7 +31,10 @@ describe("a course", () => {
 
   it("shows the whole project before the first step", async () => {
     await expect($$("#talk .diagram .part")).toBeElementsArrayOfSize(5);
-    await browser.waitUntil(diagramFits, { timeoutMsg: "the whole picture is cut off" });
+    for (const [width, height] of [[760, 600], [1360, 860]] as const) {
+      await browser.setWindowSize(width, height);
+      await browser.waitUntil(diagramFits, { timeoutMsg: `the whole picture is cut off in a window of ${width}` });
+    }
     const picture = await $("#talk .diagram").getLocation("y");
     expect(picture).toBeLessThan(await $("#talk .journey").getLocation("y"));
   });
@@ -102,8 +105,14 @@ describe("a course", () => {
   it("stops an answer", async () => {
     await $("#reply").setValue("wait");
     await $("#say .send").click();
-    await $("#talk .working button").click();
+    await $("#talk .working button").waitForExist();
+    // Somebody who reads further up stays there when the page is drawn again. The driver would scroll to the button.
+    await browser.execute(() => {
+      document.querySelector("#talk")!.scrollTop = 150;
+      document.querySelector<HTMLElement>("#talk .working button")!.click();
+    });
     await expect($("#talk .working")).not.toExist();
+    expect(await browser.execute(() => document.querySelector("#talk")!.scrollTop)).toBe(150);
     await expect($("#talk")).toHaveText(expect.stringContaining("Stopped."));
   });
 
