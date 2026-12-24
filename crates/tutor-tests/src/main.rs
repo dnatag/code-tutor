@@ -24,7 +24,7 @@
 //! `--wrong` makes it find a mistake when it checks a lesson, `--no-check` makes the first check fail,
 //! `--slow-check` makes it never end the first check, `--slow-second-check` the first one of lesson 2,
 //! `--tell-list` makes it say when it got the checklist for a lesson, `--crash-again` makes it crash when it should write a lesson again,
-//! `--held-plan` makes the plan wait for a question "let go", `--slow-cancel` makes it stop late, `--slow-lesson` makes lesson 2 wait until it is stopped, and a search until then, `--unasked-list` puts an old list
+//! `--two-plans` makes it send another list before the plan, `--held-plan` makes the plan wait for a question "let go", `--slow-cancel` makes it stop late, `--slow-lesson` makes lesson 2 wait until it is stopped, and a search until then, `--unasked-list` puts an old list
 //! into every lesson, `--tiny` makes it plan no more lessons, and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
 
 use std::io::{self, BufRead, Write};
@@ -178,6 +178,14 @@ fn main() -> io::Result<()> {
                         continue;
                     }
                     "add a lesson about rounding" => say(session, ROUNDING)?,
+                    "Plan the rest of the course." if has("--two-plans") => {
+                        say(session, "```course\nWhat does add do?\nWhich code calls add?\n```\n")?;
+                        let call =
+                            json!({ "sessionUpdate": "tool_call", "toolCallId": "1", "title": "Edit", "kind": "edit" });
+                        update(session, call)?;
+                        say(session, PLAN)?;
+                    }
+                    "take the second out" => say(session, "Done.\n\n```course\nWhat does add do?\n```")?,
                     "take the README out" => say(session, WITHOUT_README)?,
                     _ if prompt.lines().any(|line| line == "let go") => {
                         for (id, session, text) in held.drain(..) {

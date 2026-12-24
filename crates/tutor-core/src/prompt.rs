@@ -323,10 +323,12 @@ pub(crate) fn redraw(problems: &[Vec<String>]) -> String {
 
 /// Asks for the rest of the course, while the learner reads the first lesson.
 pub(crate) fn plan(course: &[Planned], offers: &[Offer]) -> String {
-    let refused = offers.iter().filter(|offer| offer.refused.is_some()).map(|offer| offer.line(course));
-    let mut refused = refused.collect::<Vec<_>>().join("\n");
-    if !refused.is_empty() {
-        refused = format!("They have taken these off the course, so leave them out:\n\n{refused}\n\n");
+    let mut known = offers.iter().map(|offer| offer.line(course)).collect::<Vec<_>>().join("\n");
+    if !known.is_empty() {
+        known = format!(
+            "What begins with `MORE:` was offered to them already, so don't write the same in other words. The others \
+             they have taken off the course, so leave them out:\n\n{known}\n\n"
+        );
     }
     let lessons = course.iter().map(|lesson| lesson.line(course)).collect::<Vec<_>>().join("\n");
     format!(
@@ -336,7 +338,7 @@ pub(crate) fn plan(course: &[Planned], offers: &[Offer]) -> String {
          A course has 5 to 8 lessons in all, or fewer for a tiny project. Each one is a question, and each builds on \
          the last.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n{COURSE_FIRST}\n\n{IDEAS}\n\n\
          Save the course in the notes, then answer with the block for the whole course and the word Done. The block \
-         starts with what they have now, with the question exactly as it is here, and a reason if it has none:\n\n{lessons}\n\n{refused}Plan the rest of the course."
+         starts with what they have now, with the question exactly as it is here, and a reason if it has none:\n\n{lessons}\n\n{known}Plan the rest of the course."
     )
 }
 

@@ -171,6 +171,9 @@ impl State {
                     }
                 }
                 for turn in self.turns.values_mut() {
+                    for title in turn.titles.iter_mut().filter(|title| **title == old) {
+                        title.clone_from(&new);
+                    }
                     turn.renamed.push((old.clone(), new.clone()));
                 }
             }

@@ -316,7 +316,7 @@ impl State {
         }
         course::offer(offers, course, numbered, outline.offers, asked);
         // The agent may have forgotten them, so the learner can add them again.
-        let is_same = replaces && left_out.is_empty();
+        let is_same = replaces && left_out.is_empty() && course::titles(course) == numbered;
         course::keep_left_out(offers, left_out);
         if id == ahead::PLAN {
             *planned = Some(true);
@@ -782,7 +782,8 @@ impl Shared {
             let text = diagram::for_page(&turn.answer.text());
             let event = Event::Live { talk: id.clone(), text, doing: turn.doing.to_owned() };
             let id = id.clone();
-            (event, state.take_course(&id))
+            // Nobody sees the others yet, and an agent may send a better list before it ends.
+            (event, !state.is_ahead(&id) && state.take_course(&id))
         };
         (self.on_event)(event);
         if revised {

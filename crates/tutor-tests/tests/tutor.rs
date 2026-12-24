@@ -999,7 +999,7 @@ async fn a_lesson_that_comes_back_while_it_is_stopped_is_written_anew() {
     app.tutor.choose_lessons(true);
     let second = app.tutor.overview().course[1].id.clone();
     app.tutor.refuse_lesson(&second, Refusal::Skipped).await.unwrap();
-    app.tutor.add_lesson(&second).await.unwrap();
+    app.tutor.add_lesson(&app.tutor.overview().offers[0].id).await.unwrap();
     let again = app.tutor.overview().course[1].id.clone();
     assert_ne!(again, second);
     app.tutor.choose_lessons(false);
@@ -1067,4 +1067,24 @@ async fn a_failed_plan_is_made_later_although_a_lesson_was_added() {
     app.tutor.add_lesson(&found).await.unwrap();
     app.tutor.plan();
     assert!(app.tutor.overview().planning);
+}
+
+#[tokio::test]
+async fn a_plan_that_sends_two_lists_counts_once() {
+    let mut app = App::new("--two-plans").await;
+    app.start().await;
+    app.settled().await;
+    assert_eq!(titles(&app), ["What does add do?", "Who calls add?"]);
+}
+
+#[tokio::test]
+async fn a_written_lesson_can_be_taken_off_in_the_chat() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    let second = app.tutor.overview().course[1].id.clone();
+    app.say("lesson", "take the second out").await;
+    assert_eq!(titles(&app), ["What does add do?"]);
+    app.tutor.add_lesson(&second).await.unwrap();
+    assert_eq!(app.progress(), [Progress::Started, Progress::Ready], "it is still written");
 }

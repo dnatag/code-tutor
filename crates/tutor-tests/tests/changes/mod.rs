@@ -455,3 +455,22 @@ async fn lessons_about_changes_move_with_the_project() {
     let (project, _) = app.changes().open(&id).await.unwrap();
     assert!(app.changes().is_current(&project).await.unwrap());
 }
+
+#[tokio::test]
+async fn lessons_about_changes_move_with_the_repository_around_the_project() {
+    let app = App::new("").await;
+    app.tutor.close().await.unwrap();
+    let old = app.path("old");
+    fs::create_dir_all(old.join("shop")).unwrap();
+    fs::write(old.join("shop/lib.rs"), "fn a() {}\n").unwrap();
+    git(&old, &["init", "--quiet", "--initial-branch=main"]);
+    commit(&old, "Start");
+    fs::write(old.join("shop/new.rs"), "fn b() {}\n").unwrap();
+    let source = app.changes().list(&old.join("shop")).await.unwrap().found.remove(0).source;
+    app.changes().freeze(&old.join("shop"), &source, None).await.unwrap();
+    let new = app.path("new");
+    fs::rename(&old, &new).unwrap();
+
+    app.changes().move_project(&old.join("shop"), &new.join("shop")).await.unwrap();
+    assert_eq!(app.changes().list(&new.join("shop")).await.unwrap().lessons.len(), 1);
+}

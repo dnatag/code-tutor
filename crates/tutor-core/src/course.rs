@@ -407,7 +407,14 @@ fn is_rule(line: &str) -> bool {
 
 /// A line of the list without what agents like to put around it, such as a number, bold or the edges of a table.
 fn plain(line: &str) -> String {
-    let line = without_number(line.trim().trim_matches('|').trim());
+    let mut line = without_number(line.trim().trim_matches('|').trim());
+    // The first column of a table may have the numbers.
+    if let Some((number, rest)) = line.split_once('|')
+        && !number.trim().is_empty()
+        && number.trim().chars().all(|character| character.is_ascii_digit())
+    {
+        line = rest.trim();
+    }
     let line = if line.starts_with("**") { line.replacen("**", "", 2) } else { line.to_owned() };
     without_finished(without_number(&line)).to_owned()
 }
@@ -489,9 +496,13 @@ pub(crate) fn rename(lessons: &mut [Chosen], renamed: &[(String, String)]) {
 }
 
 /// Offers the lessons that an agent left out of the course, because it may have forgotten them.
-pub(crate) fn keep_left_out(offers: &mut Vec<Offer>, mut left_out: Vec<Offer>) {
-    left_out.retain(|lesson| !offers.iter().any(|offer| same(&offer.title, &lesson.title)));
-    offers.splice(0..0, left_out);
+pub(crate) fn keep_left_out(offers: &mut Vec<Offer>, left_out: Vec<Offer>) {
+    for lesson in left_out {
+        match offers.iter_mut().find(|offer| same(&offer.title, &lesson.title)) {
+            Some(offer) => offer.id = lesson.id, // It may be written already.
+            None => offers.insert(0, lesson),
+        }
+    }
 }
 
 /// Takes the lessons out of a list that the learner has taken off the course.
@@ -522,7 +533,7 @@ pub(crate) fn extend(
 }
 
 /// Replaces the course with a new list. Lessons that are still in the list keep their
-/// conversation, and lessons that have started stay even when the agent left them out. Returns the others that it left
+/// conversation, and lessons that the learner has opened stay even when the agent left them out. Returns the others that it left
 /// out. `titles` is the list that the agent's numbers are about.
 pub(crate) fn revise(
     course: &mut Vec<Planned>,
@@ -549,7 +560,7 @@ pub(crate) fn revise(
     }
     let mut left_out = Vec::new();
     for (at, lesson) in old {
-        if has_talk(&lesson.id) {
+        if lesson.done || (has_talk(&lesson.id) && !lesson.prepared) {
             course.insert(at.min(course.len()), lesson);
         } else {
             left_out.push(lesson.into());
@@ -667,6 +678,8 @@ mod tests {
             "1. **What does `a | b` do?** | All of it.\n**2. Who calls it?** | Money.\n**LEFT OUT:** The README. It is short.",
             "| Lesson | Why |\n| --- | :-- |\n| What does `a | b` do? | All of it. |\n| Who calls it? | Money. |\n\n\
              LEFT OUT: The README. It is short.",
+            "| # | Lesson | Why |\n| - | --- | --- |\n| 1 | What does `a | b` do? | All of it. |\n\
+             | 2 | Who calls it? | Money. |\n\nLEFT OUT: The README. It is short.",
             "What does `a | b` do? | All of it. (finished)\nWho calls it? (finished) | Money.\n\
              LEFT OUT: The README. It is short.",
         ] {

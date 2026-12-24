@@ -13,7 +13,7 @@ use ts_rs::TS;
 use crate::{Error, Result};
 
 const FILE: &str = "background.txt";
-const MAX_CHARACTERS: usize = 2000;
+const MAX_CHARACTERS: usize = 10_000;
 pub(crate) const UNKNOWN: &str =
     "They haven't said what they know. Don't ask, and don't assume a language: compare with everyday things.";
 
@@ -210,8 +210,8 @@ mod tests {
     async fn a_profile_that_is_too_long_changes_nothing() {
         let folder = tempfile::tempdir().unwrap();
         let before = write(folder.path(), &Profile::parse("Python")).await.unwrap();
-        let long = write(folder.path(), &Profile::parse(&"x".repeat(2001))).await;
-        assert!(matches!(long, Err(Error::ProfileTooLong(2000))));
+        let long = write(folder.path(), &Profile::parse(&"x".repeat(MAX_CHARACTERS + 1))).await;
+        assert!(matches!(long, Err(Error::ProfileTooLong(MAX_CHARACTERS))));
         assert_eq!(read(folder.path()).await.unwrap(), before);
     }
 

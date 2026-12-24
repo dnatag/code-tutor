@@ -263,13 +263,26 @@ impl Changes {
 
     /// Keeps the lessons about changes in a project whose folder is now at `to`.
     pub async fn move_project(&self, from: &Path, to: &Path) -> Result<()> {
-        let moved = |path: &mut PathBuf| {
-            if let Ok(rest) = path.strip_prefix(from) {
-                *path = if rest.as_os_str().is_empty() { to.to_owned() } else { to.join(rest) };
-            }
-        };
+        // The project may be a part of the repository. When that moved, the folders around both have changed.
+        let (mut old_around, mut new_around) = (from, to);
+        while old_around.file_name() == new_around.file_name()
+            && let (Some(old), Some(new)) = (old_around.parent(), new_around.parent())
+        {
+            (old_around, new_around) = (old, new);
+        }
         for old in self.records().await? {
             let mut change = old.clone();
+            let is_inside = old.project.starts_with(from);
+            let moved = |path: &mut PathBuf| {
+                if let Ok(rest) = path.strip_prefix(from) {
+                    *path = if rest.as_os_str().is_empty() { to.to_owned() } else { to.join(rest) };
+                } else if is_inside && let Ok(rest) = path.strip_prefix(old_around) {
+                    let new = new_around.join(rest);
+                    if new.exists() && !path.exists() {
+                        *path = new;
+                    }
+                }
+            };
             [&mut change.project, &mut change.repository].into_iter().chain(&mut change.worktrees).for_each(moved);
             if let Source::Folder { path } = &mut change.source {
                 let mut folder = PathBuf::from(&*path);

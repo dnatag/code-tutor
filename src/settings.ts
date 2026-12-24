@@ -47,6 +47,7 @@ export function connectLearner(
   save: (said: ReturnType<LearnerForm["read"]>) => Promise<void>,
 ) {
   const dialog = $<HTMLDialogElement>("about");
+  const problem = $("about-problem"); // In the dialog, which covers the usual place for problems.
   button.onclick = async () => {
     try {
       const form = new LearnerForm($("known"), await load(), true);
@@ -54,11 +55,12 @@ export function connectLearner(
         event.preventDefault();
         try {
           await save(form.read());
+          dialog.close();
         } catch (error) {
-          report(error);
+          problem.textContent = String(error); // The dialog stays open, so that nothing they wrote is lost.
         }
-        dialog.close(); // Also after a problem, whose message would be hidden behind the dialog.
       };
+      problem.textContent = "";
       dialog.showModal();
       dialog.scrollTop = 0;
     } catch (error) {

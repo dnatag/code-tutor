@@ -37,6 +37,9 @@ pub(crate) struct Replaced {
 impl Replaced {
     pub(crate) fn upgrade(&mut self) {
         self.offers.extend(self.left_out.drain(..).map(|part| part.as_str().into()));
+        if let Some(course) = &self.course {
+            self.planned.get_or_insert(course.len() > 1 || !self.offers.is_empty());
+        }
     }
 }
 
@@ -156,5 +159,24 @@ impl Tutor {
             agent.cancel(&session).ok(); // Then it goes on for nothing, but nobody reads it.
         }
         Ok(request)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_course_from_an_older_file_comes_back_as_planned() {
+        let old = serde_json::json!({
+            "lesson": Planned::new("a", "One"),
+            "course": [Planned::new("a", "One"), Planned::new("b", "Two")],
+            "left_out": ["The README. It is short."],
+            "talks": [],
+            "at": 0,
+        });
+        let mut replaced: Replaced = serde_json::from_value(old).unwrap();
+        replaced.upgrade();
+        assert_eq!((replaced.planned, replaced.offers.len()), (Some(true), 1));
     }
 }

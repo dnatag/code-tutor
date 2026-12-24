@@ -41,7 +41,10 @@ impl State {
     fn refuse(&mut self, id: &str, refusal: Refusal) -> Result<()> {
         let at = self.unopened(id)?;
         self.choices += 1;
-        let lesson = self.saved.course.remove(at);
+        let mut lesson = self.saved.course.remove(at);
+        if self.turns.contains_key(id) {
+            lesson.id = Uuid::new_v4().to_string(); // Half a lesson is of no use, so it is written anew if it comes back.
+        }
         self.saved.offers.insert(0, Offer { refused: Some(refusal), ..lesson.into() });
         Ok(())
     }
@@ -50,10 +53,7 @@ impl State {
     fn add(&mut self, id: &str) -> Result<()> {
         let at = self.saved.offers.iter().position(|offer| offer.id == id).ok_or(Error::NoLesson)?;
         self.choices += 1;
-        let Offer { mut id, title, angle, why, builds_on, .. } = self.saved.offers.remove(at);
-        if self.turns.contains_key(&id) {
-            id = Uuid::new_v4().to_string(); // It was stopped when they took it off, and is written anew.
-        }
+        let Offer { id, title, angle, why, builds_on, .. } = self.saved.offers.remove(at);
         let prepared = self.talk(&id).is_some();
         self.saved.course.push(Planned { angle, why, builds_on, prepared, ..Planned::new(id, title) });
         Ok(())
@@ -104,7 +104,7 @@ impl Tutor {
             state.refuse(id, refusal)?;
         }
         self.shared.save().await?;
-        // Half a lesson is of no use. When it ends, it is thrown away and the next one begins.
+        // When it was being written, what there is of it is thrown away and the next one begins.
         self.shared.cancel(id)
     }
 
