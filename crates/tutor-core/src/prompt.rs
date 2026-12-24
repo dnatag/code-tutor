@@ -138,22 +138,27 @@ const COURSE_BLOCK: &str = "You set the list with a fenced code block in the lan
 
 /// What to choose, and how to say why. The learner can judge a course only when they see the reasons. `Angle` in
 /// `course.rs` has the same names.
-const CHOOSING: &str = "The learner has time for a small part of the code, so the course teaches what is critical, and \
-    the learner chooses what else matters to them. A part earns a lesson from one of these angles:\n\n\
+const CHOOSING: &str = "The learner has time for a small part of the code, so the course teaches what is critical. \
+    A part earns a lesson from one of these angles:\n\n\
     - `Main path`: what happens in the most ordinary use, from beginning to end. Usually only the first lesson.\n\
     - `Core`: much of the other code depends on it, or has to follow its rules.\n\
     - `Risk`: a mistake there does serious harm, such as to security, data or money.\n\
     - `Hard to change`: a choice that would be expensive to change later.\n\
     - `Surprise`: the code differs from the documents or from what most people would expect.\n\
-    - `New to you`: this project relies on an idea or a tool that is new to the learner, and they can't follow the code \
-    without it. Teach it by what the project does with it. Never something that they know well.\n\
+    - `New to you`: this project relies on an idea or a tool that is new to the learner, and they can't follow most of \
+    the code without it. Teach it by what the project does with it. Any other new idea is explained in the lesson where \
+    it first matters, and gets no lesson of its own. Never something that they know well.\n\
     - `You asked`: the learner said that they want to know it. This comes before all of the others.\n\n\
     Look in the code from each of these angles, and don't go by the size of a part or by how much a document says about \
     it. What works as anyone would expect gets no lesson.\n\n\
+    Many learners never look beyond the course, so it has to hold what matters most by itself. List what you found, and \
+    put the parts where a mistake does the most harm, or that most of the code depends on, into the course first. Two \
+    lessons about the same part are one too many while another critical part has none. Then compare: nothing after \
+    `MORE:` may matter more than a lesson of the course.\n\n\
     In the block, each line is the question, ` | `, the one angle that fits best, ` | ` and the reason, in one plain \
     sentence of at most 20 words. Say what depends on it, what would go wrong or what is surprising in this project, and \
     don't repeat the angle. After the lessons of the course, add lines that begin with `MORE:`, in the same form, with \
-    four to eight further lessons that the learner can choose instead or besides. Take them from different angles, and \
+    four to eight further lessons that matter less, but that the learner can add. Take them from different angles, and \
     only what somebody could really want to know. When there are none, write `MORE: nothing`. For example:\n\n\
     ```\n\
     How is a photo kept when the server stops? | Core | Every upload relies on this, and a mistake loses photos.\n\
