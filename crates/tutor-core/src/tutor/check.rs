@@ -70,8 +70,9 @@ const LIMIT: Duration = Duration::from_secs(10 * 60);
 impl State {
     /// The text of a lesson, if it was written to the end.
     fn lesson_text(&self, id: &str) -> Option<&str> {
-        let is_offered = self.saved.offers.iter().any(|offer| offer.id == id); // Written, and then taken off.
-        self.planned(id).map(|_| ()).or(is_offered.then_some(()))?;
+        if self.planned(id).is_none() && !self.is_offered(id) {
+            return None;
+        }
         let lesson = self.talk(id)?.messages.get(1).filter(|message| message.from == Speaker::Tutor)?;
         let complete = !lesson.text.contains(FAILED) && !lesson.text.ends_with(STOPPED);
         complete.then_some(lesson.text.as_str())

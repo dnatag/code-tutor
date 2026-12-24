@@ -437,3 +437,21 @@ async fn a_diagram_that_stays_wrong_is_left_out() {
     let (_app, text) = lesson("--hopeless-diagram").await;
     assert!(!text.contains("```") && text.contains("**Your turn:**"), "{text}");
 }
+
+#[tokio::test]
+async fn lessons_about_changes_move_with_the_project() {
+    let app = repository("").await;
+    let from = app.path("shop");
+    app.write("src/lib.rs", NEW);
+    let id = app.changes().freeze(&from, &found(&app, "main").await, None).await.unwrap();
+    app.tutor.close().await.unwrap();
+    let to = app.path("market");
+    fs::rename(&from, &to).unwrap();
+    assert!(app.changes().list(&to).await.unwrap().lessons.is_empty());
+
+    app.changes().move_project(&from, &to).await.unwrap();
+    let list = app.changes().list(&to).await.unwrap();
+    assert_eq!(list.lessons.iter().map(|lesson| lesson.id.as_str()).collect::<Vec<_>>(), [id.as_str()]);
+    let (project, _) = app.changes().open(&id).await.unwrap();
+    assert!(app.changes().is_current(&project).await.unwrap());
+}

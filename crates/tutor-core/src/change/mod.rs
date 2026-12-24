@@ -261,6 +261,28 @@ impl Changes {
         freeze::is_current(change, &self.search_path).await
     }
 
+    /// Keeps the lessons about changes in a project whose folder is now at `to`.
+    pub async fn move_project(&self, from: &Path, to: &Path) -> Result<()> {
+        let moved = |path: &mut PathBuf| {
+            if let Ok(rest) = path.strip_prefix(from) {
+                *path = if rest.as_os_str().is_empty() { to.to_owned() } else { to.join(rest) };
+            }
+        };
+        for old in self.records().await? {
+            let mut change = old.clone();
+            [&mut change.project, &mut change.repository].into_iter().chain(&mut change.worktrees).for_each(moved);
+            if let Source::Folder { path } = &mut change.source {
+                let mut folder = PathBuf::from(&*path);
+                moved(&mut folder);
+                *path = folder.to_string_lossy().into_owned();
+            }
+            if change != old {
+                write_record(&self.folder_of(&change.id)?, &change).await?;
+            }
+        }
+        Ok(())
+    }
+
     /// Deletes a lesson about a change with its copy.
     pub async fn delete(&self, id: &str) -> Result<()> {
         tokio::fs::remove_dir_all(self.folder_of(id)?).await.map_err(Error::io("delete the lesson"))
@@ -303,6 +325,15 @@ impl Changes {
         lessons.sort_by_key(|lesson| std::cmp::Reverse(lesson.taken_at));
         Ok(lessons)
     }
+}
+
+/// Writes beside the file and then renames, so a crash can't leave half a file.
+async fn write_record(folder: &Path, change: &Change) -> Result<()> {
+    let action = "save the change";
+    let json = serde_json::to_vec_pretty(change).expect("a change holds only strings and numbers");
+    let beside = folder.join(format!("{RECORD}.new"));
+    tokio::fs::write(&beside, json).await.map_err(Error::io(action))?;
+    tokio::fs::rename(&beside, folder.join(RECORD)).await.map_err(Error::io(action))
 }
 
 async fn read_record(folder: &Path) -> Result<Change> {

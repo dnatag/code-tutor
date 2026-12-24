@@ -40,8 +40,8 @@ impl State {
     fn refuse(&mut self, id: &str, refusal: Refusal) -> Result<()> {
         let at = self.unopened(id)?;
         self.choices += 1;
-        let Planned { id, title, why, angle, builds_on, .. } = self.saved.course.remove(at);
-        self.saved.offers.insert(0, Offer { id, title, angle, why, builds_on, refused: Some(refusal) });
+        let lesson = self.saved.course.remove(at);
+        self.saved.offers.insert(0, Offer { refused: Some(refusal), ..lesson.into() });
         Ok(())
     }
 
@@ -94,18 +94,14 @@ impl Tutor {
 
     /// Takes a lesson that the learner hasn't opened off the course.
     pub async fn refuse_lesson(&self, id: &str, refusal: Refusal) -> Result<()> {
-        let being_written = {
-            let state = self.shared.state();
+        {
+            let mut state = self.shared.state();
             state.check_not_paused()?;
-            state.unopened(id)?;
-            state.turns.contains_key(id)
-        };
-        // Half a lesson is of no use.
-        let pause =
-            if being_written { Some(self.shared.pause(|state| state.unopened(id).map(|_| ())).await?) } else { None };
-        self.shared.state().refuse(id, refusal)?;
-        drop(pause);
-        self.shared.save().await
+            state.refuse(id, refusal)?;
+        }
+        self.shared.save().await?;
+        // Half a lesson is of no use. When it ends, it is thrown away and the next one begins.
+        self.shared.cancel(id)
     }
 
     pub async fn move_lesson(&self, id: &str, up: bool) -> Result<()> {

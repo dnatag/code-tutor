@@ -26,9 +26,10 @@ pub(super) struct Begun {
 
 /// Removes what was being written when the app stopped.
 pub(super) fn forget_unfinished(saved: &mut Saved) {
-    let Saved { course, talks, .. } = saved;
+    let Saved { course, talks, offers, .. } = saved;
     talks.retain(|talk| {
-        let prepared = course.iter().any(|lesson| lesson.id == talk.id && lesson.prepared);
+        let prepared = course.iter().any(|lesson| lesson.id == talk.id && lesson.prepared)
+            || offers.iter().any(|offer| offer.id == talk.id);
         !is_hidden(&talk.id) && !(prepared && talk.messages.len() < 2)
     });
     for lesson in course {
@@ -39,7 +40,12 @@ pub(super) fn forget_unfinished(saved: &mut Saved) {
 impl State {
     /// Whether a conversation is one the learner hasn't opened.
     pub fn is_ahead(&self, id: &str) -> bool {
-        is_hidden(id) || self.planned(id).is_some_and(|lesson| lesson.prepared)
+        is_hidden(id) || self.is_offered(id) || self.planned(id).is_some_and(|lesson| lesson.prepared)
+    }
+
+    /// Whether a lesson isn't in the course. It may have been written before the learner took it off.
+    pub fn is_offered(&self, id: &str) -> bool {
+        self.saved.offers.iter().any(|offer| offer.id == id)
     }
 
     pub fn is_planning(&self) -> bool {

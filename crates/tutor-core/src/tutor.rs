@@ -260,7 +260,6 @@ impl State {
         self.revise_course(id, outline, &numbered, is_late)
     }
 
-    /// Takes over the course that an answer gave, if a lesson gave it.
     /// Takes over a list from an answer. `numbered` are the lessons that its numbers are about, and `is_late` says that
     /// the learner has changed the course since the answer began.
     fn revise_course(&mut self, id: &str, mut outline: Outline, numbered: &[String], is_late: bool) -> bool {
@@ -276,7 +275,8 @@ impl State {
         }
         if id == SEARCH {
             // It only offers. The course belongs to the learner.
-            let found = outline.offers.unwrap_or(outline.lessons);
+            let mut found = outline.offers.unwrap_or(outline.lessons);
+            course::leave_refused(&mut found, offers);
             self.search = if found.is_empty() { Search::Nothing } else { Search::Idle };
             course::offer(offers, course, numbered, Some(found), false);
             return true;
@@ -284,25 +284,32 @@ impl State {
         if let Some(new) = outline.ideas {
             *ideas = new;
         }
-        // Only the learner brings back what they took off, by asking in a chat or in the list itself.
-        let asked = talks.iter().any(|talk| talk.id == id && !ahead::is_hidden(id) && talk.messages.len() > 1);
-        if is_late || !asked {
+        // The course belongs to the learner. An agent changes it only when they ask in a chat, and otherwise adds to it.
+        let asked =
+            !is_late && talks.iter().any(|talk| talk.id == id && !ahead::is_hidden(id) && talk.messages.len() > 1);
+        if !asked {
             course::leave_refused(&mut outline.lessons, offers);
         }
+        let is_first = id == ahead::PLAN || course.iter().any(|lesson| lesson.title.is_empty());
+        let replaces = asked || (is_first && !is_late);
         let has_talk = |lesson: &str| talks.iter().any(|talk| talk.id == lesson);
-        if is_late {
+        let mut left_out = Vec::new();
+        if !replaces {
             course::extend(course, offers, outline.lessons, numbered, has_talk);
         } else if !outline.lessons.is_empty() {
-            course::revise(course, offers, outline.lessons, has_talk);
+            left_out = course::revise(course, offers, outline.lessons, numbered, has_talk);
         }
-        // What the learner looked for while the course was being planned stays.
-        course::offer(offers, course, numbered, outline.offers, !is_late && id != ahead::PLAN);
+        course::offer(offers, course, numbered, outline.offers, asked);
+        // The agent may have forgotten them, so the learner can add them again.
+        let is_same = replaces && left_out.is_empty();
+        offers.splice(0..0, left_out);
         if id == ahead::PLAN || course.len() > 1 {
             *planned = Some(true);
         }
         let told = course::told(course, offers);
         if let Some(talk) = self.talk_mut(id) {
-            talk.course = Some(told);
+            // When the course isn't what the agent said, it has to hear so before it makes another list.
+            talk.course = is_same.then_some(told);
         }
         true
     }
@@ -651,7 +658,11 @@ impl Tutor {
         // An answer that doesn't end is saved as far as it got.
         let _ended = self.shared.until(|state| state.turns.is_empty()).await;
         if let Err(error) = self.shared.save().await {
-            self.shared.state().closing = false; // It stays open, so that nothing is lost.
+            // It stays open, so that nothing is lost. The checks have ended with their agents.
+            let mut state = self.shared.state();
+            state.closing = false;
+            state.checks.retain(|_, check| !matches!(check, Checking::Running { .. }));
+            drop(state);
             return Err(error);
         }
         self.shared.file.lock().await.take();
@@ -803,7 +814,7 @@ impl Shared {
             };
             if id == SEARCH && turn.course.is_none() {
                 state.search = match &problem {
-                    _ if turn.cancelled => Search::Idle,
+                    _ if turn.cancelled => Search::Failed("Another change stopped the search. Try again.".to_owned()),
                     Some(problem) => Search::Failed(problem.trim_start_matches(FAILED).trim().to_owned()),
                     None => Search::Nothing,
                 };
@@ -847,7 +858,10 @@ impl Shared {
             let check = if worked { state.begin_check(id) } else { None };
             // Under the same lock, so the page never sees a course that seems to have stopped growing. After a
             // failure the learner's next step tries again, because trying at once could go on forever.
-            let go_on = if id == ahead::PLAN { planned && state.saved.course.len() > 1 } else { worked };
+            let go_on = match id {
+                ahead::PLAN => planned && state.saved.course.len() > 1,
+                _ => worked || state.is_offered(id), // The learner took it off while it was being written.
+            };
             (if go_on { state.begin_ahead() } else { None }, new_course, failed_again, check)
         };
         let (next, new_course, restored, check) = next;
@@ -891,11 +905,16 @@ impl Shared {
         let (prompt, background, untold) = {
             let mut state = self.state();
             let background = state.learner();
+            let state = &mut *state;
             let turn = state.turns.get_mut(id).ok_or(Error::NoConversation)?;
             if turn.cancelled {
                 return Ok(StopReason::Cancelled);
             }
             turn.session = Some(session.clone());
+            if !ahead::is_hidden(id) {
+                // The prompt has the course as it is now. That of a hidden conversation was made when it began.
+                (turn.choices, turn.titles) = (state.choices, course::titles(&state.saved.course));
+            }
             let talk = state.talk(id).ok_or(Error::NoConversation)?;
             let told = state.planned(id).map(|_| course::told(&state.saved.course, &state.saved.offers));
             let is_lesson = told.is_some() && talk.messages.len() < 2;
@@ -905,7 +924,7 @@ impl Shared {
                 text
             };
             let prompt = if fresh {
-                self.introduction(notes_file, talk, &state, &text)
+                self.introduction(notes_file, talk, state, &text)
             } else {
                 let new_background = talk.background.as_deref().unwrap_or_default() != background;
                 let corrections =

@@ -188,8 +188,11 @@ export async function showHome() {
   $("open-folder").onclick = () => chooseFolder().catch(report);
   $("find-course").oninput = draw;
   $("undo").querySelector("button")!.onclick = () => undo().catch(report);
+  await reload();
+  const button = $<HTMLButtonElement>("home-background");
+  button.disabled = true; // Saving would replace a file that couldn't be read.
   let profile = await api.profile();
-  const button = $("home-background");
+  button.disabled = false;
   const drawProfile = () => {
     const known = profile.skills.filter(({ level }) => level === "well").map(({ name }) => name).join(", ") || profile.about;
     button.textContent = known ? `You know: ${known}` : "What do you know well?";
@@ -199,7 +202,6 @@ export async function showHome() {
     profile = await api.useProfile(said.profile);
     drawProfile();
   });
-  await reload();
 }
 
 export function connectSwitcher(name: string) {

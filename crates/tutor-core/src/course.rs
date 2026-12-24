@@ -206,8 +206,11 @@ impl Chosen {
                 continue;
             }
             // A title may have a bar of its own. When the angle comes last, what is before it is the reason.
-            (title, why) =
-                if rest.is_empty() { title_and_why(&line[..at]) } else { (without_finished(&line[..at]), rest) };
+            (title, why) = if rest.is_empty() {
+                title_and_why(&line[..at])
+            } else {
+                (without_bold(without_finished(&line[..at])), rest)
+            };
             break;
         }
         Self { title: title.to_owned(), angle, why: why.to_owned(), after }
@@ -266,6 +269,12 @@ impl From<&str> for Offer {
     }
 }
 
+impl From<Planned> for Offer {
+    fn from(Planned { id, title, angle, why, builds_on, .. }: Planned) -> Self {
+        Self { id, title, angle, why, builds_on, refused: None }
+    }
+}
+
 fn line(title: &str, angle: Option<Angle>, why: &str, builds_on: &[String], course: &[Planned]) -> String {
     let titles = titles(course);
     let number = |title: &String| titles.iter().position(|other| same(other, title)).map(|at| (at + 1).to_string());
@@ -318,6 +327,9 @@ pub(crate) fn split(text: &str, finished: bool) -> (String, Option<Outline>) {
             continue;
         }
         let line = plain(line);
+        if line.starts_with("# ") || line.starts_with("##") {
+            continue; // A heading inside the list.
+        }
         let idea = after_word(&line, &IDEA);
         let part = offered(&line);
         below = match (idea, part) {
@@ -338,8 +350,9 @@ pub(crate) fn split(text: &str, finished: bool) -> (String, Option<Outline>) {
         }
         if let Some(part) = part.or((below == Below::Offers).then_some(line.as_str())) {
             let offers = outline.offers.get_or_insert_default();
-            if !is_nothing(part) {
-                offers.push(Chosen::read_offer(part));
+            let offer = Chosen::read_offer(part);
+            if !is_nothing(part) && !offers.iter().any(|other| same(&other.title, &offer.title)) {
+                offers.push(offer);
             }
             continue;
         }
@@ -391,7 +404,11 @@ fn without_finished(line: &str) -> &str {
 /// The first `|` that isn't part of some code separates them.
 fn title_and_why(line: &str) -> (&str, &str) {
     let (title, why) = bars(line).next().map_or((line, ""), |(at, _)| (&line[..at], &line[at + 1..]));
-    (without_finished(title), why.trim())
+    (without_bold(without_finished(title)), why.trim())
+}
+
+fn without_bold(title: &str) -> &str {
+    title.strip_prefix("**").and_then(|title| title.strip_suffix("**")).unwrap_or(title)
 }
 
 /// Where a line has a `|` that isn't part of some code.
@@ -462,7 +479,7 @@ pub(crate) fn extend(
 ) {
     for chosen in lessons {
         if let Some(unnamed) = course.iter_mut().find(|lesson| lesson.title.is_empty()) {
-            unnamed.title = chosen.title;
+            (unnamed.title, unnamed.angle, unnamed.why) = (chosen.title, chosen.angle, chosen.why);
         } else if !course.iter().any(|lesson| same(&lesson.title, &chosen.title)) {
             course.push(planned(chosen, titles, offers, &has_talk));
         }
@@ -470,35 +487,40 @@ pub(crate) fn extend(
 }
 
 /// Replaces the course with a new list. Lessons that are still in the list keep their
-/// conversation, and lessons that have started stay even when the agent left them out.
+/// conversation, and lessons that have started stay even when the agent left them out. Returns the others that it left
+/// out. `titles` is the list that the agent's numbers are about.
 pub(crate) fn revise(
     course: &mut Vec<Planned>,
     offers: &mut Vec<Offer>,
     lessons: Vec<Chosen>,
+    titles: &[String],
     has_talk: impl Fn(&str) -> bool,
-) {
+) -> Vec<Offer> {
     let mut old: Vec<(usize, Planned)> = std::mem::take(course).into_iter().enumerate().collect();
-    let titles: Vec<String> = lessons.iter().map(|lesson| lesson.title.clone()).collect();
     for chosen in lessons {
         let known = old.iter().position(|(_, lesson)| same(&lesson.title, &chosen.title));
         let known = known.or_else(|| old.iter().position(|(_, lesson)| lesson.title.is_empty()));
         course.push(match known {
             Some(at) => {
                 let old = old.remove(at).1;
-                let builds_on = chosen.builds_on(&titles);
+                let builds_on = chosen.builds_on(titles);
                 let Chosen { title, angle, why, .. } = chosen;
                 let why = if why.is_empty() { old.why } else { why };
                 let builds_on = if builds_on.is_empty() { old.builds_on } else { builds_on };
                 Planned { title, why, angle: angle.or(old.angle), builds_on, ..old }
             }
-            None => planned(chosen, &titles, offers, &has_talk),
+            None => planned(chosen, titles, offers, &has_talk),
         });
     }
+    let mut left_out = Vec::new();
     for (at, lesson) in old {
         if has_talk(&lesson.id) {
             course.insert(at.min(course.len()), lesson);
+        } else {
+            left_out.push(lesson.into());
         }
     }
+    left_out
 }
 
 /// What a session is told about the course, to know when it has to hear about it again.
@@ -675,11 +697,11 @@ mod tests {
     fn a_new_list_keeps_the_lessons_that_have_started() {
         let mut course = vec![Planned::new(FIRST_LESSON, "")];
         let started = |id: &str| id == FIRST_LESSON;
-        revise(&mut course, &mut vec![], chosen(&[("One", "first"), ("Two", "second"), ("Three", "")]), started);
+        revise(&mut course, &mut vec![], chosen(&[("One", "first"), ("Two", "second"), ("Three", "")]), &[], started);
         assert_eq!(course[0], Planned { why: "first".into(), ..Planned::new(FIRST_LESSON, "One") });
         let two = course[1].id.clone();
 
-        revise(&mut course, &mut vec![], chosen(&[("Extra", ""), ("two", "")]), started);
+        revise(&mut course, &mut vec![], chosen(&[("Extra", ""), ("two", "")]), &[], started);
         assert_eq!(
             told(&course, &[]),
             ["One | first", "Extra", "two | second"],
@@ -722,6 +744,11 @@ mod tests {
         let names: Vec<_> = outline.ideas.unwrap().into_iter().map(|idea| idea.name).collect();
         assert_eq!(names, ["Mutexes", "Locks"]);
         assert_eq!(split_all("```course\nOne\nIDEA: nothing\n```").1.unwrap().ideas, Some(vec![]));
+
+        let text = "```course\n## Lessons\nOne\n**IDEA:** **Locks** | x\n**MORE:** **Two** | y\nMORE: two\n```";
+        let outline = split_all(text).1.unwrap();
+        assert_eq!((outline.lessons, outline.offers), (chosen(&[("One", "")]), Some(chosen(&[("Two", "y")]))));
+        assert_eq!(outline.ideas.unwrap()[0].name, "Locks");
     }
 
     #[test]
@@ -753,7 +780,8 @@ mod tests {
         assert_eq!(text, "Done");
         assert_eq!(outline.ideas.unwrap(), [Idea { name: "Locks mutexes".into(), why: "One at a time.".into() }]);
         let mut course = Vec::new();
-        revise(&mut course, &mut vec![], outline.lessons, |_| false);
+        let titles_given: Vec<_> = outline.lessons.iter().map(|lesson| lesson.title.clone()).collect();
+        revise(&mut course, &mut vec![], outline.lessons, &titles_given, |_| false);
         let mut offers = Vec::new();
         let all = titles(&course);
         offer(&mut offers, &course, &all, outline.offers, true);

@@ -52,6 +52,10 @@ export function aheadOf({ lessons, planning }: Course, id: string): string {
   return progress === "ready" ? `Lesson ${following + 1} is ready` : "";
 }
 
+/** One after the other, so that the app never hears of closing the list before it was opened. */
+let telling = Promise.resolve();
+const tellChoosing = (open: boolean) => void (telling = telling.then(() => api.chooseLessons(open)).catch(report));
+
 const seen = () => `looked over ${overview?.root}`;
 
 function showContents(shown: boolean) {
@@ -64,7 +68,7 @@ function showContents(shown: boolean) {
   for (const id of ["talk", "say"]) $(id).hidden = shown;
   if (shown && !change && course.lessons.length > 1) localStorage.setItem(seen(), "yes");
   // Nothing is written meanwhile, because they may change several things.
-  if (wasShown !== shown && !change) api.chooseLessons(shown).catch(report);
+  if (wasShown !== shown && !change) tellChoosing(shown);
   drawNext();
 }
 

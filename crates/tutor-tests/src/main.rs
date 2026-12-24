@@ -24,7 +24,8 @@
 //! `--wrong` makes it find a mistake when it checks a lesson, `--no-check` makes the first check fail,
 //! `--slow-check` makes it never end the first check, `--slow-second-check` the first one of lesson 2,
 //! `--tell-list` makes it say when it got the checklist for a lesson, `--crash-again` makes it crash when it should write a lesson again,
-//! `--tiny` makes it plan no more lessons, and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
+//! `--slow-lesson` makes lesson 2 wait until it is stopped, and a search until then, `--unasked-list` puts an old list
+//! into every lesson, `--tiny` makes it plan no more lessons, and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
 
 use std::io::{self, BufRead, Write};
 
@@ -81,6 +82,7 @@ fn main() -> io::Result<()> {
     let mut waiting: Option<Value> = None;
     let mut slow = has("--slow-plan");
     let mut checked = false;
+    let mut searching: Option<(Value, Value)> = None;
     for line in io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line?)?;
         let (id, params) = (request["id"].clone(), &request["params"]);
@@ -175,6 +177,10 @@ fn main() -> io::Result<()> {
                     }
                     "Plan the rest of the course." if has("--no-plan") => say(session, "I have no idea.")?,
                     "Plan the rest of the course." => say(session, PLAN)?,
+                    "Find more lessons." if has("--slow-lesson") => {
+                        searching = Some((id, session.clone()));
+                        continue;
+                    }
                     "Find more lessons." if prompt.contains("> nothing like this") => say(session, "I found none.")?,
                     "Find more lessons." => say(session, FOUND)?,
                     "add a lesson" => say(session, MORE)?,
@@ -204,6 +210,17 @@ fn main() -> io::Result<()> {
                             if has("--no-course") { &LESSON[LESSON.find('#').unwrap_or(0)..] } else { LESSON },
                         )?;
                     }
+                    _ if last.starts_with("Teach me lesson 2: Who") && has("--slow-lesson") => {
+                        say(session, "Thinking about it")?;
+                        waiting = Some(id);
+                        continue;
+                    }
+                    _ if last.starts_with("Teach me lesson ") && has("--unasked-list") => {
+                        say(
+                            session,
+                            "```course\nWhat does add do?\nWho calls add?\nThree\nFour\nFive\n```\n# Lesson\n",
+                        )?;
+                    }
                     _ if last.starts_with("Teach me lesson ") => {
                         let title = last.trim_start_matches("Teach me lesson ");
                         say(session, &format!("# Lesson {title}\n\nIt all starts in [lib.rs:1](src/lib.rs:1)."))?;
@@ -219,8 +236,16 @@ fn main() -> io::Result<()> {
                 reply(id, json!({ "stopReason": "end_turn" }))?;
             }
             Some("session/cancel") => {
+                if let Some((id, _)) = searching.take_if(|(_, session)| *session == params["sessionId"]) {
+                    reply(id, json!({ "stopReason": "cancelled" }))?;
+                    continue;
+                }
                 if let Some(id) = waiting.take() {
                     reply(id, json!({ "stopReason": "cancelled" }))?;
+                }
+                if let Some((id, session)) = searching.take() {
+                    say(&session, FOUND)?;
+                    reply(id, json!({ "stopReason": "end_turn" }))?;
                 }
             }
             _ => send(json!({ "id": id, "error": { "code": -32601, "message": "Method not found" } }))?,

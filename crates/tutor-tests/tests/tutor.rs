@@ -771,6 +771,7 @@ async fn a_list_that_comes_late_keeps_what_the_learner_chose() {
     assert_eq!(titles(&app), ["What does add do?", "What is in the README?", "What is missing?"]);
     assert_eq!(app.tutor.overview().offers[0].refused, Some(Refusal::Known));
     app.settled().await;
+    assert!(app.say("lesson", "echo").await.contains("KNOWN: Who calls add?"), "its own list said otherwise");
 
     app.say("lesson", "add a lesson").await;
     let back = app.tutor.overview().course.into_iter().find(|lesson| lesson.title == "Who calls add?").unwrap();
@@ -865,4 +866,71 @@ async fn the_agent_offers_lessons_about_what_the_learner_wants() {
     app.settled().await;
     let overview = app.tutor.overview();
     assert_eq!((overview.search, overview.offers.len()), (Search::Nothing, 2));
+}
+
+#[tokio::test]
+async fn a_lesson_can_be_skipped_while_it_is_written_and_a_search_runs() {
+    let mut app = App::new("--slow-lesson").await;
+    app.start().await;
+    let writing = |tutor: &Tutor| {
+        let course = tutor.overview().course;
+        let live = course.get(1).and_then(|lesson| tutor.conversation(&lesson.id).live);
+        live.is_some_and(|live| !live.text.is_empty())
+    };
+    app.until("the second lesson", writing).await;
+    app.tutor.choose_lessons(true);
+    let overview = app.tutor.overview();
+    app.tutor.add_lesson(&overview.offers[0].id).await.unwrap();
+    app.tutor.find_lessons("negative prices").unwrap();
+    // The agent gets the search before the learner goes on.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    app.tutor.refuse_lesson(&overview.course[1].id, Refusal::Skipped).await.unwrap();
+    app.tutor.choose_lessons(false);
+    app.until("the next lesson", |tutor| tutor.overview().course[1].progress == Progress::Ready).await;
+    let overview = app.tutor.overview();
+    assert_eq!((overview.search, titles(&app).len()), (Search::Idle, 2));
+    let offers: Vec<_> = overview.offers.into_iter().map(|offer| offer.title).collect();
+    assert_eq!(offers, ["What if a price is negative?", "Who calls add?"]);
+}
+
+#[tokio::test]
+async fn a_list_that_nobody_asked_for_only_adds_lessons() {
+    let mut app = App::new("--unasked-list").await;
+    app.start().await;
+    app.settled().await;
+    app.say("lesson", "make it long").await;
+    app.settled().await;
+    app.tutor.choose_lessons(true);
+    let course = app.tutor.overview().course;
+    app.tutor.find_lessons("negative prices").unwrap();
+    app.settled().await;
+    let found = app.tutor.overview().offers.into_iter().find(|offer| offer.title.contains("negative")).unwrap();
+    app.tutor.add_lesson(&found.id).await.unwrap();
+    app.tutor.move_lesson(&course.last().unwrap().id, true).await.unwrap();
+    let chosen = titles(&app);
+    app.tutor.choose_lessons(false);
+    app.tutor.open_lesson(&course[1].id).await.unwrap();
+    app.settled().await;
+    assert_eq!(app.progress()[2], Progress::Ready);
+    assert_eq!(titles(&app), chosen);
+
+    app.say("lesson", "turn it around").await;
+    let overview = app.tutor.overview();
+    let known: Vec<_> = titles(&app).into_iter().chain(overview.offers.into_iter().map(|offer| offer.title)).collect();
+    assert!(chosen.iter().all(|title| known.contains(title)), "what the agent left out can be added again: {known:?}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_check_can_be_done_again_after_closing_failed() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut app = App::new("--slow-check").await;
+    app.start().await;
+    app.until("the check", |tutor| tutor.conversation("lesson").check == Some(FactCheck::Running)).await;
+    let allow = |mode| fs::set_permissions(app.state_folder(), fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o500);
+    app.tutor.close().await.unwrap_err();
+    allow(0o700);
+    assert_eq!(app.tutor.conversation("lesson").check, Some(FactCheck::Missing { problem: None }));
 }

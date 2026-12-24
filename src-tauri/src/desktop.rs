@@ -116,6 +116,7 @@ impl Desktop {
         close(&mut open).await?;
         self.library.move_course(from, to).await?;
         let place = self.place(to)?;
+        self.changes().await.move_project(from, place.project.root()).await?;
         *open = Opened::Project(self.tutor_for(app, place.clone()).await?, place);
         Ok(())
     }

@@ -90,6 +90,9 @@ function changer(text: string, label: string, change: () => Promise<void>, enabl
     }
     // The events of the course draw only when the agent did something.
     await refresh().catch(report);
+    // They may have gone on meanwhile, such as to the search box.
+    const now = document.activeElement;
+    if (now && now !== document.body && !now.matches("#contents button")) return;
     const again = [...document.querySelectorAll<HTMLButtonElement>("#contents button")];
     (again.find((one) => one.ariaLabel === label && !one.disabled) ?? $("contents-title")).focus();
   };
