@@ -7,7 +7,7 @@ const { api } = await import("./api");
 const { aheadOf, continueCourse, nextStep, openLesson, reloadCourse } = await import("./course");
 
 const lesson = (id: string, progress: Progress): Lesson => ({ id, title: `About ${id}`, why: "", angle: null, builds_on: [], progress });
-const course = (planning: boolean, ...lessons: Lesson[]) => ({ lessons, planning, planned: false });
+const course = (planning: boolean, ...lessons: Lesson[]) => ({ lessons, planning, planned: lessons.length > 1 });
 
 test("offers the next lesson until the course is finished", () => {
   const two = course(false, lesson("a", "started"), lesson("b", "started"));
@@ -22,6 +22,7 @@ test("waits for the plan, and offers to make one when it is missing", () => {
   const first = lesson("a", "started");
   expect(nextStep(course(true, first), "a")?.does).toBeNull();
   expect(nextStep(course(false, first), "a")?.does).toBe("plan");
+  expect(nextStep({ ...course(false, first, lesson("b", "started")), planned: false }, "b")?.does).toBe("plan");
   expect(nextStep({ ...course(false, first), planned: true }, "a")?.does).toBe("finish");
 });
 

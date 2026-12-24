@@ -290,8 +290,9 @@ impl State {
             // It only offers. The course belongs to the learner.
             let mut found = outline.offers.unwrap_or(outline.lessons);
             course::leave_refused(&mut found, offers);
-            self.search = if found.is_empty() { Search::Nothing } else { Search::Idle };
+            let before = offers.len();
             course::offer(offers, course, numbered, Some(found), false);
+            self.search = if offers.len() == before { Search::Nothing } else { Search::Idle };
             return true;
         }
         if let Some(new) = outline.ideas {
@@ -303,8 +304,9 @@ impl State {
         if !asked {
             course::leave_refused(&mut outline.lessons, offers);
         }
-        let is_first = id == ahead::PLAN || course.iter().any(|lesson| lesson.title.is_empty());
-        let replaces = asked || (is_first && !is_late);
+        // Until the learner has added something, there is only the first lesson, and the list may say more about it.
+        let is_new = !is_late && course.len() == 1 && (id == ahead::PLAN || course[0].title.is_empty());
+        let replaces = asked || is_new;
         let has_talk = |lesson: &str| talks.iter().any(|talk| talk.id == lesson);
         let mut left_out = Vec::new();
         if !replaces {
@@ -316,7 +318,7 @@ impl State {
         // The agent may have forgotten them, so the learner can add them again.
         let is_same = replaces && left_out.is_empty();
         course::keep_left_out(offers, left_out);
-        if id == ahead::PLAN || course.len() > 1 {
+        if id == ahead::PLAN {
             *planned = Some(true);
         }
         let told = course::told(course, offers);
@@ -874,7 +876,7 @@ impl Shared {
             // Under the same lock, so the page never sees a course that seems to have stopped growing. After a
             // failure the learner's next step tries again, because trying at once could go on forever.
             let go_on = match id {
-                ahead::PLAN => planned && state.saved.course.len() > 1,
+                ahead::PLAN => planned,
                 SEARCH => !turn.cancelled, // The next lesson doesn't need what it found.
                 _ => worked || dropped,
             };

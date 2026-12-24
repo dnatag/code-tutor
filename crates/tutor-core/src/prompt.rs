@@ -201,7 +201,7 @@ pub(crate) fn course_rules(course: &[Planned], offers: &[Offer]) -> String {
          learner opens the next lesson with a button. Never teach the next lesson here, not even when they ask for it \
          here; point them to the button.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n{COURSE_FIRST}\n\n\
          Send a new list only if the learner asks for something the course lacks, for another choice or for missing \
-         reasons, or if you find that a coming lesson is wrong. Give the whole list with the `MORE:` lines, and keep \
+         reasons. If you find that a coming lesson is wrong, say so in a sentence. Give the whole list with the `MORE:` lines, and keep \
          the lines of all other lessons exactly as they are, but without \"{FINISHED}\". The learner chooses in the app \
          and has put the lessons in this order, so change only what they ask you for. What begins with `SKIPPED:` they \
          don't want, and what begins with `KNOWN:` they know already. Leave both out of the list, unless they ask for it. \

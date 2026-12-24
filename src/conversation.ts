@@ -80,7 +80,8 @@ marked.use({
 
 export function tutorSaid(text: string) {
   const node = make("div", "tutor");
-  node.innerHTML = DOMPurify.sanitize(marked.parse(text, { async: false }));
+  // The page finds its own elements by their ids.
+  node.innerHTML = DOMPurify.sanitize(marked.parse(text, { async: false }), { FORBID_ATTR: ["id", "name"] });
   for (const link of node.querySelectorAll("a")) {
     link.classList.toggle("file", placeOf(link.getAttribute("href") ?? "") !== null);
   }

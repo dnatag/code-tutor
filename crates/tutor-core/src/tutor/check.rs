@@ -15,7 +15,7 @@ use super::{FAILED, STOPPED, Shared, State, Tutor};
 use crate::acp::Agent;
 use crate::answer::Answer;
 use crate::change::links_of;
-use crate::store::{Speaker, Talk};
+use crate::store::{Saved, Speaker, Talk};
 use crate::{Error, Event, Result, diagram, prompt};
 
 /// Something that a lesson said and that isn't so.
@@ -161,9 +161,17 @@ impl State {
             for correction in corrections.iter().filter(|correction| correction.applied) {
                 planned.title = planned.title.replace(&correction.says, &correction.instead);
             }
-            if planned.title != old {
+            let new = planned.title.clone();
+            if new != old {
+                let Saved { course, offers, .. } = &mut self.saved;
+                let others = course.iter_mut().map(|lesson| &mut lesson.builds_on);
+                for title in others.chain(offers.iter_mut().map(|offer| &mut offer.builds_on)).flatten() {
+                    if *title == old {
+                        title.clone_from(&new);
+                    }
+                }
                 for turn in self.turns.values_mut() {
-                    turn.renamed.push((old.clone(), planned.title.clone()));
+                    turn.renamed.push((old.clone(), new.clone()));
                 }
             }
         }

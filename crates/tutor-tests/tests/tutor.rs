@@ -1036,3 +1036,35 @@ async fn a_new_course_leaves_out_what_the_learner_took_off() {
     assert_eq!(titles(&app), ["What does add do?"]);
     assert!(app.tutor.overview().offers.iter().any(|offer| offer.refused == Some(Refusal::Known)));
 }
+
+#[tokio::test]
+async fn a_course_is_planned_also_when_the_learner_was_first_to_add_a_lesson() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    // As in the first course, but with something to add while the first lesson is written.
+    let second = app.tutor.overview().course[1].id.clone();
+    app.tutor.refuse_lesson(&second, Refusal::Skipped).await.unwrap();
+    app.tutor.rebuild_course().await.unwrap();
+    let skipped = app.tutor.overview().offers[0].id.clone();
+    app.tutor.add_lesson(&skipped).await.unwrap();
+    app.answer("lesson").await;
+    app.until("the plan", |tutor| tutor.overview().planned).await;
+    app.settled().await;
+    let overview = app.tutor.overview();
+    assert_eq!(titles(&app), ["What does add do?", "Who calls add?"]);
+    assert_eq!((overview.ideas.len(), overview.offers[0].title.as_str()), (1, "What is in the README?"));
+}
+
+#[tokio::test]
+async fn a_failed_plan_is_made_later_although_a_lesson_was_added() {
+    let mut app = App::new("--no-plan").await;
+    app.start().await;
+    app.settled().await;
+    app.tutor.find_lessons("negative prices").unwrap();
+    app.settled().await;
+    let found = app.tutor.overview().offers[0].id.clone();
+    app.tutor.add_lesson(&found).await.unwrap();
+    app.tutor.plan();
+    assert!(app.tutor.overview().planning);
+}

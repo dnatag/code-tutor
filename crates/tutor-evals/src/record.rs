@@ -148,10 +148,7 @@ async fn app() -> Result<String> {
 
 /// Teaches one learner. What was written before a problem stays in the record.
 async fn one(mut record: Record, root: PathBuf, learner: &Learner, lines: &Selection) -> Record {
-    let ended = match timeout(LIMIT, teach(&mut record, &root, learner, lines)).await {
-        Ok(ended) => ended,
-        Err(_) => Err(anyhow!("It took more than {} minutes", LIMIT.as_secs() / 60)),
-    };
+    let ended = teach(&mut record, &root, learner, lines).await;
     let root = root.to_string_lossy().replace('\\', "/");
     record.problem = ended.err().map(|error| format!("{error:#}"));
     let texts = record.lessons.iter_mut().map(|lesson| &mut lesson.text);
@@ -180,9 +177,10 @@ async fn teach(record: &mut Record, root: &Path, learner: &Learner, lines: &Sele
         on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
     };
     let tutor = Tutor::open(Project::open(root)?, settings).await?;
-    let taught = lessons(record, &tutor, &mut events, learner, lines).await;
+    let taught = timeout(LIMIT, lessons(record, &tutor, &mut events, learner, lines)).await;
+    // Also after too long a time, because otherwise the agent goes on.
     let closed = tutor.close().await;
-    taught?;
+    taught.map_err(|_| anyhow!("It took more than {} minutes", LIMIT.as_secs() / 60))??;
     Ok(closed?)
 }
 

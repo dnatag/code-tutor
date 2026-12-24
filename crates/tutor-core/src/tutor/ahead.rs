@@ -85,7 +85,7 @@ impl State {
         let held_back = self.closing || self.paused;
         if held_back
             || self.one_lesson
-            || self.saved.course.len() != 1
+            || self.saved.course.is_empty()
             || self.saved.planned == Some(true)
             || self.is_working_ahead()
         {
@@ -117,7 +117,7 @@ impl State {
         {
             return None;
         }
-        if self.saved.course.len() == 1 {
+        if self.saved.planned != Some(true) {
             return self.begin_plan();
         }
         // They may still move or skip the next one. `Tutor::choose_lessons` calls this when they are done.

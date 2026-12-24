@@ -179,6 +179,7 @@ function draw(show: (id: string) => void) {
 
 export function connectChoices(reload: () => Promise<void>) {
   refresh = reload;
+  const box = $<HTMLInputElement>("wish");
   const find = async (wish: string) => {
     asked = wish;
     filter = null;
@@ -186,15 +187,15 @@ export function connectChoices(reload: () => Promise<void>) {
       await api.findLessons(wish);
       await reload();
     } catch (error) {
+      box.value ||= wish; // To try again.
       report(error);
     }
   };
-  const wish = $<HTMLInputElement>("wish");
   $<HTMLFormElement>("find-form").onsubmit = (event) => {
     event.preventDefault();
-    const text = wish.value.trim();
-    if (!text) return wish.focus();
-    wish.value = "";
+    const text = box.value.trim();
+    if (!text) return box.focus();
+    box.value = "";
     void find(text);
   };
   $("say-ideas").onclick = () => $("background").click();

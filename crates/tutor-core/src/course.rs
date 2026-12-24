@@ -319,6 +319,7 @@ pub(crate) fn split(text: &str, finished: bool) -> (String, Option<Outline>) {
     let mut outline = Outline::default();
     let mut complete = false;
     let mut below = Below::Lessons;
+    let mut has_gap = false;
     while let Some(line) = lines.next() {
         // A blank line also ends the list, so that a forgotten fence can't swallow the lesson.
         let ends = line.trim().is_empty() && outline.has_begun() && !goes_on(lines.clone(), finished);
@@ -330,6 +331,7 @@ pub(crate) fn split(text: &str, finished: bool) -> (String, Option<Outline>) {
         if is_rule(line) || lines.peek().is_some_and(|next| is_rule(next)) {
             continue;
         }
+        has_gap |= line.trim().is_empty() && outline.has_begun();
         let line = plain(line);
         if line.starts_with("# ") || line.starts_with("##") {
             continue; // A heading inside the list.
@@ -373,6 +375,8 @@ pub(crate) fn split(text: &str, finished: bool) -> (String, Option<Outline>) {
             outline.lessons.push(chosen);
         }
     }
+    // After a blank line, a fence can also belong to code after a list whose own fence was forgotten.
+    complete &= finished || !has_gap;
     shown.extend(lines);
     (shown.join("\n"), Some(outline).filter(|outline| complete && outline.has_begun()))
 }
@@ -783,6 +787,14 @@ mod tests {
         let outline = split_all(text).1.unwrap();
         assert_eq!((outline.lessons, outline.offers), (chosen(&[("One", "")]), Some(chosen(&[("Two", "y")]))));
         assert_eq!(outline.ideas.unwrap()[0].name, "Locks");
+    }
+
+    #[test]
+    fn waits_for_the_end_when_a_fence_may_be_missing() {
+        let text = "```course\nOne\nTwo\n\nI added it. It prints:\n\n```\n42\n```\n";
+        let lessons = |outline: Option<Outline>| outline.map(|outline| outline.lessons.len());
+        assert_eq!(lessons(split(&text[..text.len() - 8], false).1), None);
+        assert_eq!(lessons(split_all(text).1), Some(2));
     }
 
     #[test]

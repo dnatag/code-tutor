@@ -38,7 +38,7 @@ export function nextStep({ lessons, planning, planned, offers = 0 }: Course & { 
   const following = lessons[at + 1];
   if (following) return { text: `Next lesson: ${following.title}`, does: "finish" };
   if (planning) return { text: "Planning the next lessons…", does: null };
-  if (lessons.length === 1 && !planned) return { text: "Plan the next lessons", does: "plan" };
+  if (!planned) return { text: "Plan the next lessons", does: "plan" };
   if (lessons[at]?.progress !== "done") return { text: "Finish this lesson", does: "finish" };
   return offers ? { text: "Choose another lesson", does: "choose" } : null;
 }
