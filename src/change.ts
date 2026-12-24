@@ -62,9 +62,8 @@ export function summaryOf({ base, name, files }: Pick<ChangeInfo, "base" | "name
 /** Lists every file, so that the learner sees what the lesson leaves out. */
 export function drawFiles(change: ChangeInfo) {
   $("where").textContent = summaryOf(change);
-  $("contents-title").textContent = "What changed";
   const copied = `${sizeOf(change)}. Copied ${ago(change.taken_at)}.`;
-  $("progress").textContent = change.unsettled
+  $("copied").textContent = change.unsettled
     ? `${copied} Files were still changing at that moment, so this may be half-finished work.`
     : copied;
   const worth = change.files.filter((file) => !file.set_aside);

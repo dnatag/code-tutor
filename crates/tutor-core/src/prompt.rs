@@ -6,7 +6,7 @@ use serde::Deserialize;
 use ts_rs::TS;
 
 use crate::change::DETAILS;
-use crate::course::{FINISHED, Planned};
+use crate::course::{FINISHED, Offer, Planned};
 use crate::project::with_slashes;
 use crate::store::{Lines, Message, Speaker, Talk};
 use crate::tutor::Correction;
@@ -136,26 +136,32 @@ const COURSE_BLOCK: &str = "You set the list with a fenced code block in the lan
     question that the lesson answers, without a number. The app takes the block out of your message and updates the \
     list, so always write something else too, never mention the block, and don't list the course in the text.";
 
-/// What to choose, and how to say why. The learner can judge a course only when they see the reasons.
-const CHOOSING: &str = "The learner has time for a small part of the code, so the course teaches what is critical and \
-    leaves the rest out. A part earns a lesson when at least one of these is true:\n\n\
-    - Much of the other code depends on it, or has to follow its rules.\n\
-    - A mistake there does serious harm, such as to security, data or money.\n\
-    - It is a choice that would be expensive to change later.\n\
-    - It would surprise them, because the code differs from the documents or from what most people would expect.\n\n\
-    Look in the code for each of these, and don't go by the size of a part or by how much a document says about it. \
-    What works as anyone would expect gets no lesson. What the learner says they care about comes before all of this.\n\n\
-    In the block, put ` | ` after each question and then the reason, in one plain sentence of at most 20 words. Say what \
-    depends on it, what would go wrong or what is surprising in this project, and not only which of the four it is. After \
-    the lessons, add one to five lines that begin with `LEFT OUT:`, each with a part that somebody might expect in the \
-    course and why it can wait. When nothing is left out any more, write `LEFT OUT: nothing`. For example:\n\n\
+/// What to choose, and how to say why. The learner can judge a course only when they see the reasons. `Angle` in
+/// `course.rs` has the same names.
+const CHOOSING: &str = "The learner has time for a small part of the code, so the course teaches what is critical, and \
+    the learner chooses what else matters to them. A part earns a lesson from one of these angles:\n\n\
+    - `Main path`: what happens in the most ordinary use, from beginning to end. Usually only the first lesson.\n\
+    - `Core`: much of the other code depends on it, or has to follow its rules.\n\
+    - `Risk`: a mistake there does serious harm, such as to security, data or money.\n\
+    - `Hard to change`: a choice that would be expensive to change later.\n\
+    - `Surprise`: the code differs from the documents or from what most people would expect.\n\
+    - `New to you`: this project relies on an idea or a tool that is new to the learner, and they can't follow the code \
+    without it. Teach it by what the project does with it. Never something that they know well.\n\
+    - `You asked`: the learner said that they want to know it. This comes before all of the others.\n\n\
+    Look in the code from each of these angles, and don't go by the size of a part or by how much a document says about \
+    it. What works as anyone would expect gets no lesson.\n\n\
+    In the block, each line is the question, ` | `, the one angle that fits best, ` | ` and the reason, in one plain \
+    sentence of at most 20 words. Say what depends on it, what would go wrong or what is surprising in this project, and \
+    don't repeat the angle. After the lessons of the course, add lines that begin with `MORE:`, in the same form, with \
+    four to eight further lessons that the learner can choose instead or besides. Take them from different angles, and \
+    only what somebody could really want to know. When there are none, write `MORE: nothing`. For example:\n\n\
     ```\n\
-    How is a photo kept when the server stops? | Every upload relies on this, and a mistake loses photos.\n\
-    LEFT OUT: The photo page. It only shows what the other parts have made.\n\
+    How is a photo kept when the server stops? | Core | Every upload relies on this, and a mistake loses photos.\n\
+    MORE: What does the photo page load first? | Surprise | It asks for the small versions before they exist.\n\
     ```";
 
 /// How a lesson's session should treat the course, with the course as it is now.
-pub(crate) fn course_rules(course: &[Planned], left_out: &[String]) -> String {
+pub(crate) fn course_rules(course: &[Planned], offers: &[Offer]) -> String {
     let lessons = course.iter().filter(|lesson| !lesson.title.is_empty()).enumerate().map(|(index, lesson)| {
         let done = if lesson.done { format!(" {FINISHED}") } else { String::new() };
         format!("{}. {}{done}", index + 1, lesson.line())
@@ -164,9 +170,9 @@ pub(crate) fn course_rules(course: &[Planned], left_out: &[String]) -> String {
     if lessons.is_empty() {
         return first_lesson_rules();
     }
-    for part in left_out {
-        lessons.push_str("\nLEFT OUT: ");
-        lessons.push_str(part);
+    for offer in offers {
+        lessons.push('\n');
+        lessons.push_str(&offer.line());
     }
     format!(
         "(From the code-tutor app.) The app shows the course as a list, and every lesson has its own page and its own \
@@ -174,8 +180,10 @@ pub(crate) fn course_rules(course: &[Planned], left_out: &[String]) -> String {
          learner opens the next lesson with a button. Never teach the next lesson here, not even when they ask for it \
          here; point them to the button.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n\
          Send a new list only if the learner asks for something the course lacks, for another choice or for missing \
-         reasons, or if you find that a coming lesson is wrong. Give the whole list with what it leaves out, and keep \
-         the lines of all other lessons exactly as they are, but without \"{FINISHED}\". A part that gets a lesson is no longer left out.\n\n\
+         reasons, or if you find that a coming lesson is wrong. Give the whole list with the `MORE:` lines, and keep \
+         the lines of all other lessons exactly as they are, but without \"{FINISHED}\". The learner chooses in the app \
+         and has put the lessons in this order, so change only what they ask you for. What begins with `SKIPPED:` they \
+         don't want: leave it out of the list, unless they ask for it.\n\n\
          Other lessons save to the same notes file, so read it again before you change it.\n\n\
          The course now:\n\n{lessons}"
     )
@@ -302,6 +310,32 @@ pub(crate) fn plan(course: &[Planned]) -> String {
          Save the course in the notes, then answer with the block for the whole course and the word Done. The block \
          starts with what they have now, with the question exactly as it is here, and a reason if it has none:\n\n{lessons}\n\nPlan the rest of the course."
     )
+}
+
+/// Asks for more lessons to choose from. They are only offered, so the learner decides.
+pub(crate) fn search(course: &[Planned], offers: &[Offer], wish: &str) -> String {
+    let known = course.iter().map(Planned::line).chain(offers.iter().map(Offer::line)).collect::<Vec<_>>().join("\n");
+    let wanted = if wish.is_empty() {
+        "They want more lessons to choose from. Find four to six, from angles that the list below has few of."
+            .to_owned()
+    } else {
+        format!(
+            "They want to understand this:\n\n{}\n\nFind the one to three lessons that answer it best, with the angle \
+             `You asked`. When a lesson from the list below already does, don't write it again. Find what comes close \
+             instead, or write `MORE: nothing`.",
+            quote(wish)
+        )
+    };
+    format!(
+        "(From the code-tutor app: the learner is choosing lessons and won't see your answer. Don't teach, and don't \
+         change the notes.) {wanted} Look in the code before you choose, so that every question can be answered there.\n\n\
+         {CHOOSING}\n\nAnswer with a fenced code block in the language `course` that has only `MORE:` lines, and the word \
+         Done. These they have, were offered or have skipped:\n\n{known}\n\nFind more lessons."
+    )
+}
+
+fn quote(text: &str) -> String {
+    text.lines().map(|line| format!("> {line}")).collect::<Vec<_>>().join("\n")
 }
 
 /// Asks for a lesson that the learner hasn't opened yet.
@@ -527,9 +561,7 @@ mod tests {
         course[0].done = true;
         course[1].why = "Everything does.".into();
         let rules = course_rules(&course, &["The colours".into()]);
-        assert!(
-            rules.ends_with("1. What is it? (finished)\n2. Who calls it? | Everything does.\nLEFT OUT: The colours")
-        );
+        assert!(rules.ends_with("1. What is it? (finished)\n2. Who calls it? | Everything does.\nMORE: The colours"));
         assert!(course_rules(&[Planned::new("a", "")], &[]).contains("There is no course yet"));
     }
 

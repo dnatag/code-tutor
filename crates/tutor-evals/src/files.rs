@@ -28,3 +28,8 @@ pub fn write(path: &Path, value: &impl Serialize) -> Result<()> {
     fs::write(path, serde_json::to_string_pretty(value)? + "\n")
         .with_context(|| format!("Can't write {}", path.display()))
 }
+
+/// Whether one of the texts after `--only` is in the name.
+pub fn is_wanted(name: &str, only: &[String]) -> bool {
+    only.iter().any(|part| name.contains(part.as_str()))
+}

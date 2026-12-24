@@ -72,17 +72,39 @@
         <button id="again" type="button">Teach the new version</button>
       </div>
       <nav id="contents" aria-label="Contents" hidden>
-        <h1 id="contents-title">The course</h1>
-        <p id="progress"></p>
-        <ol id="lessons"></ol>
-        <div id="files"></div>
-        <section id="left-out" class="course-only" hidden>
-          <h2>Left out</h2>
-          <ul id="parts"></ul>
-        </section>
-        <p class="note course-only">The agent chose this. To change it, say in a lesson what matters to you or what to add.</p>
+        <div id="change-only">
+          <h1>What changed</h1>
+          <p id="copied"></p>
+          <div id="files"></div>
+        </div>
+        <div class="course-only">
+          <header>
+            <div>
+              <h1 id="contents-title" tabindex="-1">Choose your lessons</h1>
+              <p id="progress"></p>
+            </div>
+            <button id="done-choosing" type="button">Back to the lesson</button>
+          </header>
+          <form id="find-form">
+            <input id="wish" maxlength="300" autocomplete="off" aria-label="What else do you want to understand?" placeholder="What else do you want to understand? For example: what happens when two answers arrive at once" />
+            <button id="find-lessons" class="primary" type="submit">Find lessons</button>
+          </form>
+          <p id="search-news" role="status"></p>
+          <div class="columns">
+            <section aria-labelledby="course-title">
+              <h2 id="course-title">Your course</h2>
+              <ol id="lessons"></ol>
+            </section>
+            <section aria-labelledby="more-title">
+              <header><h2 id="more-title">More to choose from</h2><button id="more-lessons" class="quiet" type="button">Suggest more</button></header>
+              <div id="angles" role="group" aria-label="Show only"></div>
+              <ul id="offers"></ul>
+            </section>
+          </div>
+        </div>
       </nav>
       <div id="talk" class="talk"></div>
+      <p id="look-over" hidden>Your course is ready. <button type="button">Look it over</button></p>
       <button id="next" type="button" hidden></button>
       <form id="say" class="composer">
         <textarea id="reply" rows="2" aria-label="Your reply" placeholder="Answer, or ask anything about this lesson"></textarea>

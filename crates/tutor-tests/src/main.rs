@@ -7,6 +7,7 @@
 //! - `Judge these corrections.` accepts the first and the third.
 //! - `Plan the rest of the course.` adds a second lesson.
 //! - `Teach me lesson 2: …` answers with a lesson of that name.
+//! - `Find more lessons.` offers one, unless the learner wants `nothing like this`.
 //! - `add a lesson` makes it a course of three lessons, and `make it long` one of five.
 //! - `Show these lines as a diagram, …` answers with a sequence diagram.
 //! - `draw it` does too, if the message says how the app wants diagrams.
@@ -37,8 +38,9 @@ const CHECKLIST: &str = "(From the code-tutor app.) Before you send the lesson, 
 const WRONG: &str = "SAYS: it adds two numbers.\nWRONG BECAUSE: they have to be small (src/lib.rs:1).\n\
     INSTEAD: it adds two small numbers.\n\nSAYS: Add them.\nWRONG BECAUSE: a mistake of the reviewer\n\
     INSTEAD: Subtract them.\n\nSAYS: words that aren't there\nWRONG BECAUSE: x\nINSTEAD: y";
-const PLAN: &str = "```course\nWhat does add do? | Every price goes through it.\nWho calls add? | A wrong total charges a \
-    customer too much.\n\nLEFT OUT: The README. It only says what the shop is.\n```\nDone";
+const PLAN: &str = "```course\nWhat does add do? | Main path | Every price goes through it.\nWho calls add? | Risk | A wrong \
+    total charges a customer too much.\n\nMORE: What is in the README? | Surprise | It only says what the shop is.\n```\nDone";
+const FOUND: &str = "```course\nMORE: What if a price is negative? | You asked | Nothing checks for it.\n```\nDone";
 const LONG: &str = "Done.\n\n```course\nWhat does add do?\nWho calls add?\nThree\nFour\nFive\n```";
 const TURNED: &str = "Done.\n\n```course\nWho calls add?\nWhat does add do?\n```";
 const MORE: &str = "Added it.\n\n```course\nWhat does add do?\nWho calls add?\nWhat is missing?\n```";
@@ -166,6 +168,8 @@ fn main() -> io::Result<()> {
                     }
                     "Plan the rest of the course." if has("--no-plan") => say(session, "I have no idea.")?,
                     "Plan the rest of the course." => say(session, PLAN)?,
+                    "Find more lessons." if prompt.contains("> nothing like this") => say(session, "I found none.")?,
+                    "Find more lessons." => say(session, FOUND)?,
                     "add a lesson" => say(session, MORE)?,
                     "turn it around" => say(session, TURNED)?,
                     // Without the app's note about diagrams, agents draw with characters.

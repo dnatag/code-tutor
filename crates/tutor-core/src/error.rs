@@ -52,6 +52,8 @@ pub enum Error {
 
     #[error("The message is empty")]
     EmptyMessage,
+    #[error("You have already opened this lesson")]
+    LessonOpened,
     #[error("Keep your profile under {0} characters")]
     ProfileTooLong(usize),
     #[error("That conversation no longer exists")]

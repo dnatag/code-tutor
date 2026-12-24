@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{FIRST_CHANGE_MESSAGE, FIRST_MESSAGE, State, Tutor};
-use crate::course::{FIRST_LESSON, Planned};
+use crate::course::{FIRST_LESSON, Offer, Planned};
 use crate::store::{Saved, Talk};
 use crate::{Error, Result, prompt};
 
@@ -16,9 +16,9 @@ pub(crate) struct Replaced {
     /// Set when the whole course is replaced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub course: Option<Vec<Planned>>,
-    /// What the course left out.
+    /// What could be added to the course.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    left_out: Vec<String>,
+    offers: Vec<Offer>,
     /// The lesson that was open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reading: Option<String>,
@@ -30,12 +30,12 @@ pub(crate) struct Replaced {
 impl Saved {
     /// Brings back what a rebuild was replacing. Questions asked meanwhile stay.
     pub(crate) fn restore(&mut self) {
-        let Some(Replaced { lesson, course, left_out, reading, talks, at }) = self.replaced.take() else { return };
+        let Some(Replaced { lesson, course, offers, reading, talks, at }) = self.replaced.take() else { return };
         let whole = course.is_some();
         self.talks.retain(|talk| talk.lines.is_some() || (!whole && talk.id != lesson.id));
         let at = at.min(self.talks.len());
         self.talks.splice(at..at, talks);
-        self.left_out = left_out;
+        self.offers = offers;
         if let Some(course) = course {
             self.course = course;
             self.reading = reading;
@@ -64,10 +64,10 @@ impl State {
         let talks = self.saved.talks.extract_if(.., |talk| goes(talk)).collect();
         let fresh = || vec![Planned::new(FIRST_LESSON, "")];
         let course = whole.then(|| std::mem::replace(&mut self.saved.course, fresh()));
-        let left_out = if whole { std::mem::take(&mut self.saved.left_out) } else { self.saved.left_out.clone() };
+        let offers = if whole { std::mem::take(&mut self.saved.offers) } else { self.saved.offers.clone() };
         let at = if whole { 0 } else { at };
         let reading = self.saved.reading.take();
-        self.saved.replaced = Some(Replaced { lesson, course, left_out, reading, talks, at: first });
+        self.saved.replaced = Some(Replaced { lesson, course, offers, reading, talks, at: first });
         let lesson = &mut self.saved.course[at];
         (lesson.done, lesson.prepared) = (false, false);
         self.saved.reading = Some(id.to_owned());

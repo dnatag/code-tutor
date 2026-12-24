@@ -369,11 +369,11 @@ fn grades_of(record: &Path) -> PathBuf {
 }
 
 /// The records in a folder, without the grades beside them.
-pub fn records(folder: &Path, only: &str) -> Result<Vec<PathBuf>> {
+pub fn records(folder: &Path, only: &[String]) -> Result<Vec<PathBuf>> {
     let mut paths = files::in_folder(folder, ".json")?;
     paths.retain(|path| {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        !name.ends_with(".grades.json") && name.contains(only)
+        !name.ends_with(".grades.json") && files::is_wanted(&name, only)
     });
     ensure!(!paths.is_empty(), "There are no records in {}", folder.display());
     Ok(paths)
@@ -389,7 +389,7 @@ pub async fn grade_all(
     folder: &Path,
     subjects: &[Subject],
     judge: &Arc<Judge>,
-    only: &str,
+    only: &[String],
     at_once: usize,
 ) -> Result<bool> {
     let places = Arc::new(Semaphore::new(at_once));
@@ -428,7 +428,7 @@ pub async fn grade_all(
 }
 
 /// Damages one recorded lesson for each learner and says what the judge found of it. False when it missed something.
-pub async fn test(folder: &Path, subjects: &[Subject], judge: &Judge, only: &str) -> Result<bool> {
+pub async fn test(folder: &Path, subjects: &[Subject], judge: &Judge, only: &[String]) -> Result<bool> {
     let mut good = true;
     let mut seen = Vec::new();
     for path in records(folder, only)? {

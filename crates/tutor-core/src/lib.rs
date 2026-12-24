@@ -26,7 +26,7 @@ pub use agents::{AgentConfig, AgentKind, Frontier, installed_agents};
 pub use change::{
     ChangeInfo, ChangeLesson, ChangeList, Changes, FileChange, FileInChange, FoundChange, LeftOut, Numbers, Source,
 };
-pub use course::{Lesson, Progress};
+pub use course::{Angle, Lesson, Offer, Progress};
 pub use definitions::Definition;
 pub use diagram::{Arrow, BoxState, Diagram, DiagramBox, Flowchart, Part, Sequence, Step};
 pub use environment::shell_path;
@@ -39,6 +39,6 @@ pub use sandbox::can_sandbox;
 pub use stack::Technology;
 pub use store::{Lines, Message, Speaker, Store};
 pub use tutor::{
-    AgentOptions, Answering, Choice, Conversation, Correction, Event, FactCheck, Overview, Setting, Settings, Thread,
-    Tutor,
+    AgentOptions, Answering, Choice, Conversation, Correction, Event, FactCheck, Overview, Search, Setting, Settings,
+    Thread, Tutor,
 };

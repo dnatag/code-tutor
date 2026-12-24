@@ -26,9 +26,9 @@ struct Arguments {
     /// The folder with a file for each project to teach.
     #[arg(long, global = true, default_value = "evals/projects")]
     projects: PathBuf,
-    /// Only what has this in its name, such as `huey` or `huey-expert`.
-    #[arg(long, global = true, default_value = "")]
-    only: String,
+    /// Only what has one of these in its name, such as `huey-expert`. An empty text takes everything.
+    #[arg(long, global = true, value_delimiter = ',', default_value = "huey-expert,code-tutor-newcomer")]
+    only: Vec<String>,
     /// How many to work on at the same time.
     #[arg(long, global = true, default_value_t = 4)]
     at_once: usize,
@@ -48,7 +48,7 @@ enum Task {
         #[arg(long)]
         thinking: Option<String>,
         /// How often each learner is taught, because a model never writes the same thing twice.
-        #[arg(long, default_value_t = 3)]
+        #[arg(long, default_value_t = 1)]
         times: usize,
     },
     /// Measures what was recorded. What was already measured in the same way isn't done again.

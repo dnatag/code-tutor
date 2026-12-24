@@ -3,7 +3,9 @@ import type { Aim } from "./Aim";
 import type { ChangeInfo } from "./ChangeInfo";
 import type { Choice } from "./Choice";
 import type { Lesson } from "./Lesson";
+import type { Offer } from "./Offer";
 import type { Profile } from "./Profile";
+import type { Search } from "./Search";
 import type { Thread } from "./Thread";
 
 /**
@@ -19,9 +21,13 @@ root: string,
  */
 course: Array<Lesson>, 
 /**
- * Parts of the project that the course leaves out, with the reason.
+ * Lessons that the learner can add to the course.
  */
-left_out: Array<string>, 
+offers: Array<Offer>, 
+/**
+ * Whether the agent is looking for more of them.
+ */
+search: Search, 
 /**
  * Whether the agent is choosing the lessons after the first one.
  */

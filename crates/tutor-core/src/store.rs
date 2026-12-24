@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::course::{FIRST_LESSON, Planned};
+use crate::course::{FIRST_LESSON, Offer, Planned};
 use crate::tutor::{Correction, Replaced};
 use crate::{Aim, Error, Project, Result};
 
@@ -95,9 +95,12 @@ pub(crate) struct Saved {
     pub thinking: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub course: Vec<Planned>,
-    /// Parts of the project that the course leaves out, with the reason.
+    /// Lessons that aren't in the course, but could be.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub left_out: Vec<String>,
+    pub offers: Vec<Offer>,
+    /// The same in files from before they could be added. [`Saved::upgrade`] empties it.
+    #[serde(default, skip_serializing)]
+    left_out: Vec<String>,
     /// The lesson that was opened last.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading: Option<String>,
@@ -108,6 +111,30 @@ pub(crate) struct Saved {
     /// What comes back when the lesson being written again doesn't work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaced: Option<Replaced>,
+}
+
+impl Saved {
+    /// A project that nothing was said about yet.
+    pub(crate) fn new(root: &Path, agent: &str) -> Self {
+        Self {
+            root: root.to_owned(),
+            agent: agent.to_owned(),
+            models: Default::default(),
+            thinking: Default::default(),
+            course: Vec::new(),
+            offers: Vec::new(),
+            left_out: Vec::new(),
+            reading: None,
+            aim: Aim::default(),
+            talks: Vec::new(),
+            replaced: None,
+        }
+    }
+
+    /// Brings what an older version saved up to date.
+    pub(crate) fn upgrade(&mut self) {
+        self.offers.extend(self.left_out.drain(..).map(|part| part.as_str().into()));
+    }
 }
 
 /// The folder with a file for each project.
@@ -243,7 +270,8 @@ mod tests {
             agent: "pi".into(),
             models,
             thinking,
-            left_out: Vec::new(),
+            offers: Vec::new(),
+            left_out: vec!["The README. It is short.".to_owned()],
             course: vec![],
             reading: None,
             aim: Aim::default(),

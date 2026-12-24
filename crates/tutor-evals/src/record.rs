@@ -80,7 +80,7 @@ pub async fn all(
     subjects: &[Subject],
     teacher: &Teacher,
     times: usize,
-    only: &str,
+    only: &[String],
     at_once: usize,
 ) -> Result<bool> {
     let app = app().await?;
@@ -91,7 +91,7 @@ pub async fn all(
         for time in 1..=times {
             let name = format!("{}-{}-{time}", subject.name, learner.name);
             let path = into.join(format!("{name}.json"));
-            if !name.contains(only) || path.exists() {
+            if !files::is_wanted(&name, only) || path.exists() {
                 continue;
             }
             let record = Record {
@@ -221,7 +221,7 @@ async fn lessons(
     record.model = overview.model;
     record.thinking = overview.thinking;
     record.course = overview.course.into_iter().map(|one| Chosen { title: one.title, why: one.why }).collect();
-    record.offered = overview.left_out;
+    record.offered = overview.offers.into_iter().map(|one| format!("{} {}", one.title, one.why)).collect();
 
     tutor.say(&id, "Can you show it as a diagram?").await?;
     record.diagram = answer(tutor, events, &id).await?;

@@ -10,6 +10,13 @@ use crate::{Error, Event, Result, prompt};
 
 /// The id of the conversation that plans the course. The learner never sees it.
 pub(super) const PLAN: &str = "plan";
+/// The same for one that looks for more lessons.
+pub(super) const SEARCH: &str = "search";
+
+/// Whether the learner never sees this conversation.
+pub(super) fn is_hidden(id: &str) -> bool {
+    id == PLAN || id == SEARCH
+}
 
 /// A turn that has begun and must be launched.
 pub(super) struct Begun {
@@ -22,7 +29,7 @@ pub(super) fn forget_unfinished(saved: &mut Saved) {
     let Saved { course, talks, .. } = saved;
     talks.retain(|talk| {
         let prepared = course.iter().any(|lesson| lesson.id == talk.id && lesson.prepared);
-        talk.id != PLAN && !(prepared && talk.messages.len() < 2)
+        !is_hidden(&talk.id) && !(prepared && talk.messages.len() < 2)
     });
     for lesson in course {
         lesson.prepared &= talks.iter().any(|talk| talk.id == lesson.id);
@@ -32,7 +39,7 @@ pub(super) fn forget_unfinished(saved: &mut Saved) {
 impl State {
     /// Whether a conversation is one the learner hasn't opened.
     pub fn is_ahead(&self, id: &str) -> bool {
-        id == PLAN || self.planned(id).is_some_and(|lesson| lesson.prepared)
+        is_hidden(id) || self.planned(id).is_some_and(|lesson| lesson.prepared)
     }
 
     pub fn is_planning(&self) -> bool {
@@ -65,7 +72,12 @@ impl State {
     /// Begins to plan the lessons after the first one, unless that is done or under way.
     pub fn begin_plan(&mut self) -> Option<Begun> {
         let held_back = self.closing || self.paused;
-        if held_back || self.one_lesson || self.saved.course.len() != 1 || self.is_working_ahead() {
+        if held_back
+            || self.one_lesson
+            || self.saved.course.len() != 1
+            || !self.saved.offers.is_empty()
+            || self.is_working_ahead()
+        {
             return None;
         }
         self.saved.talks.push(Talk { id: PLAN.to_owned(), ..Talk::default() });

@@ -6,8 +6,8 @@ use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::time::timeout;
 use tutor_core::{
-    AgentConfig, Changes, Event, FactCheck, Lesson, Lines, Progress, Project, Question, Settings, Speaker, Store,
-    Tutor, installed_agents,
+    AgentConfig, Changes, Event, FactCheck, Lesson, Lines, Progress, Project, Question, Search, Settings, Speaker,
+    Store, Tutor, installed_agents,
 };
 
 /// A project, its saved state, and an app that has it open.
@@ -123,7 +123,8 @@ impl App {
             let overview = tutor.overview();
             let writing = |lesson: &Lesson| lesson.progress == Progress::Writing;
             let checking = |lesson: &Lesson| tutor.conversation(&lesson.id).check == Some(FactCheck::Running);
-            overview.planning || overview.course.iter().any(|lesson| writing(lesson) || checking(lesson))
+            let searching = overview.search == Search::Running;
+            overview.planning || searching || overview.course.iter().any(|lesson| writing(lesson) || checking(lesson))
         };
         self.until("the next lesson", |tutor| !busy(tutor)).await;
     }

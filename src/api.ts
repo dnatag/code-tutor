@@ -2,6 +2,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Aim } from "./bindings/Aim";
+import type { Angle } from "./bindings/Angle";
+import type { Offer } from "./bindings/Offer";
 import type { ChangeInfo } from "./bindings/ChangeInfo";
 import type { ChangeLesson } from "./bindings/ChangeLesson";
 import type { ChangeList } from "./bindings/ChangeList";
@@ -32,7 +34,7 @@ import type { SourceFile } from "./bindings/SourceFile";
 import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
-export type { Aim, Familiarity, Level, Profile, Skill, Technology };
+export type { Aim, Angle, Offer, Familiarity, Level, Profile, Skill, Technology };
 export type { AgentOptions, ChangeInfo, ChangeLesson, Diagram, FactCheck, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Source };
 export type { Conversation, Course, Definition, Lesson, Lines, Overview, Progress, Question, SourceFile, Thread };
 
@@ -64,6 +66,14 @@ export const api = {
   checkLesson: (lesson: string) => invoke<void>("check_lesson", { lesson }),
   /** Writes a lesson again. Its conversation goes, unless that fails. The questions about the code stay. */
   rebuildLesson: (lesson: string) => invoke<void>("rebuild_lesson", { lesson }),
+  /** Adds a lesson that was offered or skipped, at the end of the course. */
+  addLesson: (lesson: string) => invoke<void>("add_lesson", { lesson }),
+  skipLesson: (lesson: string) => invoke<void>("skip_lesson", { lesson }),
+  moveLesson: (lesson: string, up: boolean) => invoke<void>("move_lesson", { lesson, up }),
+  /** Asks for lessons about something, or for more of any kind when `wish` is empty. */
+  findLessons: (wish: string) => invoke<void>("find_lessons", { wish }),
+  /** Writes the next lesson, after the list was changed. */
+  workAhead: () => invoke<void>("work_ahead"),
   rebuildCourse: () => invoke<void>("rebuild_course"),
   say: (talk: string, text: string) => invoke<void>("say", { talk, text }),
   explain: (lines: Lines, question: Question, lesson: string | null) =>

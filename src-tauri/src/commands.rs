@@ -113,6 +113,34 @@ pub async fn rebuild_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson:
 }
 
 #[tauri::command]
+pub async fn add_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &str) -> Result<()> {
+    desktop.tutor(&app).await?.add_lesson(lesson).await
+}
+
+#[tauri::command]
+pub async fn skip_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &str) -> Result<()> {
+    desktop.tutor(&app).await?.skip_lesson(lesson).await
+}
+
+#[tauri::command]
+pub async fn move_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &str, up: bool) -> Result<()> {
+    desktop.tutor(&app).await?.move_lesson(lesson, up).await
+}
+
+/// Asks for more lessons to choose from.
+#[tauri::command]
+pub async fn find_lessons(app: AppHandle, desktop: State<'_, Desktop>, wish: &str) -> Result<()> {
+    desktop.tutor(&app).await?.find_lessons(wish)
+}
+
+/// The learner is done with the list, so the next lesson can be written.
+#[tauri::command]
+pub async fn work_ahead(app: AppHandle, desktop: State<'_, Desktop>) -> Result<()> {
+    desktop.tutor(&app).await?.work_ahead();
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn rebuild_course(app: AppHandle, desktop: State<'_, Desktop>) -> Result<()> {
     desktop.tutor(&app).await?.rebuild_course().await
 }

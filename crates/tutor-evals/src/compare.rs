@@ -17,12 +17,12 @@ type Cases = BTreeMap<String, Vec<Grades>>;
 const CERTAIN: f64 = 3.0;
 const LIKELY: f64 = 2.0;
 
-fn load(folder: &Path, only: &str) -> Result<Cases> {
+fn load(folder: &Path, only: &[String]) -> Result<Cases> {
     let mut cases = Cases::new();
     for path in files::in_folder(folder, ".grades.json")? {
         let name = path.file_name().unwrap_or_default().to_string_lossy().replace(".grades.json", "");
         let case = name.rsplit_once('-').map_or(name.as_str(), |(case, _)| case).to_owned();
-        if name.contains(only) {
+        if files::is_wanted(&name, only) {
             cases.entry(case).or_default().push(files::read(&path)?);
         }
     }
@@ -31,7 +31,7 @@ fn load(folder: &Path, only: &str) -> Result<Cases> {
 }
 
 /// Prints one folder, or what changed. False when something is certainly worse.
-pub fn show(before: &Path, after: Option<&Path>, only: &str) -> Result<bool> {
+pub fn show(before: &Path, after: Option<&Path>, only: &[String]) -> Result<bool> {
     let before = load(before, only)?;
     let Some(after) = after else {
         show_one(&before);

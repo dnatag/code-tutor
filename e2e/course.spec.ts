@@ -136,14 +136,42 @@ describe("a course", () => {
 
   it("lists the lessons", async () => {
     await $("#place").click();
-    await expect($("#progress")).toHaveText("1 of 3 finished");
+    await expect($("#progress")).toHaveText(expect.stringContaining("1 finished, 2 to go."));
     await expect($("#lessons [aria-current]")).toHaveText(expect.stringContaining("Who calls add?"));
     await expect($("#lessons li:last-child small")).toHaveText("Ready");
-    await expect($("#lessons li:first-child i")).toHaveText("Every price goes through it.");
-    await expect($$("#parts li")).toHaveText(["The README. It only says what the shop is."]);
+    await expect($("#lessons li:first-child p")).toHaveText(expect.stringContaining("Every price goes through it."));
+    await expect($("#offers li")).toHaveText(expect.stringContaining("What is in the README?"));
+    await expect($("#source")).not.toBeDisplayed();
     await browser.saveScreenshot("e2e/output/contents.png");
     await lookAt("contents");
     await expect($("#talk")).not.toBeDisplayed();
+  });
+
+  it("changes the course as the learner likes", async () => {
+    await $('[aria-label="Add: What is in the README?"]').click();
+    await expect($$("#lessons .title")).toBeElementsArrayOfSize(4);
+    await $('[aria-label="Move up: What is in the README?"]').click();
+    await expect($("#lessons li:last-child .title")).toHaveText("What is missing?");
+    await $('[aria-label="Skip: What is in the README?"]').click();
+    await expect($$("#lessons .title")).toBeElementsArrayOfSize(3);
+    await expect($("#offers li")).toHaveText(expect.stringContaining("Nothing right now."));
+    await expect($("#angles")).toHaveText(expect.stringContaining("Skipped 1"));
+  });
+
+  it("finds lessons about what the learner wants to understand", async () => {
+    await $("#wish").setValue("nothing like this");
+    await $("#find-lessons").click();
+    await expect($("#search-news")).toHaveText(expect.stringContaining("found no lesson for that"));
+    await $("#wish").setValue("What if a price is negative?");
+    await $("#find-lessons").click();
+    await expect($("#offers li")).toHaveText(expect.stringContaining("Nothing checks for it."));
+    await expect($("#search-news")).toHaveText("");
+    await browser.saveScreenshot("e2e/output/choices.png");
+    await lookAt("choices");
+    await $("#done-choosing").click();
+    await expect($("#talk h1")).toHaveText("Who calls add?");
+    await expect($("#source")).toBeDisplayed();
+    await $("#place").click();
   });
 
   it("goes back to an earlier lesson and asks there", async () => {

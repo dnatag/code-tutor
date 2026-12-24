@@ -1,0 +1,182 @@
+// The page where the learner chooses what to learn: the lessons of the course, and what else could be one. The agent
+// only suggests. Closing the page starts the work on the next lesson.
+import { api, type Angle, type Lesson, type Offer, type Overview, type Progress } from "./api";
+import { $, make, report } from "./dom";
+
+const states: Record<Progress, string> = {
+  new: "",
+  writing: "Being written",
+  ready: "Ready",
+  started: "Started",
+  done: "Finished",
+};
+/** The same names as in `course.rs`, with what each one means. */
+const angles: Record<Angle, [string, string]> = {
+  path: ["Main path", "What happens in ordinary use, from beginning to end"],
+  core: ["Core", "Much of the other code depends on it"],
+  risk: ["Risk", "A mistake there does real harm"],
+  lasting: ["Hard to change", "A decision that is expensive to undo"],
+  surprise: ["Surprise", "It doesn’t work as most people would expect"],
+  new: ["New to you", "It uses something that you don’t know well"],
+  asked: ["You asked", "It answers what you wanted to understand"],
+};
+
+type Shown = Pick<Overview, "course" | "offers" | "search" | "planning">;
+type Filter = Angle | "skipped" | null;
+
+let shown: Shown = { course: [], offers: [], search: "idle", planning: false };
+let open: string | null = null;
+let filter: Filter = null;
+/** The question that was sent, until its answer is here. */
+let asked = "";
+
+const isOpened = ({ progress }: Lesson) => progress === "started" || progress === "done";
+
+/** Which ways a lesson can go. It never goes before one that the learner has opened. */
+export function movesOf(course: Lesson[], at: number): { up: boolean; down: boolean } {
+  const free = (index: number) => course[index] !== undefined && !isOpened(course[index]);
+  return { up: free(at) && free(at - 1), down: free(at) && free(at + 1) };
+}
+
+/** The filters that have something to show, with how much. Skipped lessons show only under their own. */
+export function filtersOf(offers: Offer[]): [Filter, number][] {
+  const count = (matches: (offer: Offer) => boolean) => offers.filter(matches).length;
+  const all: [Filter, number][] = [[null, count(({ skipped }) => !skipped)]];
+  for (const angle of Object.keys(angles) as Angle[]) all.push([angle, count((one) => !one.skipped && one.angle === angle)]);
+  all.push(["skipped", count(({ skipped }) => skipped)]);
+  return all.filter(([one, number]) => one === null || number > 0);
+}
+
+function reason({ angle, why }: { angle: Angle | null; why: string }) {
+  const line = make("p");
+  if (angle) {
+    const [name, meaning] = angles[angle];
+    const tag = make("span", "tag", name);
+    tag.title = meaning;
+    line.append(tag);
+  }
+  line.append(why);
+  return line;
+}
+
+/** A button that changes the course, and then gets the focus back, or gives it to the page's heading. */
+function changer(text: string, label: string, change: () => Promise<void>, enabled = true) {
+  const button = make("button", "", text);
+  button.setAttribute("aria-label", label);
+  button.disabled = !enabled;
+  button.onclick = async () => {
+    button.disabled = true;
+    try {
+      await change();
+    } catch (error) {
+      report(error);
+    }
+    // The events of the course draw only when the agent did something.
+    await refresh().catch(report);
+    const again = [...document.querySelectorAll<HTMLButtonElement>("#contents button")];
+    (again.find((one) => one.ariaLabel === label && !one.disabled) ?? $("contents-title")).focus();
+  };
+  return button;
+}
+
+let refresh = async () => {};
+
+function drawLesson(lesson: Lesson, index: number, show: (id: string) => void) {
+  const item = make("li", lesson.progress);
+  const title = make("button", "title", lesson.title || "A first look at the project");
+  title.onclick = () => show(lesson.id);
+  const text = make("div");
+  text.append(title, reason(lesson));
+  item.append(make("b", "", String(index + 1)), text);
+  if (lesson.id === open) item.setAttribute("aria-current", "true");
+  const state = lesson.id === open ? "You are here" : states[lesson.progress];
+  if (state) item.append(make("small", "", state));
+  if (!isOpened(lesson)) {
+    const { up, down } = movesOf(shown.course, index);
+    const tools = make("div", "tools");
+    tools.append(
+      changer("↑", `Move up: ${lesson.title}`, () => api.moveLesson(lesson.id, true), up),
+      changer("↓", `Move down: ${lesson.title}`, () => api.moveLesson(lesson.id, false), down),
+      changer("Skip", `Skip: ${lesson.title}`, () => api.skipLesson(lesson.id)),
+    );
+    item.append(tools);
+  }
+  return item;
+}
+
+function drawOffer(offer: Offer) {
+  const item = make("li");
+  const text = make("div");
+  text.append(make("strong", "", offer.title), reason(offer));
+  item.append(text, changer("Add", `Add: ${offer.title}`, () => api.addLesson(offer.id)));
+  return item;
+}
+
+function draw(show: (id: string) => void) {
+  const { course, offers, search, planning } = shown;
+  const done = course.filter(({ progress }) => progress === "done").length;
+  const left = course.length - done;
+  $("progress").textContent = `${done} finished, ${left} to go. The agent suggested these. Change anything.`;
+  const items = course.map((lesson, index) => drawLesson(lesson, index, show));
+  if (planning) items.push(make("li", "planning", "Choosing the next lessons"));
+  $("lessons").replaceChildren(...items);
+
+  const filters = filtersOf(offers);
+  if (!filters.some(([one]) => one === filter)) filter = null;
+  $("angles").replaceChildren(
+    ...filters.map(([one, count]) => {
+      const text = one === null ? "All" : one === "skipped" ? "Skipped" : angles[one][0];
+      const button = make("button", "quiet", `${text} ${count}`);
+      button.setAttribute("aria-pressed", String(one === filter));
+      button.onclick = () => {
+        filter = one;
+        draw(show);
+        $("angles").querySelector<HTMLElement>("[aria-pressed=true]")?.focus();
+      };
+      return button;
+    }),
+  );
+  $("angles").hidden = filters.length < 2;
+  const matches = (offer: Offer) =>
+    filter === "skipped" ? offer.skipped : !offer.skipped && (filter === null || offer.angle === filter);
+  const choices = offers.filter(matches).map(drawOffer);
+  $("offers").replaceChildren(...(choices.length || planning ? choices : [make("li", "note", "Nothing right now. Say above what interests you.")]));
+
+  const running = search === "running";
+  for (const id of ["find-lessons", "more-lessons"]) $<HTMLButtonElement>(id).disabled = running || planning;
+  const news = $("search-news");
+  news.className = running ? "planning" : "";
+  news.textContent = running
+    ? asked ? `Looking in the code for: ${asked}` : "Looking for more lessons"
+    : search === "failed" ? "The agent found no lesson for that. Try other words, or ask in a lesson." : "";
+}
+
+export function connectChoices(reload: () => Promise<void>) {
+  refresh = reload;
+  const find = async (wish: string) => {
+    asked = wish;
+    filter = null;
+    try {
+      await api.findLessons(wish);
+      await reload();
+    } catch (error) {
+      report(error);
+    }
+  };
+  const wish = $<HTMLInputElement>("wish");
+  $<HTMLFormElement>("find-form").onsubmit = (event) => {
+    event.preventDefault();
+    const text = wish.value.trim();
+    if (!text) return wish.focus();
+    wish.value = "";
+    void find(text);
+  };
+  $("more-lessons").onclick = () => void find("");
+}
+
+/** Draws the page again, with the lesson that is open. */
+export function drawChoices(overview: Shown, lesson: string | null, show: (id: string) => void) {
+  shown = overview;
+  open = lesson;
+  draw(show);
+}

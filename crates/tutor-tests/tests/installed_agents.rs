@@ -95,7 +95,7 @@ async fn teaches_two_lessons() {
             events.recv().await.unwrap();
         }
         println!("\n=== the next lesson is under way after {:?}", started.elapsed());
-        println!("left out: {:#?}", tutor.overview().left_out);
+        println!("offered: {:#?}", tutor.overview().offers);
         lesson = tutor.finish_lesson(&id).await.unwrap();
         last = id;
     }
