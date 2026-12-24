@@ -1,0 +1,131 @@
+# A tag such as v0.1.0 builds the app, makes a release and updates the Homebrew tap.
+# Started by hand, it only builds, and keeps the downloads as artifacts of the run.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # What would otherwise fail only after everything is built.
+  ready:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag, the repository and the token are ready for a release
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          failed=0
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version."; failed=1
+          fi
+          if [ "$PRIVATE" = true ]; then
+            echo "::error::The repository is private, so nobody could download the release."; failed=1
+          fi
+          if [ -z "$TOKEN" ]; then
+            echo "::error::The secret HOMEBREW_TAP_TOKEN is missing. It has to be able to write to dnatag/homebrew-tap."; failed=1
+          fi
+          exit $failed
+
+  build:
+    needs: ready
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin, bundle: dmg, name: code-tutor-macos-arm64.dmg }
+          - { os: macos-latest, target: x86_64-apple-darwin, bundle: dmg, name: code-tutor-macos-x64.dmg }
+          # The oldest one with the libraries that Tauri needs, because an AppImage runs only on systems at least as new.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundle: appimage, name: code-tutor-linux-x64.AppImage }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, bundle: appimage, name: code-tutor-linux-arm64.AppImage }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, bundle: nsis, name: code-tutor-windows-x64-setup.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Install what Tauri needs on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xdg-utils
+      - run: npm ci
+      - run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1 # The tools that make an AppImage are AppImages, and there is no FUSE here.
+      - name: Give the download its name
+        shell: bash
+        run: |
+          mkdir downloads
+          files=(target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.{dmg,AppImage,exe})
+          for file in "${files[@]}"; do
+            if [ -f "$file" ]; then mv "$file" "downloads/${{ matrix.name }}"; fi
+          done
+          ls -l "downloads/${{ matrix.name }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: downloads
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: ${{ !failure() && !cancelled() && github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloads
+          merge-multiple: true
+      - run: cd downloads && sha256sum -- * > checksums-sha256.txt
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes downloads/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  homebrew:
+    needs: release
+    if: ${{ !failure() && !cancelled() && github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: dnatag/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloads
+          merge-multiple: true
+      - name: Write the cask and push it
+        run: |
+          mkdir -p tap/Casks
+          scripts/cask.sh "${GITHUB_REF_NAME#v}" downloads > tap/Casks/code-tutor.rb
+          cd tap
+          git add Casks/code-tutor.rb
+          if git diff --cached --quiet; then exit 0; fi # The job was started again.
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit --message "code-tutor $GITHUB_REF_NAME"
+          git push

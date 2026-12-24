@@ -25,13 +25,46 @@ flowchart LR
 
 The app has no model of its own. It works with any coding agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com), with the account you already have there. OpenCode, Pi, omp, Claude Code and Codex are built in. Your agent reads the code and writes the lessons, so your code goes wherever that agent sends it.
 
-**Status:** early. There are no downloads yet, so you build it yourself. It is used on macOS, and tested automatically on Linux and Windows.
+**Status:** early. It is used on macOS, and tested automatically on Linux and Windows.
 
-## Run it
+## Install
 
-You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 24 or later, [what Tauri needs](https://v2.tauri.app/start/prerequisites/) on your system, and at least one of those agents, already signed in.
+You need at least one of those agents, already signed in.
+
+| System | How |
+|---|---|
+| macOS 13 or later, Apple silicon or Intel | [Homebrew](#homebrew-on-macos-and-linux), or a `.dmg` from the [releases](https://github.com/dnatag/code-tutor/releases) |
+| Linux, x64 or ARM64 | [Homebrew](#homebrew-on-macos-and-linux), or an `.AppImage` from the releases |
+| Windows, x64 | the `-setup.exe` from the releases |
+| anything else | [build it yourself](#build-it-yourself) |
+
+### Homebrew on macOS and Linux
+
+With [Homebrew](https://brew.sh):
 
 ```sh
+brew install --cask dnatag/tap/code-tutor
+```
+
+On macOS the app goes to your Applications folder, on Linux to `~/Applications` and into the menu of your desktop. `brew upgrade --cask code-tutor` installs a new version, and `brew uninstall --cask code-tutor` removes the app but not your courses.
+
+### The first start
+
+The app isn't signed with a certificate from Apple or Microsoft, so your system warns you once:
+
+- **macOS** blocks it. Try to open it, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+- **Windows** may show a blue window. Click **More info**, then **Run anyway**.
+- **Linux** doesn't warn. If you downloaded the `.AppImage` yourself, make it executable first: `chmod +x code-tutor-linux-*.AppImage`.
+
+Each release has a `checksums-sha256.txt` to compare a download with. Homebrew does that for you.
+
+### Build it yourself
+
+You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 24 or later, and [what Tauri needs](https://v2.tauri.app/start/prerequisites/) on your system.
+
+```sh
+git clone https://github.com/dnatag/code-tutor
+cd code-tutor
 npm install
 npm run tauri dev
 ```

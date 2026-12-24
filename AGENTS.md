@@ -31,6 +31,10 @@ The pictures in the README are of real lessons about this project. When the page
 
 Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NOTES` to temporary folders, as the tests do.
 
+## Release
+
+Raise `version` in `Cargo.toml`, merge, and push a tag with the same number, such as `v0.1.0`. `.github/workflows/release.yml` then builds the downloads, makes the release and writes the cask into [dnatag/homebrew-tap](https://github.com/dnatag/homebrew-tap) with `scripts/cask.sh`. It needs the secret `HOMEBREW_TAP_TOKEN`, a token that can write to that repository. It stops before building when the tag, the secret or the visibility of this repository is wrong. Started by hand, it only builds.
+
 ## Decisions
 
 - Tauri, with a Rust backend and a TypeScript page: small downloads, and end-to-end tests that also run on macOS.
@@ -65,13 +69,14 @@ Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NO
 - The only diagram in an ordinary lesson is the whole picture in lesson 1. A sequence diagram belongs to an explanation of some lines, not to a lesson. The learner asks for one with **Diagram**, or the agent adds one when the lines make several parts act on each other. In the chat, the agent draws when the learner asks. Every chat message carries a short note about how (`prompt::chat`), because without it agents draw with characters, also in sessions that began before the app could draw.
 - Going to a definition matches lines with a pattern for each family of languages, and offers a list when several match. A language server would be exact, but the learner would have to install one for each language and wait for it. A way in always has a way back: the arrow returns to the line that was marked.
 - The evals teach two projects at fixed commits to an expert and to a newcomer, and compare with the saved baseline. Two runs for a finished feature, because more use up a subscription's limit. A judge lists mistakes with their exact words and gives no marks, because marks drift. Which parts are critical is written down by people in `evals/projects`, not decided by the judge.
+- Homebrew installs the app as a cask on macOS and Linux, from the same downloads as the release. The app is only signed ad hoc, because a certificate costs money each year, so macOS blocks the first start. The cask says how to allow it and doesn't take the mark off by itself: that would hide from people that Apple hasn't checked the app. It also leaves the lessons alone, even with `--zap`.
 - The WebDriver server for the end-to-end tests sits behind the `e2e` feature, so a release never contains it.
 
 ## Not done
 
 - Lessons about work that has already landed on `main` or `develop`, or about a single commit.
 - Diagrams in ordinary lessons, besides the whole picture in lesson 1.
-- Signed builds, updates and installers.
+- Builds signed with a certificate from Apple or Microsoft, and updates inside the app.
 - Progress doesn't sync between computers.
 - Nothing but the agent's own settings protects the project on Linux and Windows.
 - Not tried on a large project, or by a person on Linux or Windows.
