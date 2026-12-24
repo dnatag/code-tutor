@@ -2,6 +2,8 @@
 
 Understand the code that your agents wrote. code-tutor is a desktop app that teaches you a codebase in short lessons, with the code open beside them.
 
+![Lesson 1 about code-tutor itself. On the left, a diagram of its five main parts with a sentence for each. On the right, the code, with step 1 of the lesson marked.](docs/pictures/whole-picture.webp)
+
 Agents can write, review and test code, but you still answer for it. You don't have to read every line for that. You need the whole picture, how the main parts work together, and why the critical ones are the way they are. A course teaches that, and you ask about the details you want to know.
 
 - **The whole picture first.** Lesson 1 draws the main parts of the project and follows one ordinary use through them. Every later lesson says where it is in that picture.
@@ -48,6 +50,8 @@ The first lesson comes right away. It shows the whole picture: a diagram of the 
 
 A lesson goes through the code in numbered steps, and the same numbers stand beside the lines they are about. Click a step to see its lines, or a number in the code to find its step.
 
+![The four numbered steps of a lesson. Step 2 is chosen, and the same number stands beside its line in the code.](docs/pictures/steps.webp)
+
 From lesson 2 on, a lesson begins with a short question about an earlier one, to answer in your head or in the chat, and then says where it is in the whole picture. Click **Let me work it out** to be guided with questions and hints instead of getting the answer, or **I’m lost** for a simpler explanation.
 
 Each lesson ends with a question for you. **Next lesson** finishes the one you are in and starts the next. Click **Lesson 2 of 7** at the top to see the whole course and go back to a lesson.
@@ -55,6 +59,8 @@ Each lesson ends with a question for you. **Next lesson** finishes the one you a
 ### Choose what you learn
 
 A course teaches the critical part of a project, not all of it. It goes from the whole to its parts, and from main ideas to details. The agent suggests the lessons and says why each one is there, for example **Risk** or **Hard to change**. You decide: move the lessons that you haven't opened, take off those that you don't need, and add others from **More to choose from**. **I know this** also tells the agent to build on it without explaining it; **Skip** only says that you don't want it. A lesson says which others it builds on. To find lessons about something else, type what you want to understand and click **Find lessons**. The agent looks in the code and suggests some; nothing joins the course until you add it. What you take off stays in the list, so you can bring them back.
+
+![The list of lessons, each with its angle and a reason, and buttons to move or skip it. Beside it, more lessons to add.](docs/pictures/course.webp)
 
 ### Trust it, but look
 
@@ -65,6 +71,8 @@ The round arrow at the top writes the open lesson, or the whole course, again fr
 ### Ask about the code
 
 Lessons give the ideas and leave the details to you. Select lines in the code and click **Explain** to ask about them. Type a question, or choose **Summarize**, **Line by line** or **Diagram**. The answer appears under the lines and moves with them when the file changes. If the lines themselves have changed, it says so. The lessons written after that know what you asked. In a diagram, click a box or a step to go to its line. In the chat, ask for a diagram in your own words.
+
+![Lines selected in the code, and under them the answer: a sequence diagram of how two reviewers check a lesson.](docs/pictures/ask.webp)
 
 The map beside the code shows the whole file in small, with the numbers of the lesson's steps and a **?** for each of your questions. Click one to go there, or drag along the map to scroll.
 
@@ -85,6 +93,8 @@ The bin removes a course, with its lessons, chats, notes and your questions abou
 When a coding agent has worked for a while, click **Changes** to understand its work before you review it. The app lists unfinished work in every branch and worktree of the repository: everything since the branch began, with uncommitted files. Click **since main** to compare with another branch. On `main` or `develop`, only uncommitted work counts.
 
 You get one short lesson: what is different, a diagram of how it is built, one example before and after, what was decided without asking you, and what to look at before review. Click a box in the diagram to see its code, with the old and new lines together. The bar at the top says how many of the changed files the lesson mentions. Click it to see them all, those it leaves out first.
+
+![A lesson about a branch. A diagram marks what is new and what changed, and the code shows old and new lines together.](docs/pictures/change.webp)
 
 The lesson is about a copy, so the agent can keep working. The app says when the work has moved on. Files that Git ignores, and uncommitted ones that look like secrets, are not copied. Delete a lesson to delete its copy.
 

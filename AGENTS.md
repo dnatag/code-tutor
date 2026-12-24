@@ -27,6 +27,8 @@ npm run e2e:build && npm run e2e    # screenshots in e2e/output
 
 Look at the screenshots after changing the page. When a behaviour is new, add it to the scripted agent and test it there first. After changing an adapter version, run `cargo test -p tutor-tests --test installed_agents every_installed -- --ignored`. After changing what an agent is told, read two real lessons: `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents two_lessons -- --ignored --nocapture`, or `explains_lines` for what it is told about lines. `CODE_TUTOR_MODEL` and `CODE_TUTOR_THINKING=high` set the model and the thinking level for `two_lessons`. That asks a real model. Reading shows how a lesson feels; the evals show whether it is better or worse than before, so when a feature is finished, ask whether to run them (`evals/README.md`): two runs at most.
 
+The pictures in the README are of real lessons about this project. When the page has changed much, take them again with `npm run e2e:build && npm run pictures`, look at each one, and put them into `docs/pictures` as `e2e/pictures.conf.ts` says. That asks a real model.
+
 Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NOTES` to temporary folders, as the tests do.
 
 ## Decisions
