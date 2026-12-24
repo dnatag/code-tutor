@@ -366,7 +366,7 @@ async fn a_lesson_hears_about_the_others_and_about_a_changed_course() {
     app.say(&second, "add a lesson").await;
     assert_eq!(app.say(&second, "echo").await, "echo", "it made the change itself");
     let told = app.say("lesson", "echo").await;
-    assert!(told.contains("1. What does add do? (finished)\n2. Who calls add?\n3. What is missing?"), "{told}");
+    assert!(told.contains("do? | Every price goes through it. (finished)\n2. Who calls add? | A wrong total charges a customer too much.\n3. What is missing?"), "{told}");
     assert_eq!(app.say("lesson", "echo").await, "echo");
 
     app.restart().await;
@@ -383,6 +383,22 @@ async fn a_lesson_cannot_be_finished_during_an_answer() {
     app.tutor.say("lesson", "wait").await.unwrap();
     assert!(matches!(app.tutor.finish_lesson("lesson").await, Err(Error::StillAnswering)));
     assert_eq!(app.progress()[0], Progress::Started);
+}
+
+#[tokio::test]
+async fn the_course_says_why_it_has_each_lesson_and_what_it_leaves_out() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    let second = app.tutor.finish_lesson("lesson").await.unwrap().unwrap();
+    app.say(&second, "add a lesson").await; // This list has no reasons, so the ones from before stay.
+    app.restart().await;
+    let overview = app.tutor.overview();
+    let reasons: Vec<_> = overview.course.iter().map(|lesson| lesson.why.as_str()).collect();
+    assert_eq!(reasons, ["Every price goes through it.", "A wrong total charges a customer too much.", ""]);
+    assert_eq!(overview.left_out, ["The README. It only says what the shop is."]);
+    let told = app.say(&second, "echo").await;
+    assert!(told.contains("3. What is missing?\nLEFT OUT: The README."), "{told}");
 }
 
 #[tokio::test]
@@ -453,6 +469,7 @@ async fn the_course_can_start_again() {
     app.tutor.stop("lesson").unwrap();
     app.answer("lesson").await;
     assert_eq!(app.progress(), [Progress::Done, Progress::Started], "stopping keeps the old course");
+    assert_eq!(app.tutor.overview().left_out.len(), 1);
     assert_eq!(app.tutor.conversation("lesson").messages.len(), 4);
     assert!(fs::read_to_string(&notes).unwrap().contains("They know"));
 

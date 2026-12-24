@@ -6,7 +6,7 @@ use serde::Deserialize;
 use ts_rs::TS;
 
 use crate::change::DETAILS;
-use crate::course::{self, Planned};
+use crate::course::Planned;
 use crate::project::with_slashes;
 use crate::store::{Lines, Message, Speaker, Talk};
 use crate::tutor::Correction;
@@ -113,27 +113,50 @@ pub(crate) fn instructions(root: &Path, notes_file: Option<&Path>, background: &
 }
 
 const COURSE_BLOCK: &str = "You set the list with a fenced code block in the language `course`: three backticks and \
-    the word course on the first line, then one lesson per line in teaching order, then three backticks. Write only \
-    the question each lesson answers, without a number. The app takes the block out of your message and updates the \
+    the word course on the first line, then one lesson per line in teaching order, then three backticks. Write the \
+    question that the lesson answers, without a number. The app takes the block out of your message and updates the \
     list, so always write something else too, never mention the block, and don't list the course in the text.";
 
+/// What to choose, and how to say why. The learner can judge a course only when they see the reasons.
+const CHOOSING: &str = "The learner has time for a small part of the code, so the course teaches what is critical and \
+    leaves the rest out. A part earns a lesson when at least one of these is true:\n\n\
+    - Much of the other code depends on it, or has to follow its rules.\n\
+    - A mistake there does serious harm, such as to security, data or money.\n\
+    - It is a choice that would be expensive to change later.\n\
+    - It would surprise them, because the code differs from the documents or from what most people would expect.\n\n\
+    Look in the code for each of these, and don't go by the size of a part or by how much a document says about it. \
+    What works as anyone would expect gets no lesson. What the learner says they care about comes before all of this.\n\n\
+    In the block, put ` | ` after each question and then the reason, in one plain sentence of at most 20 words. Say what \
+    depends on it, what would go wrong or what is surprising in this project, and not only which of the four it is. After \
+    the lessons, add one to five lines that begin with `LEFT OUT:`, each with a part that somebody might expect in the \
+    course and why it can wait. For example:\n\n\
+    ```\n\
+    How is a photo kept when the server stops? | Every upload relies on this, and a mistake loses photos.\n\
+    LEFT OUT: The photo page. It only shows what the other parts have made.\n\
+    ```";
+
 /// How a lesson's session should treat the course, with the course as it is now.
-pub(crate) fn course_rules(course: &[Planned]) -> String {
+pub(crate) fn course_rules(course: &[Planned], left_out: &[String]) -> String {
     let lessons = course.iter().filter(|lesson| !lesson.title.is_empty()).enumerate().map(|(index, lesson)| {
         let done = if lesson.done { " (finished)" } else { "" };
-        format!("{}. {}{done}", index + 1, lesson.title)
+        format!("{}. {}{done}", index + 1, lesson.line())
     });
-    let lessons = lessons.collect::<Vec<_>>().join("\n");
+    let mut lessons = lessons.collect::<Vec<_>>().join("\n");
     if lessons.is_empty() {
         return first_lesson_rules();
+    }
+    for part in left_out {
+        lessons.push_str("\nLEFT OUT: ");
+        lessons.push_str(part);
     }
     format!(
         "(From the code-tutor app.) The app shows the course as a list, and every lesson has its own page and its own \
          chat. This chat is for one lesson only. When it is finished, say so in one short sentence and stop: the \
          learner opens the next lesson with a button. Never teach the next lesson here, not even when they ask for it \
-         here; point them to the button.\n\n{COURSE_BLOCK}\n\n\
-         Send a new list only if the learner asks for something the course lacks, or if you find that a coming lesson \
-         is wrong. Give the whole list, and keep the lines of all other lessons exactly as they are.\n\n\
+         here; point them to the button.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n\
+         Send a new list only if the learner asks for something the course lacks, for another choice or for missing \
+         reasons, or if you find that a coming lesson is wrong. Give the whole list with what it leaves out, and keep \
+         the lines of all other lessons exactly as they are, but without \"(finished)\".\n\n\
          Other lessons save to the same notes file, so read it again before you change it.\n\n\
          The course now:\n\n{lessons}"
     )
@@ -250,15 +273,15 @@ pub(crate) fn redraw(problems: &[Vec<String>]) -> String {
 
 /// Asks for the rest of the course, while the learner reads the first lesson.
 pub(crate) fn plan(course: &[Planned]) -> String {
-    let lessons = course::titles(course).join("\n");
+    let lessons = course.iter().map(Planned::line).collect::<Vec<_>>().join("\n");
     format!(
         "(From the code-tutor app: the learner is reading the lesson and won't see this message or your answer. Don't \
          teach and don't speak to them.) Choose the lessons that come after what they have now. Read the design \
-         documents and enough of the main parts to know what matters most, and check the documents against the code. \
+         documents and enough of the main parts to choose well, and check the documents against the code. \
          A course has 5 to 8 lessons in all, or fewer for a tiny project. Each one is a question, and each builds on \
-         the last.\n\n{COURSE_BLOCK}\n\n\
+         the last.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n\
          Save the course in the notes, then answer with the block for the whole course and the word Done. The block \
-         starts with what they have now, exactly as it is here:\n\n{lessons}\n\nPlan the rest of the course."
+         starts with what they have now, with the question exactly as it is here, and a reason if it has none:\n\n{lessons}\n\nPlan the rest of the course."
     )
 }
 
@@ -483,8 +506,12 @@ mod tests {
     fn the_course_is_numbered_and_shows_what_is_finished() {
         let mut course = [Planned::new("a", "What is it?"), Planned::new("b", "Who calls it?")];
         course[0].done = true;
-        assert!(course_rules(&course).ends_with("1. What is it? (finished)\n2. Who calls it?"));
-        assert!(course_rules(&[Planned::new("a", "")]).contains("There is no course yet"));
+        course[1].why = "Everything does.".into();
+        let rules = course_rules(&course, &["The colours".into()]);
+        assert!(
+            rules.ends_with("1. What is it? (finished)\n2. Who calls it? | Everything does.\nLEFT OUT: The colours")
+        );
+        assert!(course_rules(&[Planned::new("a", "")], &[]).contains("There is no course yet"));
     }
 
     #[test]

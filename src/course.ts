@@ -16,6 +16,8 @@ const states: Record<Progress, string> = {
 };
 type Course = { lessons: Lesson[]; planning: boolean };
 let course: Course = { lessons: [], planning: false };
+/** Parts of the project that the course leaves out, with the reason. */
+let leftOut: string[] = [];
 /** Set when the page shows the lesson about a change. */
 let change: ChangeInfo | null = null;
 let open: string | null = null;
@@ -88,9 +90,11 @@ function draw() {
   $("progress").textContent = many ? `${done} of ${lessons.length} finished` : "";
   const items = lessons.map((lesson, index) => {
     const button = make("button", lesson.progress);
+    const title = make("span", "", lesson.title || "A first look at the project");
+    if (lesson.why) title.append(make("i", "", lesson.why));
     button.append(
       make("b", "", String(index + 1)),
-      make("span", "", lesson.title || "A first look at the project"),
+      title,
       make("small", "", states[lesson.progress]),
     );
     if (lesson.id === open) button.setAttribute("aria-current", "true");
@@ -101,6 +105,8 @@ function draw() {
   });
   if (planning) items.push(make("li", "planning", "Choosing the next lessons"));
   $("lessons").replaceChildren(...items);
+  $("left-out").hidden = !leftOut.length;
+  $("parts").replaceChildren(...leftOut.map((part) => make("li", "", part)));
   drawNext();
 }
 
@@ -124,6 +130,7 @@ export async function reloadCourse() {
   const overview = await api.overview();
   if (turn !== reloads) return; // A newer reload is on its way.
   course = { lessons: overview?.course ?? [], planning: overview?.planning ?? false };
+  leftOut = overview?.left_out ?? [];
   change = overview?.change ?? null;
   draw();
 }

@@ -6,7 +6,7 @@ document.body.innerHTML = (await import("../index.html?raw")).default;
 const { api } = await import("./api");
 const { aheadOf, continueCourse, nextStep, openLesson, reloadCourse } = await import("./course");
 
-const lesson = (id: string, progress: Progress): Lesson => ({ id, title: `About ${id}`, progress });
+const lesson = (id: string, progress: Progress): Lesson => ({ id, title: `About ${id}`, why: "", progress });
 const course = (planning: boolean, ...lessons: Lesson[]) => ({ lessons, planning });
 
 test("offers the next lesson until the course is finished", () => {

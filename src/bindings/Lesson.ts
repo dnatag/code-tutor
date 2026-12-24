@@ -8,4 +8,8 @@ export type Lesson = { id: string,
 /**
  * Empty until the agent has given the course.
  */
-title: string, progress: Progress, };
+title: string, 
+/**
+ * Why this is worth a lesson. May be empty.
+ */
+why: string, progress: Progress, };

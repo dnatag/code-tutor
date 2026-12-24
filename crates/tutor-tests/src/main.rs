@@ -33,7 +33,8 @@ const LESSON: &str = "```course\nWhat does add do?\n```\n# Lesson 1: What does `
 const WRONG: &str = "SAYS: it adds two numbers.\nWRONG BECAUSE: they have to be small (src/lib.rs:1).\n\
     INSTEAD: it adds two small numbers.\n\nSAYS: Add them.\nWRONG BECAUSE: a mistake of the reviewer\n\
     INSTEAD: Subtract them.\n\nSAYS: words that aren't there\nWRONG BECAUSE: x\nINSTEAD: y";
-const PLAN: &str = "```course\nWhat does add do?\nWho calls add?\n```\nDone";
+const PLAN: &str = "```course\nWhat does add do? | Every price goes through it.\nWho calls add? | A wrong total charges a \
+    customer too much.\n\nLEFT OUT: The README. It only says what the shop is.\n```\nDone";
 const LONG: &str = "Done.\n\n```course\nWhat does add do?\nWho calls add?\nThree\nFour\nFive\n```";
 const TURNED: &str = "Done.\n\n```course\nWho calls add?\nWhat does add do?\n```";
 const MORE: &str = "Added it.\n\n```course\nWhat does add do?\nWho calls add?\nWhat is missing?\n```";

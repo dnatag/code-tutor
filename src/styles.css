@@ -107,6 +107,11 @@ input[type="checkbox"] { margin: 0; accent-color: var(--pen); }
 #lessons [aria-current] { background: var(--marker); }
 #lessons b { flex: none; width: 20px; color: var(--pen); }
 #lessons span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#lessons span i { display: block; margin-top: 2px; color: var(--faded); font: 13px/1.45 var(--sans); }
+#left-out h2 { margin: 0; font: 700 16px/1.4 var(--serif); }
+#left-out ul { margin: 6px 0; padding: 0 0 0 18px; color: var(--faded); font-size: 13px; line-height: 1.5; }
+#left-out li { margin: 4px 0; overflow-wrap: anywhere; }
+#left-out p { font-size: 13px; }
 #lessons small { color: var(--faded); font: 13px var(--sans); }
 #lessons :is(.new, .writing) :is(b, span) { color: var(--faded); }
 #lessons .ready small { color: var(--pen); font-weight: 600; }

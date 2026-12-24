@@ -62,7 +62,8 @@ async fn teaches_two_lessons() {
         search_path,
         on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
     };
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let repository = std::env::var("CODE_TUTOR_PROJECT")
+        .map_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), Into::into);
     let tutor = Tutor::open(Project::open(&repository).unwrap(), settings).await.unwrap();
     tutor.use_background("Python, some SQL").await.unwrap();
     tutor.start().await.unwrap();
@@ -78,7 +79,7 @@ async fn teaches_two_lessons() {
         println!(
             "\n=== after {:?}: {:#?}",
             started.elapsed(),
-            tutor.overview().course.iter().map(|lesson| &lesson.title).collect::<Vec<_>>()
+            tutor.overview().course.iter().map(|lesson| (&lesson.title, &lesson.why)).collect::<Vec<_>>()
         );
         println!("{}", tutor.conversation(&id).messages.last().unwrap().text);
         while tutor.conversation(&id).check == Some(FactCheck::Running) {
@@ -89,6 +90,7 @@ async fn teaches_two_lessons() {
             events.recv().await.unwrap();
         }
         println!("\n=== the next lesson is under way after {:?}", started.elapsed());
+        println!("left out: {:#?}", tutor.overview().left_out);
         lesson = tutor.finish_lesson(&id).await.unwrap();
         last = id;
     }

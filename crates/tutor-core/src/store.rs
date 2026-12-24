@@ -93,6 +93,9 @@ pub(crate) struct Saved {
     pub thinking: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub course: Vec<Planned>,
+    /// Parts of the project that the course leaves out, with the reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<String>,
     /// The lesson that was opened last.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading: Option<String>,
@@ -231,6 +234,7 @@ mod tests {
             agent: "pi".into(),
             models,
             thinking,
+            left_out: Vec::new(),
             course: vec![],
             reading: None,
             talks: vec![],

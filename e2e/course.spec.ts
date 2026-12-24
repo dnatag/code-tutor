@@ -125,6 +125,9 @@ describe("a course", () => {
     await expect($("#progress")).toHaveText("1 of 3 finished");
     await expect($("#lessons [aria-current]")).toHaveText(expect.stringContaining("Who calls add?"));
     await expect($("#lessons li:last-child small")).toHaveText("Ready");
+    await expect($("#lessons li:first-child i")).toHaveText("Every price goes through it.");
+    await expect($$("#parts li")).toHaveText(["The README. It only says what the shop is."]);
+    await browser.saveScreenshot("e2e/output/contents.png");
     await expect($("#talk")).not.toBeDisplayed();
   });
 

@@ -23,7 +23,9 @@ Open a project folder. Say what you already know well, such as "Python, some SQL
 
 The first lesson comes right away. While you read it, the agent plans the rest of the course and writes the next lesson, so it is usually ready when you are. It always stays one lesson ahead, which uses your agent even for a lesson you never open.
 
-Each lesson ends with a question for you. **Next lesson** finishes the one you are in and starts the next. Click **Lesson 2 of 7** at the top to see the whole course, go back to a lesson or skip ahead. To change the course, say in a lesson what you want to learn.
+Each lesson ends with a question for you. **Next lesson** finishes the one you are in and starts the next. Click **Lesson 2 of 7** at the top to see the whole course, go back to a lesson or skip ahead.
+
+A course teaches the critical part of a project, not all of it. The list says why each lesson is there and what is left out. The agent chooses, but only you know what you need, so say in a lesson what matters to you, and it changes the course.
 
 An agent can be wrong about your code, so each lesson is checked while you read. One new session looks for mistakes, and another has to agree before a correction goes into the lesson. The line under the lesson says what was corrected and why. This finds many mistakes, not all of them, so the links to the code are still the proof.
 

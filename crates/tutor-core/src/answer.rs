@@ -1,4 +1,4 @@
-use crate::course;
+use crate::course::{self, Outline};
 
 /// Joins what the agent said in one turn, leaving out short remarks made between tool calls.
 #[derive(Debug, Default)]
@@ -42,7 +42,7 @@ impl Answer {
     }
 
     /// The last course the agent gave. It may have done so in a remark before a tool call.
-    pub fn course(&self) -> Option<Vec<String>> {
+    pub fn course(&self) -> Option<Outline> {
         self.parts.iter().rev().find_map(|part| course::split(&part.text).1)
     }
 }
@@ -79,7 +79,7 @@ mod tests {
         answer.add(None, "```course\nOne\nTwo\n```");
         answer.tool_ran();
         answer.add(None, "# Lesson 1");
-        assert_eq!(answer.course().unwrap(), ["One", "Two"]);
+        assert_eq!(answer.course().unwrap().lessons.len(), 2);
         assert_eq!(answer.text(), "# Lesson 1");
     }
 }

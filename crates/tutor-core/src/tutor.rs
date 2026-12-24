@@ -30,7 +30,7 @@ use self::check::Checking;
 use crate::acp::{Agent, OnProgress, Progress, Workplace};
 use crate::answer::Answer;
 use crate::change::Change;
-use crate::course::{self, FIRST_LESSON, Planned};
+use crate::course::{self, FIRST_LESSON, Outline, Planned};
 use crate::definitions::Definition;
 use crate::store::{SaveFile, Saved, Talk};
 use crate::{
@@ -93,6 +93,8 @@ pub struct Overview {
     pub name: String,
     /// Empty until the learner starts.
     pub course: Vec<Lesson>,
+    /// Parts of the project that the course leaves out, with the reason.
+    pub left_out: Vec<String>,
     /// Whether the agent is choosing the lessons after the first one.
     pub planning: bool,
     /// The id of the lesson that the learner opened last.
@@ -174,7 +176,7 @@ struct Turn {
     /// Known once the agent is ready.
     session: Option<String>,
     /// The last course given in this answer.
-    course: Option<Vec<String>>,
+    course: Option<Outline>,
     cancelled: bool,
     /// What the agent answers when it is asked for better diagrams. The learner doesn't see it.
     redrawn: Option<Answer>,
@@ -210,18 +212,22 @@ impl State {
     }
 
     /// Takes over the course that an answer gave, if a lesson gave it.
-    fn revise_course(&mut self, id: &str, titles: Vec<String>) -> bool {
+    fn revise_course(&mut self, id: &str, outline: Outline) -> bool {
         if id != PLAN && self.planned(id).is_none() {
             return false;
         }
-        let Saved { course, talks, .. } = &mut self.saved;
+        let Saved { course, left_out, talks, .. } = &mut self.saved;
         if self.one_lesson {
             // Later lists are a mistake of the agent: there is nothing to add to.
-            let named = course.first_mut().filter(|lesson| lesson.title.is_empty()).zip(titles.into_iter().next());
-            return named.map(|(lesson, title)| lesson.title = title).is_some();
+            let named =
+                course.first_mut().filter(|lesson| lesson.title.is_empty()).zip(outline.lessons.into_iter().next());
+            return named.map(|(lesson, chosen)| lesson.title = chosen.title).is_some();
         }
-        course::revise(course, titles, |lesson| talks.iter().any(|talk| talk.id == lesson));
-        let told = course::titles(course);
+        if let Some(parts) = outline.left_out {
+            *left_out = parts;
+        }
+        course::revise(course, outline.lessons, |lesson| talks.iter().any(|talk| talk.id == lesson));
+        let told = course::told(course);
         if let Some(talk) = self.talk_mut(id) {
             talk.course = Some(told);
         }
@@ -290,6 +296,7 @@ impl Tutor {
             models: Default::default(),
             thinking: Default::default(),
             course: Vec::new(),
+            left_out: Vec::new(),
             reading: None,
             talks: Vec::new(),
             replaced: None,
@@ -345,9 +352,11 @@ impl Tutor {
                 .map(|lesson| Lesson {
                     id: lesson.id.clone(),
                     title: lesson.title.clone(),
+                    why: lesson.why.clone(),
                     progress: state.progress(&lesson.id),
                 })
                 .collect(),
+            left_out: state.saved.left_out.clone(),
             planning: state.is_planning(),
             reading: state.reading().map(|lesson| lesson.id.clone()),
             background: state.background.clone(),
@@ -654,9 +663,9 @@ impl Shared {
             let course = turn.answer.course();
             let id = id.clone();
             let revised = match course {
-                Some(titles) if turn.course.as_ref() != Some(&titles) => {
-                    turn.course = Some(titles.clone());
-                    state.revise_course(&id, titles)
+                Some(outline) if turn.course.as_ref() != Some(&outline) => {
+                    turn.course = Some(outline.clone());
+                    state.revise_course(&id, outline)
                 }
                 _ => false,
             };
@@ -784,7 +793,7 @@ impl Shared {
             }
             turn.session = Some(session.clone());
             let talk = state.talk(id).ok_or(Error::NoConversation)?;
-            let told = state.planned(id).map(|_| course::titles(&state.saved.course));
+            let told = state.planned(id).map(|_| course::told(&state.saved.course));
             let is_lesson = told.is_some() && talk.messages.len() < 2;
             let text = if is_lesson && state.needs_checklist(agent.kind()) {
                 format!("{text}\n\n{}", prompt::CHECKLIST)
@@ -800,7 +809,8 @@ impl Shared {
                 let news = [
                     corrections.filter(|_| talk.untold).map(|corrections| prompt::corrected(corrections)),
                     new_background.then(|| prompt::background_changed(&background)),
-                    (talk.course != told && !state.one_lesson).then(|| prompt::course_rules(&state.saved.course)),
+                    (talk.course != told && !state.one_lesson)
+                        .then(|| prompt::course_rules(&state.saved.course, &state.saved.left_out)),
                     Some(text),
                 ];
                 news.into_iter().flatten().collect::<Vec<_>>().join("\n\n")
@@ -834,7 +844,7 @@ impl Shared {
             if state.one_lesson {
                 parts.push(prompt::change_rules());
             } else if talk.id != PLAN {
-                parts.push(prompt::course_rules(&state.saved.course));
+                parts.push(prompt::course_rules(&state.saved.course, &state.saved.left_out));
             }
             let lessons = state.saved.talks.iter().filter(|other| other.lines.is_none() && other.id != talk.id);
             lessons.map(|lesson| lesson.messages.as_slice()).collect()

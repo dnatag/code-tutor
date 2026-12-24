@@ -13,6 +13,10 @@ export type Overview = { name: string,
  */
 course: Array<Lesson>, 
 /**
+ * Parts of the project that the course leaves out, with the reason.
+ */
+left_out: Array<string>, 
+/**
  * Whether the agent is choosing the lessons after the first one.
  */
 planning: boolean, 
