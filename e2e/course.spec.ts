@@ -162,6 +162,7 @@ describe("a course", () => {
     await expect($("#idea-names")).toHaveText("Integer overflow");
     await browser.saveScreenshot("e2e/output/ideas.png");
     await $("#say-ideas").click();
+    await expect($("#about[open]")).toExist(); // The form from last time is still there until this one has loaded.
     await $("#known [aria-label='Integer overflow'] label:has([value=well])").click();
     await browser.saveScreenshot("e2e/output/rated.png");
     await $("#change .primary").click();
