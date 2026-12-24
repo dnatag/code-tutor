@@ -157,19 +157,31 @@ const CHOOSING: &str = "The learner has time for a small part of the code, so th
     `MORE:` may matter more than a lesson of the course.\n\n\
     In the block, each line is the question, ` | `, the one angle that fits best, ` | ` and the reason, in one plain \
     sentence of at most 20 words. Say what depends on it, what would go wrong or what is surprising in this project, and \
-    don't repeat the angle. After the lessons of the course, add lines that begin with `MORE:`, in the same form, with \
+    don't repeat the angle. When a lesson needs what an earlier one taught, end its line with ` | after ` and the numbers \
+    of those lessons, counted from the top of the list. After the lessons of the course, add lines that begin with `MORE:`, in the same form, with \
     four to eight further lessons that matter less, but that the learner can add. Take them from different angles, and \
     only what somebody could really want to know. When there are none, write `MORE: nothing`. For example:\n\n\
     ```\n\
-    How is a photo kept when the server stops? | Core | Every upload relies on this, and a mistake loses photos.\n\
+    How is a photo kept when the server stops? | Core | Every upload relies on this, and a mistake loses photos. | after 1\n\
     MORE: What does the photo page load first? | Surprise | It asks for the small versions before they exist.\n\
+    ```";
+
+/// The learner can say how well they know a language before anybody has read the code, but not which ideas are in it.
+const IDEAS: &str = "Below everything else in the block, add 4 to 8 lines that begin with `IDEA:`, each with a general idea \
+    that the learner has to know to follow this project's code, ` | ` and what this project uses it for, in at most 12 \
+    words. The learner then says how well they know each one, in every project. So use the usual name of the idea, of one to \
+    four words, and choose what people can know or not know, such as `Database transactions` or `Mutexes`. Not a language, \
+    a library or a part of this project, and nothing that every programmer knows. Say it whether they know it or not. For \
+    example:\n\n\
+    ```\n\
+    IDEA: Optimistic locking | Two people can edit the same photo.\n\
     ```";
 
 /// How a lesson's session should treat the course, with the course as it is now.
 pub(crate) fn course_rules(course: &[Planned], offers: &[Offer]) -> String {
     let lessons = course.iter().filter(|lesson| !lesson.title.is_empty()).enumerate().map(|(index, lesson)| {
         let done = if lesson.done { format!(" {FINISHED}") } else { String::new() };
-        format!("{}. {}{done}", index + 1, lesson.line())
+        format!("{}. {}{done}", index + 1, lesson.line(course))
     });
     let mut lessons = lessons.collect::<Vec<_>>().join("\n");
     if lessons.is_empty() {
@@ -177,7 +189,7 @@ pub(crate) fn course_rules(course: &[Planned], offers: &[Offer]) -> String {
     }
     for offer in offers {
         lessons.push('\n');
-        lessons.push_str(&offer.line());
+        lessons.push_str(&offer.line(course));
     }
     format!(
         "(From the code-tutor app.) The app shows the course as a list, and every lesson has its own page and its own \
@@ -188,7 +200,9 @@ pub(crate) fn course_rules(course: &[Planned], offers: &[Offer]) -> String {
          reasons, or if you find that a coming lesson is wrong. Give the whole list with the `MORE:` lines, and keep \
          the lines of all other lessons exactly as they are, but without \"{FINISHED}\". The learner chooses in the app \
          and has put the lessons in this order, so change only what they ask you for. What begins with `SKIPPED:` they \
-         don't want: leave it out of the list, unless they ask for it.\n\n\
+         don't want, and what begins with `KNOWN:` they know already. Leave both out of the list, unless they ask for it. \
+         When a lesson needs something from a skipped one, say it in a sentence. Build on what they know without \
+         explaining it again.\n\n\
          Other lessons save to the same notes file, so read it again before you change it.\n\n\
          The course now:\n\n{lessons}"
     )
@@ -305,13 +319,13 @@ pub(crate) fn redraw(problems: &[Vec<String>]) -> String {
 
 /// Asks for the rest of the course, while the learner reads the first lesson.
 pub(crate) fn plan(course: &[Planned]) -> String {
-    let lessons = course.iter().map(Planned::line).collect::<Vec<_>>().join("\n");
+    let lessons = course.iter().map(|lesson| lesson.line(course)).collect::<Vec<_>>().join("\n");
     format!(
         "(From the code-tutor app: the learner is reading the lesson and won't see this message or your answer. Don't \
          teach and don't speak to them.) Choose the lessons that come after what they have now. Read the design \
          documents and enough of the main parts to choose well, and check the documents against the code. \
          A course has 5 to 8 lessons in all, or fewer for a tiny project. Each one is a question, and each builds on \
-         the last.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n\
+         the last.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n{IDEAS}\n\n\
          Save the course in the notes, then answer with the block for the whole course and the word Done. The block \
          starts with what they have now, with the question exactly as it is here, and a reason if it has none:\n\n{lessons}\n\nPlan the rest of the course."
     )
@@ -319,7 +333,8 @@ pub(crate) fn plan(course: &[Planned]) -> String {
 
 /// Asks for more lessons to choose from. They are only offered, so the learner decides.
 pub(crate) fn search(course: &[Planned], offers: &[Offer], wish: &str) -> String {
-    let known = course.iter().map(Planned::line).chain(offers.iter().map(Offer::line)).collect::<Vec<_>>().join("\n");
+    let numbered = course.iter().enumerate().map(|(index, lesson)| format!("{}. {}", index + 1, lesson.line(course)));
+    let known = numbered.chain(offers.iter().map(|offer| offer.line(course))).collect::<Vec<_>>().join("\n");
     let wanted = if wish.is_empty() {
         "They want more lessons to choose from. Find four to six, from angles that the list below has few of."
             .to_owned()
@@ -335,7 +350,7 @@ pub(crate) fn search(course: &[Planned], offers: &[Offer], wish: &str) -> String
         "(From the code-tutor app: the learner is choosing lessons and won't see your answer. Don't teach, and don't \
          change the notes.) {wanted} Look in the code before you choose, so that every question can be answered there.\n\n\
          {CHOOSING}\n\nAnswer with a fenced code block in the language `course` that has only `MORE:` lines, and the word \
-         Done. These they have, were offered or have skipped:\n\n{known}\n\nFind more lessons."
+         Done. These they have, were offered, have skipped or know already:\n\n{known}\n\nFind more lessons."
     )
 }
 

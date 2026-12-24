@@ -39,7 +39,8 @@ const WRONG: &str = "SAYS: it adds two numbers.\nWRONG BECAUSE: they have to be 
     INSTEAD: it adds two small numbers.\n\nSAYS: Add them.\nWRONG BECAUSE: a mistake of the reviewer\n\
     INSTEAD: Subtract them.\n\nSAYS: words that aren't there\nWRONG BECAUSE: x\nINSTEAD: y";
 const PLAN: &str = "```course\nWhat does add do? | Main path | Every price goes through it.\nWho calls add? | Risk | A wrong \
-    total charges a customer too much.\n\nMORE: What is in the README? | Surprise | It only says what the shop is.\n```\nDone";
+    total charges a customer too much. | after 1\n\nMORE: What is in the README? | Surprise | It only says what the shop is.\n\
+    IDEA: Integer overflow | A total can be too large for its type.\n```\nDone";
 const FOUND: &str = "```course\nMORE: What if a price is negative? | You asked | Nothing checks for it.\n```\nDone";
 const LONG: &str = "Done.\n\n```course\nWhat does add do?\nWho calls add?\nThree\nFour\nFive\n```";
 const TURNED: &str = "Done.\n\n```course\nWho calls add?\nWhat does add do?\n```";

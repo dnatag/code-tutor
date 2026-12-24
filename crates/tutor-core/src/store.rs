@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::course::{FIRST_LESSON, Offer, Planned};
+use crate::course::{FIRST_LESSON, Idea, Offer, Planned};
 use crate::tutor::{Correction, Replaced};
 use crate::{Aim, Error, Project, Result};
 
@@ -98,6 +98,9 @@ pub(crate) struct Saved {
     /// Lessons that aren't in the course, but could be.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub offers: Vec<Offer>,
+    /// Ideas that the project relies on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ideas: Vec<Idea>,
     /// The same in files from before they could be added. [`Saved::upgrade`] empties it.
     #[serde(default, skip_serializing)]
     left_out: Vec<String>,
@@ -123,6 +126,7 @@ impl Saved {
             thinking: Default::default(),
             course: Vec::new(),
             offers: Vec::new(),
+            ideas: Vec::new(),
             left_out: Vec::new(),
             reading: None,
             aim: Aim::default(),
@@ -271,6 +275,7 @@ mod tests {
             models,
             thinking,
             offers: Vec::new(),
+            ideas: Vec::new(),
             left_out: vec!["The README. It is short.".to_owned()],
             course: vec![],
             reading: None,

@@ -38,7 +38,7 @@ pub fn run() {
             commands::rebuild_lesson,
             commands::rebuild_course,
             commands::add_lesson,
-            commands::skip_lesson,
+            commands::refuse_lesson,
             commands::move_lesson,
             commands::find_lessons,
             commands::work_ahead,

@@ -19,7 +19,7 @@ npm run tauri dev
 
 ## Use it
 
-Click **Learn a new project** and pick its folder. It shows which languages and tools the project uses. Say which you know well, which a bit, and which are new to you: lessons skip what you know, and explain what is new by comparing it with what you know. You can also say how well you know this project, and what you want from it. Change this at any time with **You**.
+Click **Learn a new project** and pick its folder. It shows which languages and tools the project uses. Say which you know well, which a bit, and which are new to you: lessons skip what you know, and explain what is new by comparing it with what you know. When the agent has read the code, it adds the ideas that the project relies on, such as transactions or mutexes. You can also say how well you know this project, and what you want from it. Change this at any time with **You**.
 
 The first lesson comes right away. While you read it, the agent plans the rest of the course and writes the next lesson, so it is usually ready when you are. It always stays one lesson ahead, which uses your agent even for a lesson you never open.
 
@@ -27,7 +27,7 @@ A lesson goes through the code in numbered steps, and the same numbers stand bes
 
 Each lesson ends with a question for you. **Next lesson** finishes the one you are in and starts the next. Click **Lesson 2 of 7** at the top to see the whole course and go back to a lesson.
 
-A course teaches the critical part of a project, not all of it. The agent suggests the lessons and says why each one is there, for example **Risk** or **Hard to change**. You decide: move the lessons that you haven't opened, skip those that you don't need, and add others from **More to choose from**. To find lessons about something else, type what you want to understand and click **Find lessons**. The agent looks in the code and suggests some; nothing joins the course until you add it. Skipped lessons stay in the list, so you can bring them back.
+A course teaches the critical part of a project, not all of it. The agent suggests the lessons and says why each one is there, for example **Risk** or **Hard to change**. You decide: move the lessons that you haven't opened, take off those that you don't need, and add others from **More to choose from**. **I know this** also tells the agent to build on it without explaining it; **Skip** only says that you don't want it. A lesson says which others it builds on. To find lessons about something else, type what you want to understand and click **Find lessons**. The agent looks in the code and suggests some; nothing joins the course until you add it. What you take off stays in the list, so you can bring them back.
 
 An agent can be wrong about your code, so each lesson is checked while you read. One new session looks for mistakes, and another has to agree before a correction goes into the lesson. The line under the lesson says what was corrected and why. This finds many mistakes, not all of them, so the links to the code are still the proof.
 

@@ -158,6 +158,24 @@ describe("a course", () => {
     await expect($("#angles")).toHaveText(expect.stringContaining("Skipped 1"));
   });
 
+  it("asks how well the learner knows the ideas of the project", async () => {
+    await expect($("#idea-names")).toHaveText("Integer overflow");
+    await browser.saveScreenshot("e2e/output/ideas.png");
+    await $("#say-ideas").click();
+    await $("#known [aria-label='Integer overflow'] label:has([value=well])").click();
+    await browser.saveScreenshot("e2e/output/rated.png");
+    await $("#change .primary").click();
+    await expect($("#ideas")).not.toBeDisplayed();
+  });
+
+  it("keeps a lesson that the learner knows already", async () => {
+    await $('[aria-label="I know this: What is missing?"]').click();
+    await expect($("#angles")).toHaveText(expect.stringContaining("You know 1"));
+    await $("#angles").$("button*=You know").click();
+    await $('[aria-label="Add: What is missing?"]').click();
+    await expect($("#lessons li:last-child .title")).toHaveText("What is missing?");
+  });
+
   it("finds lessons about what the learner wants to understand", async () => {
     await $("#wish").setValue("nothing like this");
     await $("#find-lessons").click();

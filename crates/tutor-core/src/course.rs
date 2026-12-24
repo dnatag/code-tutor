@@ -12,8 +12,10 @@ const LANGUAGE: &str = "course";
 const BEFORE_WHY: &str = " | ";
 /// Begins a lesson that isn't in the course but could be. Agents that remember an older list use the second one.
 const OFFERED: [&str; 2] = ["more:", "left out:"];
-/// Begins one that the learner doesn't want.
-const SKIPPED: &str = "SKIPPED:";
+/// Begins an idea that the project relies on.
+const IDEA: &str = "idea:";
+/// Stands before the numbers of the lessons that one builds on.
+const AFTER: &str = "after ";
 /// Stands after a finished lesson when an agent is told the course.
 pub(crate) const FINISHED: &str = "(finished)";
 
@@ -53,6 +55,26 @@ impl Angle {
     }
 }
 
+/// An idea that the project relies on, such as transactions. The learner says how well they know it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Idea {
+    pub name: String,
+    /// What the project uses it for. May be empty.
+    pub why: String,
+}
+
+/// Why the learner took a lesson off the course.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Refusal {
+    /// They don't want it.
+    Skipped,
+    /// They know it already, so other lessons can build on it.
+    Known,
+}
+
 /// A lesson that isn't in the course. The learner can add it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -62,8 +84,12 @@ pub struct Offer {
     pub angle: Option<Angle>,
     /// May be empty.
     pub why: String,
-    /// The learner has taken it off the course.
-    pub skipped: bool,
+    /// The titles of the lessons that it builds on.
+    #[serde(default)]
+    pub builds_on: Vec<String>,
+    /// Set when the learner has taken it off the course.
+    #[serde(default)]
+    pub refused: Option<Refusal>,
 }
 
 /// A lesson in the course. It has started when there is a conversation with the same id.
@@ -77,6 +103,9 @@ pub(crate) struct Planned {
     pub why: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub angle: Option<Angle>,
+    /// The titles of the lessons that it builds on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub builds_on: Vec<String>,
     pub done: bool,
     /// Written, or being written, before the learner opened it.
     #[serde(default)]
@@ -108,17 +137,27 @@ pub struct Lesson {
     /// Why this is worth a lesson. May be empty.
     pub why: String,
     pub angle: Option<Angle>,
+    /// The titles of the lessons that it builds on.
+    pub builds_on: Vec<String>,
     pub progress: Progress,
 }
 
 impl Planned {
     pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
-        Self { id: id.into(), title: title.into(), why: String::new(), angle: None, done: false, prepared: false }
+        Self {
+            id: id.into(),
+            title: title.into(),
+            why: String::new(),
+            angle: None,
+            builds_on: Vec::new(),
+            done: false,
+            prepared: false,
+        }
     }
 
-    /// The lesson as in a `course` block.
-    pub fn line(&self) -> String {
-        line(&self.title, self.angle, &self.why)
+    /// The lesson as in a `course` block for this course.
+    pub fn line(&self, course: &[Planned]) -> String {
+        line(&self.title, self.angle, &self.why, &self.builds_on, course)
     }
 }
 
@@ -128,6 +167,14 @@ pub(crate) struct Outline {
     pub lessons: Vec<Chosen>,
     /// What else could be a lesson. None when the agent didn't say.
     pub offers: Option<Vec<Chosen>>,
+    /// None when the agent didn't say.
+    pub ideas: Option<Vec<Idea>>,
+}
+
+impl Outline {
+    fn has_begun(&self) -> bool {
+        !self.lessons.is_empty() || self.offers.is_some() || self.ideas.is_some()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,18 +183,22 @@ pub(crate) struct Chosen {
     pub angle: Option<Angle>,
     /// May be empty.
     pub why: String,
+    /// The numbers of the lessons that it builds on, in the list where it stands.
+    pub after: Vec<usize>,
 }
 
 impl Chosen {
-    /// Reads `title | angle | why`. The angle and the reason may be missing.
+    /// Reads `title | angle | why | after 1, 2`. Only the title has to be there.
     fn read(line: &str) -> Self {
-        let (title, rest) = title_and_why(line);
+        let last = line.rsplit_once('|').and_then(|(before, last)| Some((before, numbers_after(last)?)));
+        let (line, after) = last.unwrap_or((line, Vec::new()));
+        let (title, rest) = title_and_why(line.trim_end());
         let (first, why) = title_and_why(rest);
         let (angle, why) = match Angle::named(first) {
             Some(angle) => (Some(angle), why),
             None => (None, rest),
         };
-        Self { title: title.to_owned(), angle, why: why.to_owned() }
+        Self { title: title.to_owned(), angle, why: why.to_owned(), after }
     }
 
     /// Also reads `The part. Why it can wait.`
@@ -158,23 +209,45 @@ impl Chosen {
             _ => read,
         }
     }
+
+    /// The titles of the lessons that it builds on. `titles` is the list that its numbers are about.
+    fn builds_on(&self, titles: &[String]) -> Vec<String> {
+        let named = self.after.iter().filter_map(|number| titles.get(number.checked_sub(1)?));
+        named.filter(|title| !same(title, &self.title)).cloned().collect()
+    }
+
+    fn into_offer(self, titles: &[String]) -> Offer {
+        let builds_on = self.builds_on(titles);
+        let Self { title, angle, why, .. } = self;
+        Offer { id: Uuid::new_v4().to_string(), title, angle, why, builds_on, refused: None }
+    }
 }
 
-impl From<Chosen> for Offer {
-    fn from(Chosen { title, angle, why }: Chosen) -> Self {
-        Self { id: Uuid::new_v4().to_string(), title, angle, why, skipped: false }
-    }
+/// Reads `after 1, 2 and 3`.
+fn numbers_after(text: &str) -> Option<Vec<usize>> {
+    let (start, numbers) = text.trim().split_at_checked(AFTER.len())?;
+    let words = numbers.split([',', ' ', '.']).filter(|word| !["", "and"].contains(word));
+    start.eq_ignore_ascii_case(AFTER).then(|| words.map(|word| word.parse().ok()).collect())?
+}
+
+/// The titles as an agent sees them numbered.
+pub(crate) fn titles(course: &[Planned]) -> Vec<String> {
+    course.iter().filter(|lesson| !lesson.title.is_empty()).map(|lesson| lesson.title.clone()).collect()
 }
 
 impl From<&str> for Offer {
     /// From what older files say about a part that was left out.
     fn from(part: &str) -> Self {
-        Chosen::read_offer(part).into()
+        Chosen::read_offer(part).into_offer(&[])
     }
 }
 
-fn line(title: &str, angle: Option<Angle>, why: &str) -> String {
-    let parts = [Some(title), angle.map(Angle::name), Some(why).filter(|why| !why.is_empty())];
+fn line(title: &str, angle: Option<Angle>, why: &str, builds_on: &[String], course: &[Planned]) -> String {
+    let titles = titles(course);
+    let number = |title: &String| titles.iter().position(|other| same(other, title)).map(|at| (at + 1).to_string());
+    let numbers = builds_on.iter().filter_map(number).collect::<Vec<_>>().join(", ");
+    let after = (!numbers.is_empty()).then(|| format!("{AFTER}{numbers}"));
+    let parts = [Some(title), angle.map(Angle::name), Some(why).filter(|why| !why.is_empty()), after.as_deref()];
     parts.into_iter().flatten().collect::<Vec<_>>().join(BEFORE_WHY)
 }
 
@@ -199,8 +272,7 @@ pub(crate) fn split(text: &str, finished: bool) -> (String, Option<Outline>) {
     let mut below_offers = false;
     while let Some(line) = lines.next() {
         // A blank line also ends the list, so that a forgotten fence can't swallow the lesson.
-        let begun = !outline.lessons.is_empty() || outline.offers.is_some();
-        let ends = line.trim().is_empty() && begun && !goes_on(lines.clone(), finished);
+        let ends = line.trim().is_empty() && outline.has_begun() && !goes_on(lines.clone(), finished);
         if ends || line.trim().starts_with(FENCE) {
             complete = true;
             break;
@@ -210,6 +282,17 @@ pub(crate) fn split(text: &str, finished: bool) -> (String, Option<Outline>) {
             continue;
         }
         let line = plain(line);
+        if let Some(idea) = after_word(&line, IDEA) {
+            below_offers = false;
+            let (name, why) = title_and_why(idea);
+            // The learner's profile has commas between the names.
+            let name = name.replace(',', "").trim().to_owned();
+            let ideas = outline.ideas.get_or_insert_default();
+            if !name.is_empty() && !ideas.iter().any(|other| same(&other.name, &name)) {
+                ideas.push(Idea { name, why: why.to_owned() });
+            }
+            continue;
+        }
         let part = offered(&line);
         below_offers |= part == Some("");
         if let Some(part) = part.or(below_offers.then_some(line.as_str())) {
@@ -226,10 +309,7 @@ pub(crate) fn split(text: &str, finished: bool) -> (String, Option<Outline>) {
         }
     }
     shown.extend(lines);
-    (
-        shown.join("\n"),
-        Some(outline).filter(|outline| complete && (!outline.lessons.is_empty() || outline.offers.is_some())),
-    )
+    (shown.join("\n"), Some(outline).filter(|outline| complete && outline.has_begun()))
 }
 
 /// Whether the list has more after a blank line, and not the lesson. The fence may have been forgotten.
@@ -240,7 +320,7 @@ fn goes_on<'a>(after: impl Iterator<Item = &'a str>, finished: bool) -> bool {
     if next.starts_with('#') {
         return false;
     }
-    if offered(&next).is_some() || !title_and_why(&next).1.is_empty() {
+    if offered(&next).is_some() || after_word(&next, IDEA).is_some() || !title_and_why(&next).1.is_empty() {
         return true;
     }
     match after.iter().find(|line| line.starts_with(FENCE) || line.starts_with('#')) {
@@ -281,10 +361,13 @@ fn title_and_why(line: &str) -> (&str, &str) {
 
 /// What is in a line that begins with `MORE:`.
 fn offered(line: &str) -> Option<&str> {
-    OFFERED.iter().find_map(|word| {
-        let (start, part) = line.split_at_checked(word.len())?;
-        start.eq_ignore_ascii_case(word).then(|| part.trim())
-    })
+    OFFERED.iter().find_map(|word| after_word(line, word))
+}
+
+/// The rest of a line that begins with this word.
+fn after_word<'a>(line: &'a str, word: &str) -> Option<&'a str> {
+    let (start, rest) = line.split_at_checked(word.len())?;
+    start.eq_ignore_ascii_case(word).then(|| rest.trim())
 }
 
 /// The title in a lesson's heading, without its number.
@@ -312,16 +395,20 @@ fn same(a: &str, b: &str) -> bool {
 /// conversation, and lessons that have started stay even when the agent left them out.
 pub(crate) fn revise(course: &mut Vec<Planned>, lessons: Vec<Chosen>, has_started: impl Fn(&str) -> bool) {
     let mut old: Vec<(usize, Planned)> = std::mem::take(course).into_iter().enumerate().collect();
-    for Chosen { title, angle, why } in lessons {
+    let titles: Vec<String> = lessons.iter().map(|lesson| lesson.title.clone()).collect();
+    for chosen in lessons {
+        let builds_on = chosen.builds_on(&titles);
+        let Chosen { title, angle, why, .. } = chosen;
         let known = old.iter().position(|(_, lesson)| same(&lesson.title, &title));
         let known = known.or_else(|| old.iter().position(|(_, lesson)| lesson.title.is_empty()));
         course.push(match known {
             Some(at) => {
                 let old = old.remove(at).1;
                 let why = if why.is_empty() { old.why } else { why };
-                Planned { title, why, angle: angle.or(old.angle), ..old }
+                let builds_on = if builds_on.is_empty() { old.builds_on } else { builds_on };
+                Planned { title, why, angle: angle.or(old.angle), builds_on, ..old }
             }
-            None => Planned { why, angle, ..Planned::new(Uuid::new_v4(), title) },
+            None => Planned { why, angle, builds_on, ..Planned::new(Uuid::new_v4(), title) },
         });
     }
     for (at, lesson) in old {
@@ -334,20 +421,31 @@ pub(crate) fn revise(course: &mut Vec<Planned>, lessons: Vec<Chosen>, has_starte
 /// What a session is told about the course, to know when it has to hear about it again.
 pub(crate) fn told(course: &[Planned], offers: &[Offer]) -> Vec<String> {
     let named = course.iter().filter(|lesson| !lesson.title.is_empty());
-    named.map(Planned::line).chain(offers.iter().map(Offer::line)).collect()
+    named.map(|lesson| lesson.line(course)).chain(offers.iter().map(|offer| offer.line(course))).collect()
 }
 
 impl Offer {
     /// The offer as an agent is told about it.
-    pub(crate) fn line(&self) -> String {
-        let word = if self.skipped { SKIPPED } else { "MORE:" };
-        format!("{word} {}", line(&self.title, self.angle, &self.why))
+    pub(crate) fn line(&self, course: &[Planned]) -> String {
+        let word = match self.refused {
+            None => "MORE:",
+            Some(Refusal::Skipped) => "SKIPPED:",
+            Some(Refusal::Known) => "KNOWN:",
+        };
+        format!("{word} {}", line(&self.title, self.angle, &self.why, &self.builds_on, course))
     }
 }
 
 /// Takes over what an agent offers. `whole` says that this is everything it would offer now, and not some more. What the
-/// learner skipped stays skipped, and what is in the course isn't offered.
-pub(crate) fn offer(offers: &mut Vec<Offer>, course: &[Planned], new: Option<Vec<Chosen>>, whole: bool) {
+/// learner refused stays refused, and what is in the course isn't offered. `titles` is the list that the agent's numbers
+/// are about.
+pub(crate) fn offer(
+    offers: &mut Vec<Offer>,
+    course: &[Planned],
+    titles: &[String],
+    new: Option<Vec<Chosen>>,
+    whole: bool,
+) {
     let Some(new) = new else {
         offers.retain(|offer| !course.iter().any(|lesson| same(&lesson.title, &offer.title)));
         return;
@@ -356,9 +454,9 @@ pub(crate) fn offer(offers: &mut Vec<Offer>, course: &[Planned], new: Option<Vec
     for chosen in new {
         let known = old.iter().position(|offer| same(&offer.title, &chosen.title));
         let known = known.map(|at| old.remove(at));
-        offers.push(known.unwrap_or_else(|| chosen.into()));
+        offers.push(known.unwrap_or_else(|| chosen.into_offer(titles)));
     }
-    offers.extend(old.into_iter().filter(|offer| offer.skipped || !whole));
+    offers.extend(old.into_iter().filter(|offer| offer.refused.is_some() || !whole));
     offers.retain(|offer| !course.iter().any(|lesson| same(&lesson.title, &offer.title)));
 }
 
@@ -371,12 +469,15 @@ mod tests {
     }
 
     fn chosen(lessons: &[(&str, &str)]) -> Vec<Chosen> {
-        lessons.iter().map(|(title, why)| Chosen { title: (*title).into(), angle: None, why: (*why).into() }).collect()
+        lessons
+            .iter()
+            .map(|(title, why)| Chosen { title: (*title).into(), angle: None, why: (*why).into(), after: vec![] })
+            .collect()
     }
 
     fn list(titles: &[&str]) -> Option<Outline> {
         let lessons = titles.iter().map(|title| (*title, "")).collect::<Vec<_>>();
-        Some(Outline { lessons: chosen(&lessons), offers: None })
+        Some(Outline { lessons: chosen(&lessons), ..Outline::default() })
     }
 
     #[test]
@@ -418,6 +519,7 @@ mod tests {
         let expected = Outline {
             lessons: chosen(&[("What does `a | b` do?", "All of it."), ("Who calls it?", "Money.")]),
             offers: Some(chosen(&[("The README", "It is short.")])),
+            ideas: None,
         };
         for text in [
             "What does `a | b` do?|All of it.\nWho calls it? |Money.\nLEFT OUT: The README. It is short.",
@@ -513,8 +615,8 @@ mod tests {
         assert_eq!(angles, [(Some(Angle::Risk), "It | loses data."), (Some(Angle::Path), "")]);
         let offers: Vec<_> = outline.offers.iter().flatten().map(|one| (one.angle, one.why.as_str())).collect();
         assert_eq!(offers, [(Some(Angle::New), "It is everywhere."), (None, "It is small.")]);
-        let offer = Offer { skipped: true, ..outline.offers.unwrap().remove(0).into() };
-        assert_eq!(offer.line(), "SKIPPED: What is a lifetime? | New to you | It is everywhere.");
+        let offer = Offer { refused: Some(Refusal::Skipped), ..outline.offers.unwrap().remove(0).into_offer(&[]) };
+        assert_eq!(offer.line(&[]), "SKIPPED: What is a lifetime? | New to you | It is everywhere.");
     }
 
     #[test]
@@ -524,13 +626,42 @@ mod tests {
     }
 
     #[test]
-    fn what_was_skipped_stays_skipped() {
+    fn finds_the_ideas_and_what_a_lesson_builds_on() {
+        let text = "```course\nOne\nTwo | Core | It | all. | after 1\nThree | Risk | Money. | After 1 and 2, 3, 9.\n\n\
+                    MORE: Four | after 2\nMORE: Five | They come | after lunch\n\n**IDEA:** Locks, mutexes | One at a time.\n\
+                    IDEA: locks mutexes\n```\nDone";
+        let (text, outline) = split_all(text);
+        let outline = outline.unwrap();
+        assert_eq!(text, "Done");
+        assert_eq!(outline.ideas.unwrap(), [Idea { name: "Locks mutexes".into(), why: "One at a time.".into() }]);
+        let mut course = Vec::new();
+        revise(&mut course, outline.lessons, |_| false);
+        let mut offers = Vec::new();
+        let all = titles(&course);
+        offer(&mut offers, &course, &all, outline.offers, true);
+        course.swap(0, 1);
+        assert_eq!(
+            told(&course, &offers),
+            [
+                "Two | Core | It | all. | after 2",
+                "One",
+                "Three | Risk | Money. | after 2, 1",
+                "MORE: Four | after 1",
+                "MORE: Five | They come | after lunch"
+            ]
+        );
+    }
+
+    #[test]
+    fn what_was_refused_stays_refused() {
         let course = [Planned::new("1", "One")];
-        let mut offers: Vec<Offer> = vec!["Two".into(), Offer { skipped: true, ..Offer::from("Three") }];
-        let titles = |offers: &[Offer]| offers.iter().map(|one| (one.title.clone(), one.skipped)).collect::<Vec<_>>();
-        offer(&mut offers, &course, Some(chosen(&[("three", ""), ("one", ""), ("Four", "")])), false);
+        let mut offers: Vec<Offer> =
+            vec!["Two".into(), Offer { refused: Some(Refusal::Known), ..Offer::from("Three") }];
+        let titles =
+            |offers: &[Offer]| offers.iter().map(|one| (one.title.clone(), one.refused.is_some())).collect::<Vec<_>>();
+        offer(&mut offers, &course, &[], Some(chosen(&[("three", ""), ("one", ""), ("Four", "")])), false);
         assert_eq!(titles(&offers), [("Three".into(), true), ("Four".into(), false), ("Two".into(), false)]);
-        offer(&mut offers, &course, Some(vec![]), true);
+        offer(&mut offers, &course, &[], Some(vec![]), true);
         assert_eq!(titles(&offers), [("Three".into(), true)]);
     }
 }

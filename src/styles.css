@@ -188,6 +188,10 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 #find-form:focus-within { border-color: var(--go); }
 #wish { flex: 1; min-width: 0; padding: 0 12px; border: 0; outline: none; background: none; text-overflow: ellipsis; }
 #contents #search-news { min-height: 23px; margin: 8px 0 12px 4px; }
+.basis { margin-left: 6px; color: var(--ink); }
+#contents #ideas { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 20px; padding: 10px 10px 10px 18px; border-radius: 10px; background: var(--wash); color: var(--ink); }
+#contents #ideas[hidden] { display: none; }
+#ideas button { flex: none; border-color: var(--soft); }
 .columns { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 32px 52px; }
 #lessons, #offers { margin: 8px 0 0; padding: 0; list-style: none; }
 #lessons li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 14px; margin: 0 -12px; padding: 11px 12px; border-radius: 12px; }

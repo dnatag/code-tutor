@@ -6,7 +6,7 @@ document.body.innerHTML = (await import("../index.html?raw")).default;
 const { api } = await import("./api");
 const { aheadOf, continueCourse, nextStep, openLesson, reloadCourse } = await import("./course");
 
-const lesson = (id: string, progress: Progress): Lesson => ({ id, title: `About ${id}`, why: "", angle: null, progress });
+const lesson = (id: string, progress: Progress): Lesson => ({ id, title: `About ${id}`, why: "", angle: null, builds_on: [], progress });
 const course = (planning: boolean, ...lessons: Lesson[]) => ({ lessons, planning });
 
 test("offers the next lesson until the course is finished", () => {
@@ -34,7 +34,7 @@ test("says what the agent does ahead", () => {
 
 test("opens the first lesson although news about the course arrives meanwhile", async () => {
   const course = [lesson("a", "started")];
-  const overview = { course, offers: [], search: "idle", planning: false, reading: "a", change: null };
+  const overview = { course, offers: [], ideas: [], profile: { skills: [], about: "" }, search: "idle", planning: false, reading: "a", change: null };
   vi.spyOn(api, "overview").mockImplementation(async () => overview as never);
   vi.spyOn(api, "openLesson").mockResolvedValue(undefined as never);
   vi.spyOn(api, "conversation").mockResolvedValue({ messages: [], live: null } as never);

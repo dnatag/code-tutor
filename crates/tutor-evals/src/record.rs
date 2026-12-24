@@ -46,6 +46,9 @@ pub struct Record {
     pub course: Vec<Chosen>,
     /// What else the learner was told about, but not taught.
     pub offered: Vec<String>,
+    /// The ideas that the learner was asked about.
+    #[serde(default)]
+    pub ideas: Vec<String>,
     /// The first lessons, with corrections already in them.
     pub lessons: Vec<Written>,
     /// Some lines, explained line by line.
@@ -221,6 +224,7 @@ async fn lessons(
     record.model = overview.model;
     record.thinking = overview.thinking;
     record.course = overview.course.into_iter().map(|one| Chosen { title: one.title, why: one.why }).collect();
+    record.ideas = overview.ideas.into_iter().map(|idea| format!("{}: {}", idea.name, idea.why)).collect();
     record.offered = overview.offers.into_iter().map(|one| format!("{} {}", one.title, one.why)).collect();
 
     tutor.say(&id, "Can you show it as a diagram?").await?;

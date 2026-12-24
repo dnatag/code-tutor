@@ -4,8 +4,8 @@ use std::path::Path;
 
 use tauri::{AppHandle, State};
 use tutor_core::{
-    AgentOptions, Aim, ChangeList, Conversation, Course, Definition, Lines, Overview, Profile, Question, Result,
-    Source, SourceFile, Technology, Thread,
+    AgentOptions, Aim, ChangeList, Conversation, Course, Definition, Lines, Overview, Profile, Question, Refusal,
+    Result, Source, SourceFile, Technology, Thread,
 };
 
 use crate::desktop::Desktop;
@@ -118,8 +118,8 @@ pub async fn add_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &st
 }
 
 #[tauri::command]
-pub async fn skip_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &str) -> Result<()> {
-    desktop.tutor(&app).await?.skip_lesson(lesson).await
+pub async fn refuse_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &str, refusal: Refusal) -> Result<()> {
+    desktop.tutor(&app).await?.refuse_lesson(lesson, refusal).await
 }
 
 #[tauri::command]

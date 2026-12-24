@@ -26,7 +26,7 @@ pub use agents::{AgentConfig, AgentKind, Frontier, installed_agents};
 pub use change::{
     ChangeInfo, ChangeLesson, ChangeList, Changes, FileChange, FileInChange, FoundChange, LeftOut, Numbers, Source,
 };
-pub use course::{Angle, Lesson, Offer, Progress};
+pub use course::{Angle, Idea, Lesson, Offer, Progress, Refusal};
 pub use definitions::Definition;
 pub use diagram::{Arrow, BoxState, Diagram, DiagramBox, Flowchart, Part, Sequence, Step};
 pub use environment::shell_path;

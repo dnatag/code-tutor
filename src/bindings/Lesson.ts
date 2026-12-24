@@ -13,4 +13,8 @@ title: string,
 /**
  * Why this is worth a lesson. May be empty.
  */
-why: string, angle: Angle | null, progress: Progress, };
+why: string, angle: Angle | null, 
+/**
+ * The titles of the lessons that it builds on.
+ */
+builds_on: Array<string>, progress: Progress, };

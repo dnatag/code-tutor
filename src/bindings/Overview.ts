@@ -2,6 +2,7 @@
 import type { Aim } from "./Aim";
 import type { ChangeInfo } from "./ChangeInfo";
 import type { Choice } from "./Choice";
+import type { Idea } from "./Idea";
 import type { Lesson } from "./Lesson";
 import type { Offer } from "./Offer";
 import type { Profile } from "./Profile";
@@ -24,6 +25,10 @@ course: Array<Lesson>,
  * Lessons that the learner can add to the course.
  */
 offers: Array<Offer>, 
+/**
+ * Ideas that the project relies on. The learner's profile says how well they know them.
+ */
+ideas: Array<Idea>, 
 /**
  * Whether the agent is looking for more of them.
  */

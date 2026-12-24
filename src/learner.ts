@@ -1,6 +1,6 @@
 // The form about the learner: how well they know what a project is built with, what else they know, and what they want
 // from the project. The start page and the dialog behind "You" both use it.
-import type { Aim, Familiarity, Level, Profile, Skill, Technology } from "./api";
+import type { Aim, Familiarity, Idea, Level, Profile, Skill, Technology } from "./api";
 import { make } from "./dom";
 
 const levels: [Level, string][] = [["well", "Know well"], ["bit", "Know a bit"], ["new", "New to me"]];
@@ -12,8 +12,12 @@ const relations: [Familiarity, string][] = [
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** The project's technologies with their levels, and then everything else that the learner knows. */
-export function sortSkills(stack: Technology[], skills: Skill[]): { here: { name: string; level: Level | null }[]; other: Skill[] } {
+/** The ideas that the learner hasn't given a level. */
+export const unratedOf = (ideas: Idea[], skills: Skill[]) =>
+  ideas.filter(({ name }) => !skills.some((skill) => same(skill.name, name)));
+
+/** What the project uses with the levels, and then everything else that the learner knows. */
+export function sortSkills(stack: { name: string }[], skills: Skill[]): { here: { name: string; level: Level | null }[]; other: Skill[] } {
   return {
     here: stack.map(({ name }) => ({ name, level: skills.find((skill) => same(skill.name, name))?.level ?? null })),
     other: skills.filter((skill) => !stack.some(({ name }) => same(name, skill.name))),
@@ -38,7 +42,13 @@ function choice<T extends string>(label: string, options: [T, string][], chosen:
   return box;
 }
 
-export type About = { profile: Profile; stack: Technology[]; project: string | null; aim: Aim | null };
+function group(rows: HTMLElement[]) {
+  const box = make("div", "skills");
+  box.append(...rows);
+  return box;
+}
+
+export type About = { profile: Profile; stack: Technology[]; ideas: Idea[]; project: string | null; aim: Aim | null };
 
 export class LearnerForm {
   private readonly skills: Map<string, Level>;
@@ -49,7 +59,7 @@ export class LearnerForm {
   private readonly goal = make("textarea");
 
   constructor(box: HTMLElement, private readonly about: About, everything: boolean) {
-    const { profile, aim, stack, project } = about;
+    const { profile, aim, stack, ideas, project } = about;
     this.skills = new Map(profile.skills.map(({ name, level }) => [name, level]));
     this.aim = aim && { ...aim };
     this.words.value = profile.about;
@@ -57,8 +67,11 @@ export class LearnerForm {
 
     const parts: HTMLElement[] = [];
     if (stack.length) {
-      parts.push(make("h2", "", `How well do you know what ${project} is built with?`), make("div", "skills"));
-      this.drawStack(parts[1]!);
+      const rows = stack.map(({ name, files }) => this.row(name, files ? (files === 1 ? "1 file" : `${files} files`) : ""));
+      parts.push(make("h2", "", `How well do you know what ${project} is built with?`), group(rows));
+    }
+    if (ideas.length) {
+      parts.push(make("h2", "", "And the ideas that it relies on?"), group(ideas.map(({ name, why }) => this.row(name, why))));
     }
     parts.push(make("h2", "", stack.length ? "What else do you know?" : "What do you know?"), this.rows, this.adder());
     if (everything || profile.about) {
@@ -99,19 +112,18 @@ export class LearnerForm {
     this.skills.set(known ?? name, level);
   }
 
-  private drawStack(rows: HTMLElement) {
-    for (const [index, { name, level }] of sortSkills(this.about.stack, this.list()).here.entries()) {
-      const files = this.about.stack[index]!.files;
-      const row = make("div", "skill");
-      const label = make("span", "", name);
-      if (files) label.append(make("small", "", files === 1 ? "1 file" : `${files} files`));
-      row.append(label, choice(name, levels, level, (value) => this.set(name, value)));
-      rows.append(row);
-    }
+  /** Something that the project uses. The learner may not have said how well they know it. */
+  private row(name: string, note: string) {
+    const row = make("div", "skill");
+    const label = make("span", "", name);
+    if (note) label.append(make("small", "", note));
+    const level = sortSkills([{ name }], this.list()).here[0]!.level;
+    row.append(label, choice(name, levels, level, (value) => this.set(name, value)));
+    return row;
   }
 
   private drawOther() {
-    const rows = sortSkills(this.about.stack, this.list()).other.map(({ name, level }) => {
+    const rows = sortSkills([...this.about.stack, ...this.about.ideas], this.list()).other.map(({ name, level }) => {
       const row = make("div", "skill");
       const remove = make("button", "quiet icon", "×");
       remove.type = "button";

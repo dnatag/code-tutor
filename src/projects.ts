@@ -195,7 +195,7 @@ export async function showHome() {
     button.textContent = known ? `You know: ${known}` : "What do you know well?";
   };
   drawProfile();
-  connectLearner(button, async () => ({ profile, stack: [], project: null, aim: null }), async (said) => {
+  connectLearner(button, async () => ({ profile, stack: [], ideas: [], project: null, aim: null }), async (said) => {
     profile = await api.useProfile(said.profile);
     drawProfile();
   });

@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 use super::ahead::{Begun, SEARCH};
 use super::{State, Tutor};
-use crate::course::{Offer, Planned};
+use crate::course::{Offer, Planned, Refusal};
 use crate::store::Talk;
 use crate::{Error, Result, prompt};
 
@@ -39,19 +39,19 @@ impl State {
     }
 
     /// Moves a lesson from the course to the offers. One that is already written stays saved.
-    fn skip(&mut self, id: &str) -> Result<()> {
+    fn refuse(&mut self, id: &str, refusal: Refusal) -> Result<()> {
         let at = self.unopened(id)?;
-        let Planned { id, title, why, angle, .. } = self.saved.course.remove(at);
-        self.saved.offers.insert(0, Offer { id, title, angle, why, skipped: true });
+        let Planned { id, title, why, angle, builds_on, .. } = self.saved.course.remove(at);
+        self.saved.offers.insert(0, Offer { id, title, angle, why, builds_on, refused: Some(refusal) });
         Ok(())
     }
 
     /// Puts an offer at the end of the course.
     fn add(&mut self, id: &str) -> Result<()> {
         let at = self.saved.offers.iter().position(|offer| offer.id == id).ok_or(Error::NoLesson)?;
-        let Offer { id, title, angle, why, .. } = self.saved.offers.remove(at);
+        let Offer { id, title, angle, why, builds_on, .. } = self.saved.offers.remove(at);
         let prepared = self.talk(&id).is_some();
-        self.saved.course.push(Planned { angle, why, prepared, ..Planned::new(id, title) });
+        self.saved.course.push(Planned { angle, why, builds_on, prepared, ..Planned::new(id, title) });
         Ok(())
     }
 
@@ -81,7 +81,7 @@ impl State {
 }
 
 impl Tutor {
-    /// Adds a lesson that was offered, or brings back one that was skipped.
+    /// Adds a lesson that was offered, or brings back one that they took off.
     pub async fn add_lesson(&self, id: &str) -> Result<()> {
         {
             let mut state = self.shared.state();
@@ -92,7 +92,7 @@ impl Tutor {
     }
 
     /// Takes a lesson that the learner hasn't opened off the course.
-    pub async fn skip_lesson(&self, id: &str) -> Result<()> {
+    pub async fn refuse_lesson(&self, id: &str, refusal: Refusal) -> Result<()> {
         let being_written = {
             let state = self.shared.state();
             state.check_not_paused()?;
@@ -102,7 +102,7 @@ impl Tutor {
         // Half a lesson is of no use.
         let pause =
             if being_written { Some(self.shared.pause(|state| state.unopened(id).map(|_| ())).await?) } else { None };
-        self.shared.state().skip(id)?;
+        self.shared.state().refuse(id, refusal)?;
         drop(pause);
         self.shared.save().await
     }

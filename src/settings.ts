@@ -1,5 +1,6 @@
 // What the learner can choose: who answers, what they know, and how the page is divided.
 import { api, type Overview } from "./api";
+import { reloadCourse } from "./course";
 import { $, report } from "./dom";
 import { connectAssistants, nameOf } from "./assistants";
 import { LearnerForm, type About } from "./learner";
@@ -18,15 +19,13 @@ export async function reloadSettings() {
 
 /** What the form about the learner needs. A lesson about a change isn't a course, so nobody is asked what it is for. */
 export async function aboutLearner(): Promise<About> {
-  const { profile, aim, name, change } = overview;
-  return { profile, stack: await api.stack(), project: name, aim: change ? null : aim };
+  const { profile, aim, name, change, ideas } = (overview = (await api.overview()) ?? overview);
+  return { profile, stack: await api.stack(), ideas, project: name, aim: change ? null : aim };
 }
 
 export async function saveLearner({ profile, aim }: ReturnType<LearnerForm["read"]>) {
-  overview.profile = await api.useProfile(profile);
-  if (!aim) return;
-  await api.useAim(aim);
-  overview.aim = aim;
+  await api.useProfile(profile);
+  if (aim) await api.useAim(aim);
 }
 
 export function connectSettings(project: Overview) {
@@ -34,7 +33,10 @@ export function connectSettings(project: Overview) {
   draw();
   connectAssistants(() => overview, reloadSettings);
 
-  connectLearner($("background"), aboutLearner, saveLearner);
+  connectLearner($("background"), aboutLearner, async (said) => {
+    await saveLearner(said);
+    await reloadCourse(); // The list of lessons asks about ideas that have no level.
+  });
   connectLayout();
 }
 

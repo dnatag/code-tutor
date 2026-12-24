@@ -10,7 +10,7 @@ mod library;
 use std::fs;
 
 use tutor_core::{
-    Aim, Angle, Error, FactCheck, Familiarity, Lines, Profile, Progress, Question, Search, Speaker, Tutor,
+    Aim, Angle, Error, FactCheck, Familiarity, Lines, Profile, Progress, Question, Refusal, Search, Speaker, Tutor,
 };
 
 use crate::app::App;
@@ -395,7 +395,7 @@ async fn a_lesson_hears_about_the_others_and_about_a_changed_course() {
     app.say(&second, "add a lesson").await;
     assert!(nothing_new(&app.say(&second, "echo").await), "it made the change itself");
     let told = app.say("lesson", "echo").await;
-    assert!(told.contains("do? | Main path | Every price goes through it. (finished)\n2. Who calls add? | Risk | A wrong total charges a customer too much.\n3. What is missing?"), "{told}");
+    assert!(told.contains("do? | Main path | Every price goes through it. (finished)\n2. Who calls add? | Risk | A wrong total charges a customer too much. | after 1\n3. What is missing?"), "{told}");
     assert!(nothing_new(&app.say("lesson", "echo").await));
 
     app.restart().await;
@@ -727,16 +727,16 @@ async fn the_learner_adds_moves_and_skips_lessons() {
     app.tutor.move_lesson(&offer, true).await.unwrap();
     assert_eq!(titles(&app), ["What does add do?", "What is in the README?", "Who calls add?"]);
     assert!(matches!(app.tutor.move_lesson(&offer, true).await, Err(Error::LessonOpened)));
-    assert!(matches!(app.tutor.skip_lesson("lesson").await, Err(Error::LessonOpened)));
+    assert!(matches!(app.tutor.refuse_lesson("lesson", Refusal::Skipped).await, Err(Error::LessonOpened)));
     assert_eq!(app.progress(), [Progress::Started, Progress::New, Progress::Ready], "nothing is written meanwhile");
 
     app.tutor.work_ahead();
     app.settled().await;
     assert_eq!(app.progress()[1], Progress::Ready);
-    app.tutor.skip_lesson(&offer).await.unwrap();
+    app.tutor.refuse_lesson(&offer, Refusal::Skipped).await.unwrap();
     app.restart().await;
     assert_eq!(titles(&app), ["What does add do?", "Who calls add?"]);
-    assert!(app.tutor.overview().offers[0].skipped);
+    assert_eq!(app.tutor.overview().offers[0].refused, Some(Refusal::Skipped));
     let told = app.say("lesson", "echo").await;
     assert!(told.contains("SKIPPED: What is in the README?"), "{told}");
     assert!(!told.contains("Lesson 2: What is in the README?"), "a skipped lesson isn't in the transcript: {told}");
@@ -751,10 +751,25 @@ async fn a_course_with_one_lesson_left_is_not_planned_again() {
     app.start().await;
     app.settled().await;
     let second = app.tutor.overview().course[1].id.clone();
-    app.tutor.skip_lesson(&second).await.unwrap();
+    app.tutor.refuse_lesson(&second, Refusal::Skipped).await.unwrap();
     app.tutor.work_ahead();
     app.settled().await;
     assert_eq!(titles(&app), ["What does add do?"]);
+}
+
+#[tokio::test]
+async fn the_agent_hears_what_the_learner_knows_already() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    let overview = app.tutor.overview();
+    assert_eq!(overview.ideas[0].name, "Integer overflow");
+    assert_eq!(overview.course[1].builds_on, ["What does add do?"]);
+    app.tutor.refuse_lesson(&overview.course[1].id, Refusal::Known).await.unwrap();
+    app.restart().await;
+    assert_eq!(app.tutor.overview().ideas, overview.ideas);
+    let told = app.say("lesson", "echo").await;
+    assert!(told.contains("KNOWN: Who calls add?"), "{told}");
 }
 
 #[tokio::test]

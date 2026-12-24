@@ -38,8 +38,8 @@ use crate::definitions::Definition;
 use crate::project::with_slashes;
 use crate::store::{SaveFile, Saved, Talk};
 use crate::{
-    AgentKind, Aim, ChangeInfo, Error, Lesson, Lines, Message, Offer, Profile, Project, Question, Result, SourceFile,
-    Speaker, Store, Technology, can_sandbox, diagram, notes, profile, prompt,
+    AgentKind, Aim, ChangeInfo, Error, Idea, Lesson, Lines, Message, Offer, Profile, Project, Question, Result,
+    SourceFile, Speaker, Store, Technology, can_sandbox, diagram, notes, profile, prompt,
 };
 
 /// How long an agent may take to stop.
@@ -101,6 +101,8 @@ pub struct Overview {
     pub course: Vec<Lesson>,
     /// Lessons that the learner can add to the course.
     pub offers: Vec<Offer>,
+    /// Ideas that the project relies on. The learner's profile says how well they know them.
+    pub ideas: Vec<Idea>,
     /// Whether the agent is looking for more of them.
     pub search: Search,
     /// Whether the agent is choosing the lessons after the first one.
@@ -247,7 +249,7 @@ impl State {
         if !ahead::is_hidden(id) && self.planned(id).is_none() {
             return false;
         }
-        let Saved { course, offers, talks, .. } = &mut self.saved;
+        let Saved { course, offers, ideas, talks, .. } = &mut self.saved;
         if self.one_lesson {
             // Later lists are a mistake of the agent: there is nothing to add to.
             let named =
@@ -258,13 +260,19 @@ impl State {
             // It only offers. The course belongs to the learner.
             let found = outline.offers.unwrap_or(outline.lessons);
             self.found_nothing = found.is_empty();
-            course::offer(offers, course, Some(found), false);
+            course::offer(offers, course, &course::titles(course), Some(found), false);
             return true;
         }
-        if !outline.lessons.is_empty() {
+        if let Some(new) = outline.ideas {
+            *ideas = new;
+        }
+        let mut titles: Vec<String> = outline.lessons.iter().map(|lesson| lesson.title.clone()).collect();
+        if titles.is_empty() {
+            titles = course::titles(course);
+        } else {
             course::revise(course, outline.lessons, |lesson| talks.iter().any(|talk| talk.id == lesson));
         }
-        course::offer(offers, course, outline.offers, true);
+        course::offer(offers, course, &titles, outline.offers, true);
         let told = course::told(course, offers);
         if let Some(talk) = self.talk_mut(id) {
             talk.course = Some(told);
@@ -386,10 +394,12 @@ impl Tutor {
                     title: lesson.title.clone(),
                     why: lesson.why.clone(),
                     angle: lesson.angle,
+                    builds_on: lesson.builds_on.clone(),
                     progress: state.progress(&lesson.id),
                 })
                 .collect(),
             offers: state.saved.offers.clone(),
+            ideas: state.saved.ideas.clone(),
             search: state.search(),
             planning: state.is_planning(),
             reading: state.reading().map(|lesson| lesson.id.clone()),
