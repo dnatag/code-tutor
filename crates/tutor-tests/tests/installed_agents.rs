@@ -111,6 +111,47 @@ async fn teaches_two_lessons() {
     tutor.close().await.unwrap();
 }
 
+/// Prints the course that an agent plans for this repository, or for CODE_TUTOR_PROJECT, without its lessons. Read it
+/// after changing how lessons are chosen or ordered. It asks a real model:
+/// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents plans_a_course -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "asks a real model"]
+async fn plans_a_course() {
+    let folder = tempfile::tempdir().unwrap();
+    let search_path = shell_path().await;
+    let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
+    if let Ok(wanted) = std::env::var("CODE_TUTOR_TRY") {
+        agents.retain(|agent| agent.id == wanted);
+    }
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let settings = Settings {
+        agents,
+        frontier: Frontier::default(),
+        store: Store::new(folder.path().join("state")),
+        notes: folder.path().join("notes"),
+        search_path,
+        on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
+    };
+    let repository = std::env::var("CODE_TUTOR_PROJECT")
+        .map_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), Into::into);
+    let tutor = Tutor::open(Project::open(&repository).unwrap(), settings).await.unwrap();
+    tutor.use_profile(&Profile::parse("Python, some SQL")).await.unwrap();
+    tutor.start().await.unwrap();
+    let first = tutor.overview().course[0].id.clone();
+    while tutor.conversation(&first).live.is_some() || tutor.overview().planning {
+        events.recv().await.unwrap();
+    }
+    let overview = tutor.overview();
+    for (index, lesson) in overview.course.iter().enumerate() {
+        println!("{}. {} | {:?} | {}", index + 1, lesson.title, lesson.angle, lesson.why);
+    }
+    for offer in &overview.offers {
+        println!("MORE: {} | {:?} | {}", offer.title, offer.angle, offer.why);
+    }
+    tutor.close().await.unwrap();
+    assert!(overview.course.len() > 1, "nothing was planned");
+}
+
 /// Prints the unfinished work in the repository CODE_TUTOR_PROJECT, and how long finding and copying it takes:
 /// `CODE_TUTOR_PROJECT=~/git/shop cargo test -p tutor-tests --test installed_agents lists_changes -- --ignored --nocapture`
 #[tokio::test]

@@ -157,12 +157,12 @@ const CHOOSING: &str = "The learner has time for a small part of the code, so th
     don't repeat the angle. When a lesson needs what an earlier one taught, end its line with ` | after ` and the numbers \
     of those lessons, counted from the top of the list. For example:\n\n\
     ```\n\
-    How is a photo kept when the server stops? | Core | Every upload relies on this, and a mistake loses photos. | after 1\n\
+    What does the worker do with a photo? | Core | Every photo passes through it, and the pages rely on its result. | after 1\n\
     ```";
 
 /// What belongs into the course, and what is only offered.
 const COURSE_FIRST: &str = "Many learners never look beyond the course, so it has to hold what matters most by itself. List what you found, and \
-    put the parts where a mistake does the most harm, or that most of the code depends on, into the course first. Two \
+    put the parts where a mistake does the most harm, or that most of the code depends on, into the course and not into the offers. Two \
     lessons about the same part are one too many while another critical part has none. Then compare: nothing after \
     `MORE:` may matter more than a lesson of the course.\n\n\
     After the lessons of the course, add lines that begin with `MORE:`, in the same form, with \
@@ -171,6 +171,19 @@ const COURSE_FIRST: &str = "Many learners never look beyond the course, so it ha
     ```\n\
     MORE: What does the photo page load first? | Surprise | It asks for the small versions before they exist.\n\
     ```";
+
+/// In which order to teach what was chosen. Comes after the choice, because an agent that thinks of harm first also
+/// teaches it first.
+const ORDER: &str = "Now put the lessons that you chose for the course in order. Keep all of them: the order doesn't \
+    change which ones there are. Lesson 1 showed the main parts of the project, so go on from there:\n\n\
+    1. First the lessons about how a main part does its ordinary job, in the order in which lesson 1 passes through the parts.\n\
+    2. Then the lessons about what the parts do together, or besides that ordinary use.\n\
+    3. Last the lessons about what can go wrong and what protects against it, such as failures, attacks, or things that \
+    happen at the same time. Each one comes after the lesson about the part that it protects.\n\n\
+    A lesson that needs another one always comes after it. When the learner asked for something, teach it as early as they \
+    can follow it. Then read the list from the top, as somebody who knows only lesson 1: when a question \
+    makes them ask \"what is that?\" or \"why would that happen?\", an earlier lesson has to answer it, so move it down. \
+    Choose the angle by why the part matters, not by its place in the list.";
 
 /// The learner can say how well they know a language before anybody has read the code, but not which ideas are in it.
 const IDEAS: &str = "Below everything else in the block, add 4 to 8 lines that begin with `IDEA:`, each with a general idea \
@@ -340,9 +353,8 @@ pub(crate) fn plan(course: &[Planned], offers: &[Offer]) -> String {
          teach and don't speak to them.) Choose the lessons that come after what they have now. Read the design \
          documents and enough of the main parts to choose well, and check the documents against the code. \
          A course has 5 to 8 lessons in all, or fewer for a tiny project. Each one is a question.\n\n\
-         What is critical decides which lessons there are, but not their order. Order them so that somebody who knows \
-         only the lessons before can follow: from the whole to its parts, from main ideas to details, and each lesson \
-         after those that explain what it needs. A critical part that can't be understood yet comes later.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n{COURSE_FIRST}\n\n{IDEAS}\n\n\
+         First choose the lessons, then order them.\n\n\
+         {COURSE_BLOCK}\n\n{CHOOSING}\n\n{COURSE_FIRST}\n\n{ORDER}\n\n{IDEAS}\n\n\
          Save the course in the notes, then answer with the block for the whole course and the word Done. The block \
          starts with what they have now, with the question exactly as it is here, and a reason if it has none:\n\n{lessons}\n\n{known}Plan the rest of the course."
     )
