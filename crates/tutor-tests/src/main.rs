@@ -223,6 +223,7 @@ fn main() -> io::Result<()> {
                     "Find more lessons." => say(session, FOUND)?,
                     "add a lesson" => say(session, MORE)?,
                     "add a lesson slowly" => {
+                        say(session, "One moment. ")?; // So that a test can wait until the question is here.
                         std::thread::sleep(SLOWLY);
                         say(session, MORE)?;
                     }

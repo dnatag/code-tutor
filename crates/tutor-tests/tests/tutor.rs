@@ -777,6 +777,11 @@ async fn a_list_that_comes_late_keeps_what_the_learner_chose() {
     app.start().await;
     app.settled().await;
     app.tutor.say("lesson", "add a lesson slowly").await.unwrap();
+    // What they choose before the agent is asked, it is told.
+    app.until("the agent to begin", |tutor| {
+        tutor.conversation("lesson").live.is_some_and(|live| !live.text.is_empty())
+    })
+    .await;
     let overview = app.tutor.overview();
     let (second, offer) = (overview.course[1].id.clone(), overview.offers[0].id.clone());
     app.tutor.refuse_lesson(&second, Refusal::Known).await.unwrap();

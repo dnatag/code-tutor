@@ -322,6 +322,7 @@ describe("a course", () => {
     const before = readFileSync(file, "utf8");
     writeFileSync(file, `${before}\n${readFileSync("crates/tutor-core/src/diagram.rs", "utf8")}`);
     await $("#talk a.file").click();
+    await expect($('[data-line="100"]')).toExist(); // The longer file is open now.
     await expect($("#map .step")).toHaveText("1");
     await expect($$("#map .question")).toBeElementsArrayOfSize(3);
     await $$("#map .question")[2]!.click();
