@@ -194,7 +194,9 @@ fn name_of(root: &Path) -> String {
 fn moved(text: &str, from: &Path, to: &Path) -> String {
     let escape = |path: &str| path.replace(' ', "%20");
     let (from, to) = (with_slashes(from), with_slashes(to));
-    let forms = [format!("{from}/"), format!("{}/", escape(&from)), format!("{}\\", from.replace('/', "\\"))];
+    let windows = from.replace('/', "\\");
+    // Also with both kinds of slash, when somebody added a path in the project to its folder.
+    let forms = [format!("{from}/"), format!("{}/", escape(&from)), format!("{windows}\\"), format!("{windows}/")];
     let mut result = String::with_capacity(text.len());
     let mut rest = text;
     // In one pass, because the new folder may be inside the old one.
@@ -229,5 +231,6 @@ mod tests {
         let text = moved("[x](/a/shop/lib.rs:2) in `/a/shop/lib.rs`", Path::new("/a/shop"), to);
         assert_eq!(text, "[x](/a/shop/my%20shop/lib.rs:2) in `/a/shop/my shop/lib.rs`");
         assert_eq!(moved("(C:\\shop\\src\\a.rs)", Path::new("C:/shop"), Path::new("D:/shop")), "(D:/shop/src\\a.rs)");
+        assert_eq!(moved("C:\\shop/src/a.rs", Path::new("C:/shop"), Path::new("D:/shop")), "D:/shop/src/a.rs");
     }
 }

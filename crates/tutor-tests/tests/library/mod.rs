@@ -73,7 +73,8 @@ async fn a_course_follows_a_project_that_moved() {
     let course = library.courses().await.unwrap().remove(0);
     assert_eq!((course.name.as_str(), course.missing), ("market", false));
     let notes = fs::read_to_string(app.path("notes/market.md")).unwrap();
-    assert_eq!(notes, format!("{}\n\nSee {}/src/lib.rs\n", to.display(), to.display()));
+    let link = to.to_string_lossy().replace('\\', "/");
+    assert_eq!(notes, format!("{}\n\nSee {link}/src/lib.rs\n", to.display()));
     let old = fs::read_to_string(app.path("notes/shop.md")).unwrap();
     assert_eq!(old, format!("{}\n", from.display()), "a new project there starts without them");
 
