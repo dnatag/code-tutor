@@ -20,6 +20,8 @@ let current: SourceFile | null = null;
 /** The marked rows, counted from 1. They are the lines of the file, unless it has removed lines between them. */
 let selected: { start: number; end: number } | null = null;
 let anchor = 0;
+/** The name in the selection for which the buttons were shown. */
+let offered = "";
 
 export const currentPath = () => current?.path ?? null;
 export const setThreads = (all: Thread[]) => (threads = all);
@@ -339,10 +341,8 @@ function connectJumps() {
     if (under) goToDefinition(under.name, under.row).catch(report);
   });
   define.onclick = () => {
-    const name = getSelection()?.toString().trim();
-    if (name && selected) goToDefinition(name, selected.start).catch(report);
+    if (selected) goToDefinition(offered, selected.start).catch(report);
   };
-  define.onmousedown = (event) => event.preventDefault(); // Or the selection would go.
   const showJump = (event: KeyboardEvent) => code.classList.toggle("jumping", wantsJump(event));
   addEventListener("keydown", (event) => {
     showJump(event);
@@ -390,8 +390,8 @@ export function connectCode() {
     // The browser clears an old selection only after this event.
     setTimeout(() => {
       if (!onNumber && !readSelection()) return;
-      const name = getSelection()?.toString().trim() ?? "";
-      define.hidden = nameAt(name, 0) !== name || !name;
+      offered = onNumber ? "" : (getSelection()?.toString().trim() ?? "");
+      define.hidden = !offered || nameAt(offered, 0) !== offered;
       offer.hidden = false;
       offer.style.left = `${Math.min(event.clientX + 8, innerWidth - (define.hidden ? 100 : 230))}px`;
       offer.style.top = `${Math.min(event.clientY + 12, innerHeight - 44)}px`;

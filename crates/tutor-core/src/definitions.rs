@@ -41,9 +41,14 @@ enum Family {
 /// What may stand before the word that defines something.
 const BEFORE: &str = r#"^\s*(?:(?:pub(?:\([^)]*\))?|extern(?:\s+"[^"]*")?|@\w+(?:\([^)]*\))?|async|unsafe|const|export|default|declare|abstract|public|private|protected|internal|static|final|sealed|open|data|inline|override|virtual|suspend|partial|readonly|companion|inner|fileprivate|indirect|mutating|lateinit|annotation|typedef)\s+)*"#;
 /// Words that stand before a bracket or a name without defining anything.
-const NOT_A_TYPE: [&str; 13] =
-    ["return", "new", "else", "throw", "await", "yield", "case", "goto", "delete", "in", "if", "while", "using"];
-const NOT_A_NAME: [&str; 9] = ["if", "for", "while", "switch", "catch", "return", "function", "match", "with"];
+const NOT_A_TYPE: [&str; 28] = [
+    "return", "new", "else", "throw", "await", "yield", "case", "goto", "delete", "in", "if", "while", "using", "for",
+    "try", "guard", "switch", "defer", "repeat", "from", "catch", "select", "do", "when", "assert", "echo", "print",
+    "where",
+];
+const NOT_A_NAME: [&str; 4] = ["if", "for", "while", "return"];
+/// Names in other languages, but in these ones `switch (a) {` looks like a method.
+const NOT_A_NAME_WITH_BRACES: [&str; 4] = ["switch", "catch", "function", "with"];
 
 impl Family {
     fn of(path: &str) -> Option<Self> {
@@ -76,31 +81,31 @@ impl Family {
                 format!(r"{BEFORE}(?:const|static)\s+(?:mut\s+)?{plain}\s*:"),
                 format!(r"{BEFORE}mod\s+{name}.*\{{"), // Without a body, it only points to a file.
             ],
-            Self::Go => vec![
-                format!(r"^func\s+(?:\([^)]*\)\s*)?{name}"),
-                format!(r"^(?:type|const|var)\s+{name}"),
-                format!(r"^\t{name}\s*(?:struct|interface|func)\b"), // In a group.
-            ],
+            Self::Go => vec![format!(r"^func\s+(?:\([^)]*\)\s*)?{name}"), format!(r"^(?:type|const|var)\s+{name}")],
             Self::Python => vec![word("def|class|type"), format!(r"^{plain}\s*(?::[^=]+)?=(?:[^=]|$)")],
             Self::Script => vec![
                 word(r"function\s*\*?|class|interface|type|enum|namespace"),
                 format!(r"^(?:export\s+)?(?:declare\s+)?(?:const|let|var)\s+{name}"),
                 format!(r"^\s*(?:const|let|var)\s+{name}.*(?:=>|\bfunction\b)"),
                 format!(
-                    r"^\s+(?:(?:public|private|protected|static|async|override|get|set|readonly)\s+)*[#*]?{plain}\s*(?:<[^()]*>)?\([^()]*\)\s*(?::[^={{]+)?\{{\s*$"
+                    r"^\s+(?:(?:public|private|protected|static|async|override|get|set|readonly)\s+)*[#*]?{plain}\s*(?:<[^()]*>)?\([^()]*\)\s*(?:(?::[^={{]+)?\{{|:[^={{]+;?\s*$)"
                 ),
                 format!(
                     r"^\s+(?:(?:public|private|protected|static|readonly)\s+)*#?{plain}\s*[:=]\s*(?:async\s*)?(?:function\b|(?:\([^=]*|\w+\s*)=>)"
                 ),
             ],
             Self::Braces => vec![
-                word(
-                    "class|interface|enum|record|struct|union|object|trait|protocol|namespace|typealias|def|func|function",
+                // What follows tells it from `struct add a;` in C, which uses it.
+                format!(
+                    r"{BEFORE}(?:(?:enum|value|case)\s+(?:class|struct)|record\s+(?:class|struct)|fun\s+interface|class|interface|enum|record|struct|union|object|trait|protocol|actor|namespace)\s+{plain}\s*(?:[<({{:@]|$|(?:extends|implements|permits|final|where|with|private|internal|protected)\b)"
                 ),
+                format!(r"^\}}\s*{plain}\s*;"), // After `typedef struct {`.
+                format!(r"{BEFORE}typealias\s+{name}"),
+                format!(r"{BEFORE}(?:def|func|function)\s+&?{plain}\s*(?:[<(\[:=]|$)"),
                 format!(r"{BEFORE}fun\s+(?:<[^>]+>\s*)?(?:[\w<>?, ]+\.)?{name}"),
                 format!(r"^(?:\w+\s+)*(?:val|var|let|const)\s+{name}"),
                 format!(r"^\s*#\s*define\s+{name}"),
-                format!(r"^\s*(?:[\w<>\[\],.?&*:~@]+\s+)+[*&]*(?:\w+::)*~?{plain}\s*\([^;]*$"),
+                format!(r"^\s*(?:[\w<>\[\],.?&*:~@]+\s+)+[*&]*(?:\w+::)*~?{plain}\s*\([^;]*(?:$|\{{|=>)"),
             ],
             Self::Ruby => {
                 vec![word("def|class|module"), format!(r"^\s*def\s+self\.{name}"), format!(r"^\s*{plain}\s*=[^=~>]")]
@@ -122,10 +127,11 @@ impl Project {
     /// Where a name is defined, the likeliest place first. Other languages count only when the one of `from` has
     /// nothing, such as for a command that a page calls.
     pub(crate) fn definitions(&self, name: &str, from: &str) -> Vec<Definition> {
-        if name.is_empty() || NOT_A_NAME.contains(&name) {
+        let home = Family::of(from);
+        let braces = matches!(home, Some(Family::Script | Family::Braces));
+        if name.is_empty() || NOT_A_NAME.contains(&name) || (braces && NOT_A_NAME_WITH_BRACES.contains(&name)) {
             return Vec::new();
         }
-        let home = Family::of(from);
         let (near, far): (Vec<_>, Vec<_>) = self
             .files()
             .into_iter()
@@ -145,6 +151,9 @@ impl Project {
         let mut found = Vec::new();
         for files in files.chunk_by(|(one, _), (other, _)| one == other) {
             let pattern = files[0].0.pattern(name);
+            let in_group = (files[0].0 == Family::Go).then(|| {
+                Regex::new(&format!(r"^\t{}(?:[\s,\[]|$)", regex::escape(name))).expect("the name is escaped")
+            });
             for (family, path) in files {
                 let Some(text) = self.text(path) else { continue };
                 if *family == Family::Rust && is_module(path, name) {
@@ -153,7 +162,12 @@ impl Project {
                 if !text.contains(name) && *family != Family::Sql {
                     continue; // Much faster than the pattern.
                 }
-                let lines = text.lines().enumerate().filter(|(_, line)| pattern.is_match(line) && !is_use(line, name));
+                let mut grouped = false;
+                let lines = text.lines().enumerate().filter(|(_, line)| {
+                    grouped = if grouped { !line.starts_with(')') } else { opens_group(line) };
+                    let in_group = in_group.as_ref().filter(|_| grouped);
+                    in_group.is_some_and(|item| item.is_match(line)) || (pattern.is_match(line) && !is_use(line, name))
+                });
                 found.extend(lines.map(|(at, line)| Definition {
                     path: path.clone(),
                     line: at + 1,
@@ -180,8 +194,13 @@ impl Project {
 fn is_use(line: &str, name: &str) -> bool {
     let line = line.trim_start();
     let first = line.split(|character: char| !character.is_alphanumeric()).next().unwrap_or_default();
-    (first != name && NOT_A_TYPE.contains(&first))
+    (first != name && NOT_A_TYPE.contains(&first) && !line.starts_with("case class "))
         || ["//", "/*", "* ", "--"].iter().any(|comment| line.starts_with(comment))
+}
+
+/// Whether definitions in Go follow, one on each line, until a closing bracket.
+fn opens_group(line: &str) -> bool {
+    line.strip_suffix('(').is_some_and(|word| ["const", "var", "type"].contains(&word.trim_end()))
 }
 
 /// Whether the file is the whole of a Rust module.
@@ -217,7 +236,6 @@ mod tests {
             ("a.rs", "/// The fn add is old", false),
             ("a.rs", "fn add_all() {", false),
             ("a.go", "func (s *Shop) add(a int) int {", true),
-            ("a.go", "\tadd struct {", true),
             ("a.go", "\tadd(1)", false),
             ("a.py", "    async def add(self):", true),
             ("a.py", "add: int = 1", true),
@@ -230,11 +248,25 @@ mod tests {
             ("a.ts", "  private async add(a: number): Promise<void> {", true),
             ("a.ts", "  add: (a: number) => invoke(a),", true),
             ("a.ts", "  add(a, b);", false),
+            ("a.ts", "  add(a: number): void;", true),
+            ("a.ts", "  get add() { return 1; }", true),
             ("a.ts", "  add(() => {", false),
             ("a.java", "    public static List<String> add(int a) {", true),
             ("a.java", "    return add(1)", false),
             ("a.java", "    int b = add(1,", false),
             ("a.java", "    int add(int a);", false),
+            ("a.java", "    int add(int a) { return a; }", true),
+            ("a.cs", "    public int add(int a) => a + 1;", true),
+            ("a.cs", "public record struct add(int A);", true),
+            ("a.kt", "enum class add {", true),
+            ("a.scala", "case class add(a: Int)", true),
+            ("a.swift", "actor add {", true),
+            ("a.swift", "    try add(1)", false),
+            ("a.swift", "    for x in add(1) {", false),
+            ("a.c", "struct add {", true),
+            ("a.c", "struct add p;", false),
+            ("a.c", "struct add;", false),
+            ("a.c", "} add;", true),
             ("a.kt", "    private fun String.add(a: Int) = 1", true),
             ("a.kt", "fun <T> add(a: T) {", true),
             ("a.swift", "    public func add(_ a: Int) {", true),
@@ -294,6 +326,21 @@ mod tests {
     fn another_language_counts_when_the_own_one_has_nothing() {
         let (_folder, project) = shop(&[("api.ts", "invoke(\"say\")"), ("commands.rs", "pub fn say() {}")]);
         assert_eq!(places(&project, "say", "api.ts"), ["commands.rs:1"]);
+    }
+
+    #[test]
+    fn a_group_in_go_defines_each_of_its_lines() {
+        let code = "const (\n\tadd = iota\n)\ntype (\n\tadd struct {\n\t\tadd int\n\t}\n)\nfunc f() {\n\tadd = 1\n}\n\
+                    type S struct {\n\tadd func(int)\n}";
+        let (_folder, project) = shop(&[("a.go", code)]);
+        assert_eq!(places(&project, "add", "a.go"), ["a.go:2", "a.go:5"]);
+    }
+
+    #[test]
+    fn a_word_of_one_language_is_a_name_in_another() {
+        let (_folder, project) = shop(&[("a.py", "def match():"), ("a.ts", "  switch (a) {")]);
+        assert_eq!(places(&project, "match", "a.py"), ["a.py:1"]);
+        assert!(places(&project, "switch", "a.ts").is_empty());
     }
 
     #[test]

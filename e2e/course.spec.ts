@@ -186,8 +186,17 @@ describe("a course", () => {
     });
     await expect($("#define")).toBeDisplayed();
     await browser.saveScreenshot("e2e/output/define.png");
+    const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
+    const before = readFileSync(file, "utf8");
+    writeFileSync(file, `${before}\nmod more {\n    fn add() {}\n}\n`);
     await $("#define").click();
-    await expect($(".row.marked")).toHaveAttribute("data-line", "1");
+    await expect($$("#choices .choice")).toBeElementsArrayOfSize(2);
+    await browser.saveScreenshot("e2e/output/definitions.png");
+    await $("#choices").$("button*=lib.rs:10").click();
+    await expect($(".row.marked")).toHaveAttribute("data-line", "10");
+    writeFileSync(file, before);
+    await $("#back").click();
+    await expect($(".row.marked")).toHaveAttribute("data-line", "6");
   });
 
   it("shows lines as a diagram", async () => {
