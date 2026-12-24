@@ -31,10 +31,12 @@ describe("a course", () => {
 
   it("shows the whole project before the first step", async () => {
     await expect($$("#talk .diagram .part")).toBeElementsArrayOfSize(5);
-    for (const [width, height] of [[760, 600], [1360, 860]] as const) {
+    // From large to small, because a small diagram also fits into a large lesson that isn't arranged yet.
+    for (const [width, height] of [[1360, 860], [760, 600]] as const) {
       await browser.setWindowSize(width, height);
       await browser.waitUntil(diagramFits, { timeoutMsg: `the whole picture is cut off in a window of ${width}` });
     }
+    await browser.setWindowSize(1360, 860);
     const picture = await $("#talk .diagram").getLocation("y");
     expect(picture).toBeLessThan(await $("#talk .journey").getLocation("y"));
   });

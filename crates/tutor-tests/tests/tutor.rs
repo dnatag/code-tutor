@@ -478,6 +478,20 @@ async fn a_lesson_can_be_written_again() {
 }
 
 #[tokio::test]
+async fn a_lesson_that_was_written_again_keeps_its_place_in_the_transcript() {
+    let (mut app, second) = App::studied("").await;
+    app.say(&second, "add a lesson").await;
+    app.tutor.rebuild_lesson("lesson").await.unwrap();
+    app.answer("lesson").await;
+    let third = app.tutor.finish_lesson(&second).await.unwrap().unwrap();
+    app.answer(&third).await;
+    app.restart().await;
+    let told = app.say(&third, "echo").await;
+    let place = |text: &str| told.find(text).unwrap_or_else(|| panic!("{text} is missing: {told}"));
+    assert!(place("LEARNER:\nTeach me lesson 1") < place("LEARNER:\nTeach me lesson 2"));
+}
+
+#[tokio::test]
 async fn a_question_goes_on_with_the_lesson_that_was_written_again() {
     for options in ["", "--fork"] {
         let (mut app, _) = App::studied(options).await;

@@ -989,11 +989,10 @@ impl Shared {
             } else if !ahead::is_hidden(&talk.id) {
                 parts.push(prompt::course_rules(&state.saved.course, &state.saved.offers));
             }
-            // Not those that the learner has skipped or not opened yet.
-            let taught =
-                |other: &&Talk| other.id != talk.id && state.planned(&other.id).is_some_and(|lesson| !lesson.prepared);
-            let lessons = state.saved.talks.iter().filter(taught);
-            lessons.map(|lesson| lesson.messages.as_slice()).collect()
+            // Not those that the learner has skipped or not opened yet. In the order of the course, because one that was
+            // written again is the last of the talks.
+            let taught = state.saved.course.iter().filter(|lesson| lesson.id != talk.id && !lesson.prepared);
+            taught.filter_map(|lesson| state.talk(&lesson.id)).map(|lesson| lesson.messages.as_slice()).collect()
         };
         if others.iter().any(|messages| !messages.is_empty()) {
             let title = if talk.lines.is_some() { "The lesson they are reading" } else { "The other lessons so far" };

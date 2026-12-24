@@ -7,9 +7,9 @@ import { make } from "./dom";
 type Point = { x: number; y: number };
 const SVG = "http://www.w3.org/2000/svg";
 /** The widths of a box and of the words on an arrow, tried in this order until the diagram fits. */
-const WIDTHS = [[200, 110], [160, 110], [132, 110], [112, 90], [96, 80], [96, 64]] as const;
-/** One that doesn't fit even then is drawn smaller, but not less than this. */
-const SMALLEST = 0.5;
+const WIDTHS = [[200, 110], [160, 110], [132, 110], [112, 90], [96, 90]] as const;
+/** One that doesn't fit even then is drawn smaller. Below this nobody could read it, so it can be scrolled instead. */
+const SMALLEST = 0.4;
 const arrangers = new WeakMap<Element, () => void>();
 const tags = { same: "", new: "New", changed: "Changed", removed: "Removed" };
 
