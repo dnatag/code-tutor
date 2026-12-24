@@ -31,6 +31,8 @@ The round arrow at the top writes the open lesson, or the whole course, again fr
 
 Select lines in the code and click **Explain** to ask about them. Type a question, or choose **Summarize**, **Line by line** or **Diagram**. The answer appears under the lines and moves with them when the file changes. If the lines themselves have changed, it says so. The lessons written after that know what you asked. In a diagram, click a box or a step to go to its line.
 
+To see where a name in the code is defined, ⌘-click it (Ctrl-click on Linux and Windows), or double-click it and choose **Go to definition**. When several places define that name, you get a list. The arrow above the code goes back to the line you came from. This goes by names and not by types, so it needs nothing installed, but it doesn't find what a library defines.
+
 From lesson 2 on, a lesson begins with a short question about an earlier one, to answer in your head or in the chat. Say "Let me work it out" to be guided with questions and hints instead of getting the answer.
 
 The button under the message box says who answers: the agent, its model and how long it thinks first. Click it to change them. Only agents that are installed are offered. Star the models you use often to find them under **Favorites**.

@@ -5,6 +5,7 @@ import type { ChangeInfo } from "./bindings/ChangeInfo";
 import type { ChangeLesson } from "./bindings/ChangeLesson";
 import type { ChangeList } from "./bindings/ChangeList";
 import type { Conversation } from "./bindings/Conversation";
+import type { Definition } from "./bindings/Definition";
 import type { Diagram } from "./bindings/Diagram";
 import type { Flowchart } from "./bindings/Flowchart";
 import type { Event } from "./bindings/Event";
@@ -26,7 +27,7 @@ import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
 export type { AgentOptions, ChangeInfo, ChangeLesson, Diagram, FactCheck, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Source };
-export type { Conversation, Lesson, Lines, Overview, Progress, Question, RecentProject, SourceFile, Thread };
+export type { Conversation, Definition, Lesson, Lines, Overview, Progress, Question, RecentProject, SourceFile, Thread };
 
 export const api = {
   /** The open project, or null when there is none. */
@@ -34,6 +35,8 @@ export const api = {
   recentProjects: () => invoke<RecentProject[]>("recent_projects"),
   openProject: (path: string) => invoke<void>("open_project", { path }),
   files: () => invoke<string[]>("files"),
+  /** Where a name in the file `from` is defined, the likeliest place first. */
+  definitions: (name: string, from: string) => invoke<Definition[]>("definitions", { name, from }),
   readFile: (path: string) => invoke<SourceFile>("read_file", { path }),
   conversation: (talk: string) => invoke<Conversation>("conversation", { talk }),
   startCourse: () => invoke<void>("start_course"),

@@ -166,7 +166,10 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--faded)
 .row > code { padding-right: 20px; font: inherit; tab-size: 4; white-space: pre; }
 .wrap .row > code { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .row span { color: light-dark(var(--shiki-light), var(--shiki-dark)); }
-#explain { position: fixed; z-index: 2; box-shadow: 0 2px 8px #0004; }
+#offer { position: fixed; z-index: 2; display: flex; gap: 6px; }
+#offer[hidden] { display: none; }
+#offer button { box-shadow: 0 2px 8px #0004; }
+.jumping .row > code { cursor: pointer; }
 
 /* A change: removed and added lines stand together. */
 #rows .row.added { --paper: var(--added); }

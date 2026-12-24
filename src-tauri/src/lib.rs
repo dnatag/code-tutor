@@ -22,6 +22,7 @@ pub fn run() {
             commands::recent_projects,
             commands::open_project,
             commands::files,
+            commands::definitions,
             commands::read_file,
             commands::conversation,
             commands::start_course,

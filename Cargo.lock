@@ -4313,6 +4313,7 @@ dependencies = [
  "agent-client-protocol",
  "dunce",
  "ignore",
+ "regex",
  "serde",
  "serde_json",
  "similar",

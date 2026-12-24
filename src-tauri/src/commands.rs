@@ -4,8 +4,8 @@ use std::path::Path;
 
 use tauri::{AppHandle, State};
 use tutor_core::{
-    AgentOptions, ChangeList, Conversation, Lines, Overview, Question, RecentProject, Result, Source, SourceFile,
-    Thread,
+    AgentOptions, ChangeList, Conversation, Definition, Lines, Overview, Question, RecentProject, Result, Source,
+    SourceFile, Thread,
 };
 
 use crate::desktop::Desktop;
@@ -28,6 +28,17 @@ pub async fn open_project(app: AppHandle, desktop: State<'_, Desktop>, path: &st
 #[tauri::command]
 pub async fn files(app: AppHandle, desktop: State<'_, Desktop>) -> Result<Vec<String>> {
     Ok(desktop.tutor(&app).await?.files().await)
+}
+
+/// Where a name in the file `from` is defined, the likeliest place first.
+#[tauri::command]
+pub async fn definitions(
+    app: AppHandle,
+    desktop: State<'_, Desktop>,
+    name: &str,
+    from: &str,
+) -> Result<Vec<Definition>> {
+    Ok(desktop.tutor(&app).await?.definitions(name, from).await)
 }
 
 #[tauri::command]

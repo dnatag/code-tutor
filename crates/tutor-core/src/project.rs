@@ -10,7 +10,7 @@ use ts_rs::TS;
 use crate::change::{Change, DETAILS, FileChange, Numbers, compare};
 use crate::{Error, Result};
 
-const MAX_BYTES: u64 = 1_500_000;
+pub(crate) const MAX_BYTES: u64 = 1_500_000;
 const MAX_FILES: usize = 20_000;
 
 /// A path with `/` between its parts, also on Windows: for the page, and for links, where Markdown would eat a `\`.

@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import page from "../index.html?raw";
 
 document.body.innerHTML = page;
-const { rangeName, rowOf, runsOf } = await import("./code");
+const { nameAt, rangeName, rowOf, runsOf } = await import("./code");
 
 const line = (old: number | null, now: number | null) => ({ old, new: now });
 // Line 2 was replaced by two lines, and line 4 was removed.
@@ -29,4 +29,12 @@ test("finds every run of changed lines", () => {
   expect(runsOf(changed)).toEqual([2, 6]);
   expect(runsOf([line(null, 1), line(null, 2)])).toEqual([]); // A new file has no old lines to compare with.
   expect(runsOf(null)).toEqual([]);
+});
+
+test("finds the name at a position", () => {
+  const text = "  let größe = $add(self.a1, 12);";
+  expect(["größe", "größe", "$add", "self", "a1", null].map((_, index) => nameAt(text, [6, 11, 15, 19, 26, 29][index]!))).toEqual([
+    "größe", "größe", "$add", "self", "a1", null,
+  ]);
+  expect(nameAt("", 0)).toBeNull();
 });

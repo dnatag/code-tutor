@@ -66,16 +66,19 @@
     <div id="divider" role="separator" aria-orientation="vertical" aria-label="Resize lesson" tabindex="0" hidden></div>
     <section id="source" aria-label="Code" hidden>
       <header>
-        <button id="back" class="quiet icon" type="button" title="Back" aria-label="Back to the previous place" disabled>
+        <button id="back" class="quiet icon" type="button" title="Back to where you were" aria-label="Back to the previous place" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5" /></svg>
         </button>
         <button id="open" class="quiet" type="button" title="Find a file (⌘P)"><span class="folder">Find a file…</span></button>
         <button id="hop" class="quiet" type="button" title="Go to the next changed lines" hidden></button>
         <label><input id="wrap" type="checkbox" /> Wrap lines</label>
       </header>
-      <div id="code" tabindex="0"><p class="hint">Click a file link in the lesson to open it here.<br />Then select lines and right-click to ask about them.</p></div>
+      <div id="code" tabindex="0"><p class="hint">Click a file link in the lesson to open it here.<br />Then select lines and right-click to ask about them.<br /><span id="jump-hint"></span></p></div>
     </section>
-    <button id="explain" class="primary" type="button" hidden>Explain</button>
+    <div id="offer" hidden>
+      <button id="explain" class="primary" type="button">Explain</button>
+      <button id="define" type="button">Go to definition</button>
+    </div>
     <dialog id="picker"><input id="search" autocomplete="off" spellcheck="false" /><div id="choices"></div></dialog>
     <dialog id="assistants" aria-label="Who answers">
       <div id="agents" role="group" aria-label="Agent"></div>

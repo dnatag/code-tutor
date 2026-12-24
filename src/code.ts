@@ -1,14 +1,16 @@
 // The code on the right: opening files, marking lines, and the questions under them.
 import { findAgain, surroundings } from "./anchor";
-import { api, type Lines, type Numbers, type Question, type SourceFile, type Thread } from "./api";
+import { api, type Definition, type Lines, type Numbers, type Question, type SourceFile, type Thread } from "./api";
 import { connectReply, ConversationView } from "./conversation";
 import { openLesson } from "./course";
 import { $, make, report, sendOnEnter } from "./dom";
 import { highlight } from "./highlight";
 import type { Place } from "./links";
+import { pick } from "./picker";
 
 const code = $("code");
-const explain = $<HTMLButtonElement>("explain");
+const offer = $("offer");
+const define = $<HTMLButtonElement>("define");
 const hop = $<HTMLButtonElement>("hop");
 const visited: { path: string; start: number; end: number }[] = [];
 let threads: Thread[] = [];
@@ -88,7 +90,7 @@ async function show(file: SourceFile, start: number, end: number, remember = tru
   for (const question of questions) question.close();
   questions = [];
   current = file;
-  explain.hidden = true;
+  offer.hidden = true;
   showName(file.path);
 
   const diff = isDiff(file.numbers);
@@ -204,7 +206,7 @@ function askAbout() {
   const diff = isDiff(current.numbers);
   // As they are on the screen: the file itself may have changed since it was opened.
   const lines = { path, start, end, quote: quoteOf(current, start, end), diff, ...surroundings(current.lines, start, end) };
-  explain.hidden = true;
+  offer.hidden = true;
   getSelection()?.removeAllRanges();
   document.getElementById("asking")?.closest(".thread")?.remove();
 
@@ -287,8 +289,75 @@ function readSelection() {
   return true;
 }
 
+const NAME = /[\p{L}_$][\p{L}\p{N}_$]*/gu;
+/** The name around a position in a line of code. */
+export const nameAt = (text: string, at: number) =>
+  [...text.matchAll(NAME)].find(({ index, 0: name }) => index <= at && at <= index + name.length)?.[0] ?? null;
+
+/** The name under the mouse, and its row. */
+function nameUnder(event: MouseEvent) {
+  const caret = document.caretRangeFromPoint(event.clientX, event.clientY);
+  const text = (event.target as Element).closest(".row > code");
+  if (!caret || !text?.contains(caret.startContainer)) return null;
+  const before = document.createRange();
+  before.setStart(text, 0);
+  before.setEnd(caret.startContainer, caret.startOffset);
+  const name = nameAt(text.textContent, before.toString().length);
+  return name ? { name, row: lineAt(text) } : null;
+}
+
+/** Opens the place that defines a name, or a list when there are several. The back button returns to this row. */
+async function goToDefinition(name: string, from: number) {
+  const file = current;
+  if (!file) return;
+  offer.hidden = true;
+  getSelection()?.removeAllRanges();
+  mark(from, from);
+  const found = await api.definitions(name, file.path);
+  if (current !== file) return; // They have gone on.
+  const others = found.filter(({ path, line }) => path !== file.path || rowOf(line, file.numbers) !== from);
+  const open = ({ path, line }: Definition) => openFile({ path, line, end: line }).catch(report);
+  if (!found.length) report(`No definition of ${name} found in this project. It may come from a library.`);
+  else if (!others.length) report(`${name} is defined right here.`);
+  else if (others.length === 1) await open(others[0]!);
+  else {
+    const choices = others.map(({ path, line, text }, index) => ({ value: String(index), name: `${path}:${line}  ${text}` }));
+    await pick($("open"), `Definitions of ${name}`, async () => ({ current: null, choices }), (value) => open(others[Number(value)]!));
+  }
+}
+
+const onMac = /Mac/.test(navigator.userAgent);
+/** ⌘ on a Mac, where Ctrl and a click are a right-click, and Ctrl elsewhere. */
+const wantsJump = (event: MouseEvent | KeyboardEvent) => (onMac ? event.metaKey : event.ctrlKey);
+
+function connectJumps() {
+  const key = onMac ? "⌘" : "Ctrl+";
+  $("jump-hint").textContent = `${key}click a name in the code to go to its definition.`;
+  $("back").title += onMac ? " (⌘[)" : " (Alt+←)";
+  code.addEventListener("click", (event) => {
+    const under = wantsJump(event) && nameUnder(event);
+    if (under) goToDefinition(under.name, under.row).catch(report);
+  });
+  define.onclick = () => {
+    const name = getSelection()?.toString().trim();
+    if (name && selected) goToDefinition(name, selected.start).catch(report);
+  };
+  define.onmousedown = (event) => event.preventDefault(); // Or the selection would go.
+  const showJump = (event: KeyboardEvent) => code.classList.toggle("jumping", wantsJump(event));
+  addEventListener("keydown", (event) => {
+    showJump(event);
+    const back = onMac ? event.metaKey && event.key === "[" : event.altKey && event.key === "ArrowLeft";
+    if (!back || document.querySelector("dialog[open]")) return;
+    event.preventDefault();
+    $("back").click();
+  });
+  addEventListener("keyup", showJump);
+  addEventListener("blur", () => code.classList.remove("jumping"));
+}
+
 export function connectCode() {
-  explain.onclick = askAbout;
+  connectJumps();
+  $("explain").onclick = askAbout;
   $("back").onclick = () => {
     const last = visited.pop();
     if (last) api.readFile(last.path).then((file) => show(file, last.start, last.end, false)).catch(report);
@@ -303,7 +372,7 @@ export function connectCode() {
     row(next)?.scrollIntoView({ block: "center" });
   };
   code.addEventListener("mousedown", (event) => {
-    explain.hidden = true;
+    offer.hidden = true;
     const target = event.target as HTMLElement;
     if (event.button !== 0 || !target.matches(".row > b")) return;
     event.preventDefault();
@@ -316,14 +385,16 @@ export function connectCode() {
     addEventListener("mouseup", () => removeEventListener("mousemove", move), { once: true });
   });
   addEventListener("mouseup", (event) => {
-    if (event.button !== 0 || event.target === explain) return;
+    if (event.button !== 0 || offer.contains(event.target as Node)) return;
     const onNumber = event.target instanceof HTMLElement && event.target.matches(".row > b");
     // The browser clears an old selection only after this event.
     setTimeout(() => {
       if (!onNumber && !readSelection()) return;
-      explain.hidden = false;
-      explain.style.left = `${Math.min(event.clientX + 8, innerWidth - 100)}px`;
-      explain.style.top = `${Math.min(event.clientY + 12, innerHeight - 44)}px`;
+      const name = getSelection()?.toString().trim() ?? "";
+      define.hidden = nameAt(name, 0) !== name || !name;
+      offer.hidden = false;
+      offer.style.left = `${Math.min(event.clientX + 8, innerWidth - (define.hidden ? 100 : 230))}px`;
+      offer.style.top = `${Math.min(event.clientY + 12, innerHeight - 44)}px`;
     });
   });
   code.addEventListener("contextmenu", (event) => {

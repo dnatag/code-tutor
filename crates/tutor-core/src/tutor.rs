@@ -31,6 +31,7 @@ use crate::acp::{Agent, OnProgress, Progress, Workplace};
 use crate::answer::Answer;
 use crate::change::Change;
 use crate::course::{self, FIRST_LESSON, Planned};
+use crate::definitions::Definition;
 use crate::store::{SaveFile, Saved, Talk};
 use crate::{
     AgentKind, ChangeInfo, Error, Lesson, Lines, Message, Project, Question, Result, SourceFile, Speaker, Store,
@@ -381,6 +382,13 @@ impl Tutor {
         let project = self.shared.project.clone();
         let listing = tokio::task::spawn_blocking(move || project.files());
         listing.await.expect("listing files does not panic")
+    }
+
+    /// Where a name in the file `from` is defined, the likeliest place first.
+    pub async fn definitions(&self, name: &str, from: &str) -> Vec<Definition> {
+        let (project, name, from) = (self.shared.project.clone(), name.to_owned(), from.to_owned());
+        let search = tokio::task::spawn_blocking(move || project.definitions(&name, &from));
+        search.await.expect("looking for definitions does not panic")
     }
 
     pub async fn read(&self, path: &str) -> Result<SourceFile> {

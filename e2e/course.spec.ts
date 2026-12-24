@@ -166,6 +166,30 @@ describe("a course", () => {
     await reopen();
   });
 
+  it("goes to a definition and back", async () => {
+    // Line 6 calls `add`, which line 1 defines. The driver can't hold a key while it clicks.
+    await browser.execute(() => {
+      const call = [...document.querySelectorAll('[data-line="6"] code span')].find((it) => it.textContent!.trim() === "add")!;
+      const { left, top, height } = call.getBoundingClientRect();
+      const [clientX, clientY] = [left + 4, top + height / 2];
+      call.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX, clientY, metaKey: true, ctrlKey: true }));
+    });
+    await expect($(".row.marked")).toHaveAttribute("data-line", "1");
+    await $("#back").click();
+    await expect($(".row.marked")).toHaveAttribute("data-line", "6");
+    // By selecting the name.
+    await browser.execute(() => {
+      const call = [...document.querySelectorAll('[data-line="6"] code span')].find((it) => it.textContent!.trim() === "add")!;
+      getSelection()!.selectAllChildren(call);
+      const { left: clientX, top: clientY } = call.getBoundingClientRect();
+      call.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, clientX, clientY }));
+    });
+    await expect($("#define")).toBeDisplayed();
+    await browser.saveScreenshot("e2e/output/define.png");
+    await $("#define").click();
+    await expect($(".row.marked")).toHaveAttribute("data-line", "1");
+  });
+
   it("shows lines as a diagram", async () => {
     await $('[data-line="1"] b').click();
     await $("#explain").click();

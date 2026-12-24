@@ -9,6 +9,7 @@ mod answer;
 mod background;
 mod change;
 mod course;
+mod definitions;
 mod diagram;
 mod environment;
 mod error;
@@ -24,6 +25,7 @@ pub use change::{
     ChangeInfo, ChangeLesson, ChangeList, Changes, FileChange, FileInChange, FoundChange, LeftOut, Numbers, Source,
 };
 pub use course::{Lesson, Progress};
+pub use definitions::Definition;
 pub use diagram::{Arrow, BoxState, Diagram, DiagramBox, Flowchart, Part, Sequence, Step};
 pub use environment::shell_path;
 pub use error::{Error, Result};
