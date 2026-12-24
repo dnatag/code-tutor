@@ -9,6 +9,7 @@
 //! - `Teach me lesson 2: …` answers with a lesson of that name.
 //! - `add a lesson` makes it a course of three lessons, and `make it long` one of five.
 //! - `Show these lines as a diagram, …` answers with a sequence diagram.
+//! - `draw it` does too, if the message says how the app wants diagrams.
 //! - `echo` answers with the whole prompt, to show what an agent is told.
 //! - `wait` answers only when it is cancelled.
 //! - `stop halfway` begins a new list of lessons, and ends only when it is cancelled.
@@ -167,6 +168,9 @@ fn main() -> io::Result<()> {
                     "Plan the rest of the course." => say(session, PLAN)?,
                     "add a lesson" => say(session, MORE)?,
                     "turn it around" => say(session, TURNED)?,
+                    // Without the app's note about diagrams, agents draw with characters.
+                    "draw it" if prompt.contains("`mermaid`") => say(session, SEQUENCE)?,
+                    "draw it" => say(session, "```\n+-----+\n| add |\n+-----+\n```")?,
                     "make it long" => say(session, LONG)?,
                     "Teach me this change." => {
                         let bad = has("--bad-diagram") || has("--hopeless-diagram");

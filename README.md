@@ -33,7 +33,9 @@ An agent can be wrong about your code, so each lesson is checked while you read.
 
 The round arrow at the top writes the open lesson, or the whole course, again from the code as it is now. The old version goes only when the new one is complete. Your questions about the code stay, unless you start the whole course again.
 
-Select lines in the code and click **Explain** to ask about them. Type a question, or choose **Summarize**, **Line by line** or **Diagram**. The answer appears under the lines and moves with them when the file changes. If the lines themselves have changed, it says so. The lessons written after that know what you asked. In a diagram, click a box or a step to go to its line.
+Select lines in the code and click **Explain** to ask about them. Type a question, or choose **Summarize**, **Line by line** or **Diagram**. The answer appears under the lines and moves with them when the file changes. If the lines themselves have changed, it says so. The lessons written after that know what you asked. In a diagram, click a box or a step to go to its line. In the chat, ask for a diagram in your own words.
+
+The map beside the code shows the whole file in small, with the numbers of the lesson's steps and a **?** for each of your questions. Click one to go there, or drag along the map to scroll.
 
 To see where a name in the code is defined, ⌘-click it (Ctrl-click on Linux and Windows), or double-click it and choose **Go to definition**. When several places define that name, you get a list. The arrow above the code, or ⌘[ (Alt+← on Linux and Windows), goes back to the line you came from. Both keys are shown below the code. This goes by names and not by types, so it needs nothing installed, but it doesn't find what a library defines.
 
@@ -45,7 +47,7 @@ The button under the message box says who answers: the agent, its model and how 
 
 The app opens with your courses. The one you used last is at the top, to go on where you stopped. Search by project, folder or lesson, or show only those in progress or finished. **Courses** brings you back here from a lesson.
 
-The bin removes a course, with its lessons, chats, notes and your questions about the code. The project itself is never touched. **Undo** brings it back until you open a project or close the app. When you have moved a project, its course says that the folder is gone, and lets you point to the new one.
+The bin removes a course, with its lessons, chats, notes and your questions about the code. The project itself is never touched. **Undo** brings back what you removed, the last course first, until you open a project or close the app. When you have moved a project, its course says that the folder is gone, and lets you point to the new one.
 
 ## Learn what changed
 

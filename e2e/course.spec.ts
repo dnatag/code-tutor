@@ -231,6 +231,34 @@ describe("a course", () => {
     await expect($(".row.marked")).toHaveAttribute("data-line", "3");
   });
 
+  it("draws a diagram in the chat", async () => {
+    await $("#reply").setValue("draw it");
+    await $("#say .send").click();
+    await expect($$("#talk .step")).toBeElementsArrayOfSize(10);
+    await browser.saveScreenshot("e2e/output/chat-diagram.png");
+  });
+
+  it("shows the steps and questions on a map of the file", async () => {
+    const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
+    const before = readFileSync(file, "utf8");
+    writeFileSync(file, `${before}\n${readFileSync("crates/tutor-core/src/diagram.rs", "utf8")}`);
+    await $("#talk a.file").click();
+    await expect($("#map .step")).toHaveText("1");
+    await expect($$("#map .question")).toBeElementsArrayOfSize(3);
+    await $$("#map .question")[2]!.click();
+    await expect($(".row.marked")).toHaveAttribute("data-line", "7");
+    await $("#map-shape").click(); // The middle of the file.
+    await browser.waitUntil(() => browser.execute(() => document.querySelector("#code")!.scrollTop > 1000));
+    await browser.waitUntil(() => browser.execute(() => parseFloat(document.querySelector<HTMLElement>("#map-view")!.style.top) > 100));
+    await browser.saveScreenshot("e2e/output/map-middle.png");
+    await $("#map .step").click();
+    await expect($(".row.marked")).toHaveAttribute("data-line", "2");
+    await browser.saveScreenshot("e2e/output/map.png");
+    await lookAt("map");
+    writeFileSync(file, before);
+    await $("#talk a.file").click();
+  });
+
   it("writes the lesson again", async () => {
     await $("#rebuild").click();
     await expect($("#rebuild-lesson b")).toHaveText("Lesson 1: What does add do?");

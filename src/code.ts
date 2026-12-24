@@ -7,6 +7,7 @@ import { $, make, report, sendOnEnter } from "./dom";
 import { highlight } from "./highlight";
 import { currentWaypoint, goTo, waypointsIn } from "./journey";
 import type { Place } from "./links";
+import { connectMap, drawMap, drawMarks, type Mark } from "./minimap";
 import { pick } from "./picker";
 
 const code = $("code");
@@ -17,6 +18,8 @@ const visited: { path: string; start: number; end: number; line: number }[] = []
 let threads: Thread[] = [];
 /** The questions under the file that is open. */
 let questions: ConversationView[] = [];
+/** Where they are, for the map. */
+let asked: { start: number; end: number; text: string; holder: HTMLElement }[] = [];
 let current: SourceFile | null = null;
 /** The marked rows, counted from 1. They are the lines of the file, unless it has removed lines between them. */
 let selected: { start: number; end: number } | null = null;
@@ -49,10 +52,15 @@ export function rangeName(start: number, end: number, numbers: Numbers[] | null)
 /** The row with a line of the new version. A removed file only has old lines. */
 export function rowOf(line: number, numbers: Numbers[] | null) {
   if (!numbers) return line;
-  const removed = numbers.every((row) => row.new === null);
-  const at = numbers.findIndex((row) => (removed ? row.old : row.new) === line);
-  // The file is shorter than the link says.
-  return (at < 0 ? numbers.findLastIndex((row) => removed || row.new !== null) : at) + 1;
+  // The last one when the file is shorter than the link says.
+  return exactRowOf(line, numbers) || numbers.findLastIndex((row) => row.new !== null || isRemoved(numbers)) + 1;
+}
+const isRemoved = (numbers: Numbers[]) => numbers.every((row) => row.new === null);
+/** The same, but 0 when a change has no such line. */
+export function exactRowOf(line: number, numbers: Numbers[] | null) {
+  if (!numbers) return line;
+  const removed = isRemoved(numbers);
+  return numbers.findIndex((row) => (removed ? row.old : row.new) === line) + 1;
 }
 
 /** Whether old and new lines stand together. A file that is entirely new reads like any other. */
@@ -95,6 +103,7 @@ async function show(file: SourceFile, start: number, end: number, remember = tru
   drawTrail();
   for (const question of questions) question.close();
   questions = [];
+  asked = [];
   current = file;
   offer.hidden = true;
   showName(file.path);
@@ -122,6 +131,7 @@ async function show(file: SourceFile, start: number, end: number, remember = tru
     rows.append(node);
   });
   code.replaceChildren(rows);
+  drawMap(file.lines, diff ? file.numbers!.map(signOf) : null);
   drawWaypoints();
   code.scrollLeft = 0;
   if (file.lines.length === 0) return;
@@ -146,24 +156,53 @@ function drawTrail() {
 
 /** Puts the numbers of the lesson's steps beside their lines. */
 export function drawWaypoints() {
-  for (const old of code.querySelectorAll(".waypoint")) old.remove();
   if (!current) return;
+  const focused = document.activeElement?.closest<HTMLElement>("#code .waypoint")?.textContent;
+  for (const old of code.querySelectorAll(".waypoint")) old.remove();
   const { path, numbers } = current;
   for (const { number, place } of waypointsIn(path)) {
-    const at = row(rowOf(place.line, numbers))?.querySelector("b");
+    const at = row(exactRowOf(place.line, numbers))?.querySelector("b");
     if (!at) continue; // The file is shorter than the link says.
     const button = make("button", "waypoint", String(number));
     button.classList.toggle("here", number === currentWaypoint());
     button.setAttribute("aria-label", `Step ${number} of the lesson`);
-    button.onclick = () => {
-      mark(rowOf(place.line, numbers), rowOf(place.end, numbers));
-      goTo(number);
-      document.querySelector(`.journey > [data-waypoint="${number}"]`)?.scrollIntoView({ block: "nearest" });
-    };
+    button.onclick = () => showStep(number, place);
     const others = at.querySelectorAll(".waypoint").length;
     button.style.setProperty("--others", String(others));
     at.append(button);
+    if (focused === button.textContent) button.focus({ preventScroll: true });
   }
+  drawPlaces();
+}
+
+/** Marks the lines of a step, and shows it in the lesson. */
+function showStep(number: number, place: Place) {
+  mark(rowOf(place.line, current!.numbers), rowOf(place.end, current!.numbers));
+  goTo(number);
+  document.querySelector(`.journey > [data-waypoint="${number}"]`)?.scrollIntoView({ block: "nearest" });
+}
+
+/** Shows the steps and the questions of this file on the map. */
+function drawPlaces() {
+  const { path, numbers, lines } = current!;
+  const steps = waypointsIn(path).flatMap(({ number, place }): Mark[] => {
+    const at = exactRowOf(place.line, numbers);
+    if (at < 1 || at > lines.length) return [];
+    const go = () => {
+      showStep(number, place);
+      row(at)?.scrollIntoView({ block: "center" });
+    };
+    const label = `Step ${number} of the lesson`;
+    return [{ row: at, kind: "step", text: String(number), label, here: number === currentWaypoint(), go }];
+  });
+  const theirs = asked.map(({ start, end, text }): Mark => {
+    const go = () => {
+      mark(start, end);
+      row(start)?.scrollIntoView({ block: "center" });
+    };
+    return { row: start, kind: "question", text: "?", label: `Your question about ${text}`, here: false, go };
+  });
+  drawMarks([...steps, ...theirs]);
 }
 
 /** Puts a box under a line, after any boxes that are already there. */
@@ -211,6 +250,9 @@ function showThread({ id, lines }: Thread) {
   }
   box.append(talk, form);
   const holder = place(end, box);
+  const name = rangeName(start, end, current!.numbers);
+  asked.push({ start, end, text: name.replace(/^Line/, "line"), holder });
+  drawPlaces();
   bar.onclick = (event) => {
     if (!(event.target instanceof HTMLButtonElement)) mark(start, end);
   };
@@ -224,6 +266,8 @@ function showThread({ id, lines }: Thread) {
       threads = threads.filter((other) => other.id !== id);
       view.close();
       holder.remove();
+      asked = asked.filter((other) => other.holder !== holder);
+      drawPlaces();
     } catch (error) {
       report(error);
     }
@@ -409,6 +453,7 @@ export function connectCode() {
     mark(next, end);
     row(next)?.scrollIntoView({ block: "center" });
   };
+  connectMap();
   code.addEventListener("mousedown", (event) => {
     offer.hidden = true;
     const target = event.target as HTMLElement;

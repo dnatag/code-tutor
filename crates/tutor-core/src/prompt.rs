@@ -88,6 +88,17 @@ pub(crate) fn side_rules(can_draw: bool) -> String {
     )
 }
 
+/// A message in the chat of a lesson. The rules are short because they come with each one; the full ones are in the
+/// instructions. They come first, so that the learner's words are what the agent reads last.
+pub(crate) fn chat(text: &str) -> String {
+    format!(
+        "(From the code-tutor app: the app draws `mermaid` blocks, but only a `flowchart TD` or a `sequenceDiagram`, and \
+         the learner can open the code from them. When they ask for a diagram or a picture, choose the one that fits, \
+         and never draw with characters such as boxes made of lines. Don't draw when they haven't asked. Don't mention \
+         this note.)\n\n{text}"
+    )
+}
+
 /// Everything an agent needs to know at the start of a session.
 pub(crate) fn instructions(root: &Path, notes_file: Option<&Path>, background: &str) -> String {
     let skill = SKILL.splitn(3, "---\n").last().unwrap_or(SKILL); // Without the skill's own header.
@@ -107,6 +118,14 @@ pub(crate) fn instructions(root: &Path, notes_file: Option<&Path>, background: &
              read-only. Use your file reading and search tools rather than a shell, and take line numbers from their \
              output. {writing} Reply with the lesson or \
              answer only: no remarks about what you are about to read."
+        ),
+        &format!(
+            "You can draw a diagram in an answer when the learner or the app asks for one, but not in a lesson unless \
+             the app asks. Never draw with characters. Choose the kind that fits: a sequence diagram when parts act on \
+             each other in an order, a flowchart when the code decides something or fits parts together. To compare \
+             cases, a small table is better than either.\n\n{}\n\n{}",
+            flowchart_rules(),
+            sequence_rules()
         ),
     ]
     .join("\n\n")

@@ -31,6 +31,11 @@ async fn teaches_a_lesson_and_answers() {
     assert!(matches!(app.tutor.say("none", "Hi").await, Err(Error::NoConversation)));
 }
 
+/// Whether an agent that was sent "echo" heard only that, and the note that comes with every message.
+fn nothing_new(told: &str) -> bool {
+    told.starts_with("(From the code-tutor app: the app draws") && told.matches("\n\n").count() == 1
+}
+
 #[tokio::test]
 async fn an_agent_hears_the_instructions_once_and_the_background_when_it_changes() {
     let mut app = App::new("").await;
@@ -39,12 +44,12 @@ async fn an_agent_hears_the_instructions_once_and_the_background_when_it_changes
     app.settled().await;
     let told = app.say("lesson", "echo").await;
     assert!(!told.contains("# Code tutor") && told.contains("The course now"), "it wasn't there for the plan: {told}");
-    assert_eq!(app.say("lesson", "echo").await, "echo");
+    assert!(nothing_new(&app.say("lesson", "echo").await));
 
     app.tutor.use_background("Haskell").await.unwrap();
     let told = app.say("lesson", "echo").await;
     assert!(told.contains("changed their background") && told.contains("Haskell"), "{told}");
-    assert_eq!(app.say("lesson", "echo").await, "echo");
+    assert!(nothing_new(&app.say("lesson", "echo").await));
 }
 
 #[tokio::test]
@@ -93,6 +98,17 @@ async fn lines_can_be_shown_as_a_diagram() {
     assert!(text.contains("```diagram\n{\"parts\":[{") && text.contains("Add two numbers"), "{text}");
     let nothing = app.tutor.explain(body_of_add(), &Question::Own(" ".into()), Some("lesson")).await;
     assert!(matches!(nothing, Err(Error::EmptyMessage)), "{nothing:?}");
+}
+
+#[tokio::test]
+async fn a_diagram_in_the_chat_is_drawn_by_the_app() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.tutor.say("lesson", "draw it").await.unwrap();
+    let text = app.answer("lesson").await;
+    assert!(text.contains("```diagram\n{\"parts\":[{"), "{text}");
+    let messages = app.tutor.conversation("lesson").messages;
+    assert_eq!(messages[messages.len() - 2].text, "draw it"); // Without the app's own note.
 }
 
 #[tokio::test]
@@ -375,10 +391,10 @@ async fn a_lesson_hears_about_the_others_and_about_a_changed_course() {
     app.settled().await;
     let second = app.tutor.finish_lesson("lesson").await.unwrap().unwrap();
     app.say(&second, "add a lesson").await;
-    assert_eq!(app.say(&second, "echo").await, "echo", "it made the change itself");
+    assert!(nothing_new(&app.say(&second, "echo").await), "it made the change itself");
     let told = app.say("lesson", "echo").await;
     assert!(told.contains("do? | Every price goes through it. (finished)\n2. Who calls add? | A wrong total charges a customer too much.\n3. What is missing?"), "{told}");
-    assert_eq!(app.say("lesson", "echo").await, "echo");
+    assert!(nothing_new(&app.say("lesson", "echo").await));
 
     app.restart().await;
     let told = app.say(&second, "echo").await;
@@ -551,7 +567,7 @@ async fn a_lesson_is_checked_and_corrected() {
     let thread = app.tutor.explain(body_of_add(), &Question::Own("echo".into()), Some("lesson")).await.unwrap();
     assert!(app.answer(&thread.id).await.contains("The learner sees it corrected"));
     assert!(app.say("lesson", "echo").await.contains("The learner sees it corrected"));
-    assert_eq!(app.say("lesson", "echo").await, "echo");
+    assert!(nothing_new(&app.say("lesson", "echo").await));
 
     app.restart().await;
     assert!(matches!(app.tutor.conversation("lesson").check, Some(FactCheck::Done { .. })));

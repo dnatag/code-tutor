@@ -110,7 +110,13 @@
         <label><input id="wrap" type="checkbox" /> Wrap lines</label>
         <button id="open" type="button">Find a file <kbd id="find-key"></kbd></button>
       </header>
-      <div id="code" tabindex="0"><p class="hint">Click a file link in the lesson to open it here.<br />Then select lines and right-click to ask about them.</p></div>
+      <div id="pane">
+        <div id="code" tabindex="0"><p class="hint">Click a file link in the lesson to open it here.<br />Then select lines and right-click to ask about them.</p></div>
+        <nav id="map" aria-label="Steps and questions in this file" hidden>
+          <div id="map-shape" aria-hidden="true"><svg preserveAspectRatio="none"></svg><div id="map-view"></div></div>
+          <div id="map-marks"></div>
+        </nav>
+      </div>
       <footer id="keys"><span><kbd>Select lines</kbd> to ask about them</span><span><kbd id="jump-key"></kbd> a name to go to its definition</span><span><kbd id="back-key"></kbd> to go back</span></footer>
     </section>
     <div id="offer" hidden>

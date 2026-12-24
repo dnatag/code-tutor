@@ -18,7 +18,10 @@ export function followJourney(folder: string, changed: () => void) {
 export const currentWaypoint = () => here;
 
 /** The path as the code pane names it. Agents link with the full path. */
-const inProject = (path: string) => (path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path);
+function inProject(link: string) {
+  const path = link.replaceAll("\\", "/").replace(/^(\.\/)+/, "");
+  return path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+}
 
 /** The steps that lead into a file. */
 export const waypointsIn = (path: string) => waypoints.filter(({ place }) => inProject(place.path) === path);

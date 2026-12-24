@@ -38,8 +38,11 @@ export class ConversationView {
     const turn = ++this.refreshes;
     const next = await api.conversation(this.id);
     if (turn !== this.refreshes) return; // A newer refresh is on its way.
+    const asked = ({ messages }: Conversation) => messages.filter(({ from }) => from === "you").length;
+    // What the learner has just said comes into view, wherever they were reading.
+    const said = this.now.messages.length > 0 && asked(next) > asked(this.now);
     this.now = next;
-    this.draw();
+    this.draw(said);
   }
 
   grow(text: string, doing: string) {
@@ -48,9 +51,9 @@ export class ConversationView {
     this.draw();
   }
 
-  private draw() {
+  private draw(toEnd = false) {
     const { view, now } = this;
-    const atEnd = view.scrollHeight - view.scrollTop - view.clientHeight < 60;
+    const atEnd = toEnd || view.scrollHeight - view.scrollTop - view.clientHeight < 60;
     const nodes: HTMLElement[] = now.messages.map(({ from, text }) => (from === "you" ? make("div", "you", text) : tutorSaid(text)));
     if (now.live) {
       if (now.live.text) nodes.push(tutorSaid(now.live.text));

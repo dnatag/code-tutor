@@ -512,7 +512,7 @@ impl Tutor {
             state.check_not_paused()?;
             state.begin(id, text.to_owned())?;
             let about_lines = state.talk(id).is_some_and(|talk| talk.lines.is_some());
-            if about_lines { format!("{text}{}", prompt::side_rules(true)) } else { text.to_owned() }
+            if about_lines { format!("{text}{}", prompt::side_rules(true)) } else { prompt::chat(text) }
         };
         self.answer(id, prompt).await
     }

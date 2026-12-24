@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import page from "../index.html?raw";
 
 document.body.innerHTML = page;
-const { nameAt, rangeName, rowOf, runsOf } = await import("./code");
+const { exactRowOf, nameAt, rangeName, rowOf, runsOf } = await import("./code");
 
 const line = (old: number | null, now: number | null) => ({ old, new: now });
 // Line 2 was replaced by two lines, and line 4 was removed.
@@ -37,4 +37,10 @@ test("finds the name at a position", () => {
     "größe", "größe", "$add", "self", "a1", null,
   ]);
   expect(nameAt("", 0)).toBeNull();
+});
+
+test("a change has no row for a line that it doesn't have", () => {
+  const numbers = [{ old: 1, new: 1 }, { old: 2, new: null }, { old: null, new: 2 }];
+  expect([2, 9, 0].map((line) => exactRowOf(line, numbers))).toEqual([3, 0, 0]);
+  expect(rowOf(9, numbers)).toBe(3);
 });

@@ -99,7 +99,9 @@ async fn teaches_two_lessons() {
         lesson = tutor.finish_lesson(&id).await.unwrap();
         last = id;
     }
-    for text in ["Let me work out the question myself.", "I don't know where to begin."] {
+    for text in
+        ["Let me work out the question myself.", "I don't know where to begin.", "Can you show it as a diagram?"]
+    {
         tutor.say(&last, text).await.unwrap();
         while tutor.conversation(&last).live.is_some() {
             events.recv().await.unwrap();
