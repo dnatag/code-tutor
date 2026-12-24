@@ -333,9 +333,10 @@ const onMac = /Mac/.test(navigator.userAgent);
 const wantsJump = (event: MouseEvent | KeyboardEvent) => (onMac ? event.metaKey : event.ctrlKey);
 
 function connectJumps() {
-  const key = onMac ? "⌘" : "Ctrl+";
-  $("jump-hint").textContent = `${key}click a name in the code to go to its definition.`;
-  $("back").title += onMac ? " (⌘[)" : " (Alt+←)";
+  const backKey = onMac ? "⌘[" : "Alt+←";
+  $("jump-key").textContent = onMac ? "⌘-click" : "Ctrl-click";
+  $("back-key").textContent = backKey;
+  $("back").title += ` (${backKey})`;
   code.addEventListener("click", (event) => {
     const under = wantsJump(event) && nameUnder(event);
     if (under) goToDefinition(under.name, under.row).catch(report);

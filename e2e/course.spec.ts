@@ -171,6 +171,7 @@ describe("a course", () => {
   });
 
   it("goes to a definition and back", async () => {
+    await expect($("#keys")).toHaveText(expect.stringMatching(/-click a name to go to its definition.*to go back/s));
     // Line 6 calls `add`, which line 1 defines. The driver can't hold a key while it clicks.
     await browser.execute(() => {
       const call = [...document.querySelectorAll('[data-line="6"] code span')].find((it) => it.textContent!.trim() === "add")!;
