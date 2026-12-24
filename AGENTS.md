@@ -43,7 +43,7 @@ Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NO
 - A question keeps the nearest lines around its own, and `src/anchor.ts` finds its place again each time the file is opened. Nothing about the new place is saved, so mistakes can't add up. When the place isn't certain, the page says that the code has changed: an answer under the wrong lines is worse than a warning.
 - A new lesson hears what the learner asked about lines, without the answers. A lesson that was already written ahead doesn't, so questions reach the one after it.
 - The learner decides when a lesson is finished, with the button for the next one.
-- The app keeps its own transcript, because agents differ in what they can reopen. A side question forks the lesson when the agent supports it; otherwise it gets the transcript.
+- The app keeps its own transcript, because agents differ in what they can reopen. A side question forks the lesson when the agent supports it; otherwise it gets the transcript. A transcript that is too long loses the middle: the lessons stay, then the newest messages, and the agent is told where something is missing.
 - The sandbox enforces read-only, because agents don't all ask before writing.
 - The learner says what they know; never assume a language. It is one file for all projects, `~/.code-tutor/background.txt`, so the skill can read it without the app. A session already under way is told when it changes.
 - The look is the project's own: a printout on banded paper, with a marker for the lines asked about. Don't copy another app's styles.

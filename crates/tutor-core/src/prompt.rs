@@ -14,6 +14,9 @@ use crate::tutor::Correction;
 const SKILL: &str = include_str!("../../../skill/SKILL.md");
 const EXAMPLE: &str = include_str!("../../../skill/example.md");
 const MAX_HISTORY: usize = 40_000;
+/// So that one long message, such as a pasted log, can't take the place of everything else.
+const MAX_MESSAGE: usize = 10_000;
+const GAP: &str = "(Some of the conversation is left out here, because it is long.)";
 const MAX_QUESTIONS: usize = 40;
 const MAX_QUESTION: usize = 300;
 const UNKNOWN_BACKGROUND: &str =
@@ -372,18 +375,42 @@ fn known(background: &str) -> &str {
     if background.is_empty() { UNKNOWN_BACKGROUND } else { background }
 }
 
-/// The end of a conversation, for an agent that wasn't there.
-pub(crate) fn history(messages: &[Message]) -> String {
-    let said = messages.iter().map(|message| {
-        let speaker = match message.from {
-            Speaker::You => "LEARNER",
-            Speaker::Tutor => "TUTOR",
-        };
-        format!("{speaker}:\n{}", message.text)
-    });
-    let all = said.collect::<Vec<_>>().join("\n\n");
-    let start = all.ceil_char_boundary(all.len().saturating_sub(MAX_HISTORY));
-    all[start..].to_owned()
+/// What was said in some conversations, for an agent that wasn't there. Each begins with a request and its answer, such
+/// as a lesson. Those stay when there isn't room for everything, and then the newest messages.
+pub(crate) fn history(talks: &[&[Message]]) -> String {
+    let said: Vec<(bool, String)> = talks
+        .iter()
+        .flat_map(|messages| messages.iter().enumerate().map(|(at, message)| (at < 2, said(message))))
+        .collect();
+    let mut kept = vec![false; said.len()];
+    let mut room = MAX_HISTORY;
+    for opening in [true, false] {
+        for (at, (_, text)) in said.iter().enumerate().rev().filter(|(_, (is_opening, _))| *is_opening == opening) {
+            let Some(left) = room.checked_sub(text.len()) else { break };
+            (room, kept[at]) = (left, true);
+        }
+    }
+    let mut parts = Vec::new();
+    for ((_, text), kept) in said.iter().zip(kept) {
+        if kept {
+            parts.push(text.as_str());
+        } else if parts.last() != Some(&GAP) {
+            parts.push(GAP);
+        }
+    }
+    parts.join("\n\n")
+}
+
+fn said(message: &Message) -> String {
+    let speaker = match message.from {
+        Speaker::You => "LEARNER",
+        Speaker::Tutor => "TUTOR",
+    };
+    let text = &message.text;
+    if text.len() <= MAX_MESSAGE {
+        return format!("{speaker}:\n{text}");
+    }
+    format!("{speaker}:\n{}\n\n(The rest of this message is left out.)", &text[..text.floor_char_boundary(MAX_MESSAGE)])
 }
 
 /// What the learner asked about lines of code, for a lesson. None when they haven't asked anything.
@@ -504,9 +531,28 @@ mod tests {
     }
 
     #[test]
-    fn a_long_history_keeps_its_end() {
-        let messages = [Message { from: Speaker::Tutor, text: "é".repeat(MAX_HISTORY) }];
-        assert!(history(&messages).len() <= MAX_HISTORY);
-        assert_eq!(history(&[Message { from: Speaker::You, text: "Hi".into() }]), "LEARNER:\nHi");
+    fn a_long_history_keeps_the_lessons_and_the_newest_messages() {
+        let you = |text: String| Message { from: Speaker::You, text };
+        assert_eq!(history(&[&[you("Hi".into())], &[you("Ho".into())]]), "LEARNER:\nHi\n\nLEARNER:\nHo");
+
+        let chat = |name: &str| -> Vec<Message> {
+            (0..60).map(|number| you(format!("{name}{number}. {}", "word ".repeat(200)))).collect()
+        };
+        let (first, second) = (chat("a"), chat("b"));
+        let text = history(&[&first, &second]);
+        for kept in ["a0.", "a1.", "b0.", "b1.", "b59.", "b30."] {
+            assert!(text.contains(kept), "{kept} is missing");
+        }
+        assert!(!text.contains("a2.") && !text.contains("a59.") && !text.contains("b2."));
+        assert_eq!(text.matches(GAP).count(), 2);
+        assert!(text.len() < MAX_HISTORY + 1000);
+    }
+
+    #[test]
+    fn a_long_message_leaves_room_for_the_others() {
+        let message = |text: &str| Message { from: Speaker::You, text: text.into() };
+        let text = history(&[&[message("Teach me."), message("é".repeat(MAX_HISTORY).as_str()), message("And then?")]]);
+        assert!(text.starts_with("LEARNER:\nTeach me.") && text.ends_with("And then?"));
+        assert!(text.contains("The rest of this message") && text.len() < MAX_MESSAGE + 200);
     }
 }

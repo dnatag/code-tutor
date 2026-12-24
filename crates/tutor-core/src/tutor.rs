@@ -820,8 +820,8 @@ impl Shared {
         if state.one_lesson {
             parts.push(prompt::about_change(root));
         }
-        let others: Vec<Message> = if talk.lines.is_some() {
-            state.lesson_of(talk).map(|lesson| lesson.messages.clone()).unwrap_or_default()
+        let others: Vec<&[Message]> = if talk.lines.is_some() {
+            state.lesson_of(talk).map(|lesson| lesson.messages.as_slice()).into_iter().collect()
         } else {
             if state.one_lesson {
                 parts.push(prompt::change_rules());
@@ -829,9 +829,9 @@ impl Shared {
                 parts.push(prompt::course_rules(&state.saved.course));
             }
             let lessons = state.saved.talks.iter().filter(|other| other.lines.is_none() && other.id != talk.id);
-            lessons.flat_map(|lesson| lesson.messages.clone()).collect()
+            lessons.map(|lesson| lesson.messages.as_slice()).collect()
         };
-        if !others.is_empty() {
+        if others.iter().any(|messages| !messages.is_empty()) {
             let title = if talk.lines.is_some() { "The lesson they are reading" } else { "The other lessons so far" };
             parts.push(format!("{title}:\n\n{}", prompt::history(&others)));
         }
@@ -840,7 +840,7 @@ impl Shared {
         }
         let earlier = talk.messages.split_last().map(|(_, earlier)| earlier).unwrap_or_default();
         if !earlier.is_empty() {
-            parts.push(format!("This conversation so far:\n\n{}", prompt::history(earlier)));
+            parts.push(format!("This conversation so far:\n\n{}", prompt::history(&[earlier])));
             parts.extend(talk.lines.as_ref().map(|lines| prompt::about_lines(root, lines)));
         }
         parts.push(if state.is_ahead(&talk.id) { text.to_owned() } else { format!("The learner now says:\n\n{text}") });
