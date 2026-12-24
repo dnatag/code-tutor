@@ -54,7 +54,7 @@ This is optional. The app reads `~/.code-tutor-app/agents.toml` each time you op
 ```toml
 default = "claude"      # teaches projects you haven't started yet
 hide = ["pi", "omp"]
-frontier = ["opus", "astra", "neon"]    # models that need no help; this is the default
+frontier = ["opus", "fable", "astra", "neon"]    # models that need no help; this is the default
 
 [[agent]]               # another agent that speaks the protocol
 id = "goose"

@@ -60,7 +60,7 @@ pub struct Frontier(Vec<Vec<String>>);
 
 impl Default for Frontier {
     fn default() -> Self {
-        Self(["opus", "astra", "neon"].map(words).into())
+        Self(["opus", "fable", "astra", "neon"].map(words).into())
     }
 }
 
@@ -281,8 +281,14 @@ mod tests {
     #[test]
     fn knows_a_frontier_model_however_an_agent_writes_it() {
         let frontier = Frontier::default();
-        for model in ["opus", "Opus 5.6", "us.anthropic.claude-opus-5-6", "openai/gpt-6.3-astra:batch", "Gemini 4 Neon"]
-        {
+        for model in [
+            "opus",
+            "Opus 5.6",
+            "us.anthropic.claude-opus-5-6",
+            "openai/gpt-6.3-astra:batch",
+            "Gemini 4 Neon",
+            "Fable 5.2",
+        ] {
             assert!(frontier.includes(model), "{model}");
         }
         for model in ["opencode-go/deepseek-v4.1-flash", "Sonnet 5.6", "default", "neonate-2", ""] {
