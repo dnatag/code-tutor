@@ -19,6 +19,7 @@ describe("a change", () => {
     // Starts at once, because the learner's background is known. Without protection, they must agree first.
     if (process.platform !== "darwin") {
       await expect($("#welcome-title")).toHaveText("Learn what changed");
+      await expect($("#knows [aria-label=Python]")).toExist(); // The form is there, so the button stays where it is.
       await $("#start").click();
     }
     await expect($("#talk h1")).toHaveText("What happens to a large sum?");

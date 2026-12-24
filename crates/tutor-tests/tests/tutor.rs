@@ -257,9 +257,6 @@ async fn the_first_lesson_comes_before_the_course_and_the_next_one_is_written_ah
         let mut app = App::new(options).await;
         let first = app.start().await;
         assert!(!first.contains("course"), "the block with the course is taken out: {first}");
-        assert!(app.tutor.overview().planning, "planning begins as soon as the first lesson is there");
-        assert_eq!(titles(&app), ["What does add do?"]);
-
         app.settled().await;
         assert_eq!(titles(&app), ["What does add do?", "Who calls add?"]);
         assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
@@ -267,6 +264,14 @@ async fn the_first_lesson_comes_before_the_course_and_the_next_one_is_written_ah
         app.restart().await;
         assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
     }
+}
+
+#[tokio::test]
+async fn planning_begins_as_soon_as_the_first_lesson_is_there() {
+    let mut app = App::new("--held-plan").await; // Otherwise it can be over before anybody looks.
+    app.start().await;
+    assert!(app.tutor.overview().planning);
+    assert_eq!(titles(&app), ["What does add do?"]);
 }
 
 #[tokio::test]
