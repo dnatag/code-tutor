@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
+import { reload } from "./page";
 
 // Runs after course.spec.ts, without a project on the command line.
 const agents = (text: string) => {
@@ -11,7 +12,7 @@ const agents = (text: string) => {
 
 describe("the home page", () => {
   it("offers the projects that have lessons", async () => {
-    await browser.refresh(); // Both apps start before the first test, when there were no lessons yet.
+    await reload(); // Both apps start before the first test, when there were no lessons yet.
     await expect($("#open-folder")).toBeDisplayed();
     await expect($("#recent button")).toHaveText(expect.stringContaining("shop"));
     await expect($("#lesson")).not.toBeDisplayed();

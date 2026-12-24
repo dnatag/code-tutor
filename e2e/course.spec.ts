@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, $$, browser, expect } from "@wdio/globals";
+import { reload } from "./page";
 
 describe("a course", () => {
   it("asks what the learner knows and starts lesson 1", async () => {
@@ -137,7 +138,7 @@ describe("a course", () => {
   });
 
   it("keeps everything when the page is opened again", async () => {
-    await browser.refresh();
+    await reload();
     await expect($("#talk h1")).toHaveText("Lesson 1: What does add do?"); // The lesson that was open.
     await $("#talk a.file").click();
     await expect($$(".thread .you")).toHaveText(["Why fold?", "Why a brace?"]);
@@ -148,7 +149,7 @@ describe("a course", () => {
     const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
     const before = readFileSync(file, "utf8");
     const reopen = async () => {
-      await browser.refresh();
+      await reload();
       await $("#talk a.file").click();
       await expect($$(".thread .you")).toBeElementsArrayOfSize(2);
     };
