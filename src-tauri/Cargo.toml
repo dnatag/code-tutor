@@ -28,5 +28,9 @@ tauri-plugin-wdio-webdriver = { version = "2", optional = true }
 tokio.workspace = true
 tutor-core.workspace = true
 
+[dev-dependencies]
+tauri = { version = "2.13", features = ["test"] }
+tempfile.workspace = true
+
 [lints]
 workspace = true

@@ -669,6 +669,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-wdio",
  "tauri-plugin-wdio-webdriver",
+ "tempfile",
  "tokio",
  "tutor-core",
 ]

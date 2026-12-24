@@ -1,7 +1,7 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Runtime};
 use tokio::sync::{Mutex, OnceCell};
 use tutor_core::{
     AgentConfig, Changes, Course, Error, Library, Profile, Project, Result, Settings, Store, Tutor, installed_agents,
@@ -29,7 +29,14 @@ enum Opened {
     /// The page hasn't asked yet. Holds the folder given on the command line.
     Requested(PathBuf),
     Nothing,
-    Project(Tutor),
+    Project(Tutor, Place),
+}
+
+/// A project, and where its lessons are saved.
+#[derive(Clone)]
+struct Place {
+    project: Project,
+    store: Store,
 }
 
 /// A folder from the environment, so that tests stay away from the learner's own lessons.
@@ -55,29 +62,30 @@ impl Desktop {
     }
 
     /// The open project. Opens the one from the command line the first time.
-    pub async fn opened(&self, app: &AppHandle) -> Result<Option<Tutor>> {
+    pub async fn opened<R: Runtime>(&self, app: &AppHandle<R>) -> Result<Option<Tutor>> {
         let mut open = self.open.lock().await;
         match std::mem::replace(&mut *open, Opened::Nothing) {
             Opened::Nothing => Ok(None),
             Opened::Requested(path) => {
-                let tutor = self.tutor_for(app, Project::open(&path)?, self.store.clone()).await?;
-                *open = Opened::Project(tutor.clone());
+                let place = self.place(&path)?;
+                let tutor = self.tutor_for(app, place.clone()).await?;
+                *open = Opened::Project(tutor.clone(), place);
                 Ok(Some(tutor))
             }
-            Opened::Project(tutor) => {
-                *open = Opened::Project(tutor.clone());
+            Opened::Project(tutor, place) => {
+                *open = Opened::Project(tutor.clone(), place);
                 Ok(Some(tutor))
             }
         }
     }
 
-    pub async fn tutor(&self, app: &AppHandle) -> Result<Tutor> {
+    pub async fn tutor<R: Runtime>(&self, app: &AppHandle<R>) -> Result<Tutor> {
         self.opened(app).await?.ok_or(Error::NoProject)
     }
 
     /// Opens a project in place of the current one, which stays open if this fails.
-    pub async fn open(&self, app: &AppHandle, path: &Path) -> Result<()> {
-        self.replace(app, Project::open(path)?, self.store.clone()).await
+    pub async fn open<R: Runtime>(&self, app: &AppHandle<R>, path: &Path) -> Result<()> {
+        self.replace(app, self.place(path)?).await
     }
 
     /// Closes the project and leaves nothing open.
@@ -103,11 +111,12 @@ impl Desktop {
     }
 
     /// Continues a course in the folder where its project is now, and opens it.
-    pub async fn move_course(&self, app: &AppHandle, from: &Path, to: &Path) -> Result<()> {
+    pub async fn move_course<R: Runtime>(&self, app: &AppHandle<R>, from: &Path, to: &Path) -> Result<()> {
         let mut open = self.open.lock().await;
         close(&mut open).await?;
         self.library.move_course(from, to).await?;
-        *open = Opened::Project(self.tutor_for(app, Project::open(to)?, self.store.clone()).await?);
+        let place = self.place(to)?;
+        *open = Opened::Project(self.tutor_for(app, place.clone()).await?, place);
         Ok(())
     }
 
@@ -119,15 +128,15 @@ impl Desktop {
     /// Saves what the learner knows, and tells the open project if there is one.
     pub async fn use_profile(&self, profile: &Profile) -> Result<Profile> {
         match &*self.open.lock().await {
-            Opened::Project(tutor) => tutor.use_profile(profile).await,
+            Opened::Project(tutor, _) => tutor.use_profile(profile).await,
             Opened::Requested(_) | Opened::Nothing => self.library.use_profile(profile).await,
         }
     }
 
     /// Opens the lesson about a frozen change in place of the project.
-    pub async fn open_change(&self, app: &AppHandle, id: &str) -> Result<()> {
+    pub async fn open_change<R: Runtime>(&self, app: &AppHandle<R>, id: &str) -> Result<()> {
         let (project, store) = self.changes().await.open(id).await?;
-        self.replace(app, project, store).await
+        self.replace(app, Place { project, store }).await
     }
 
     pub async fn changes(&self) -> Changes {
@@ -138,19 +147,36 @@ impl Desktop {
         self.search_path.get_or_init(shell_path).await
     }
 
-    async fn replace(&self, app: &AppHandle, project: Project, store: Store) -> Result<()> {
+    /// A folder with its lessons in the usual place.
+    fn place(&self, path: &Path) -> Result<Place> {
+        Ok(Place { project: Project::open(path)?, store: self.store.clone() })
+    }
+
+    async fn replace<R: Runtime>(&self, app: &AppHandle<R>, place: Place) -> Result<()> {
         let mut open = self.open.lock().await;
+        let before = match &*open {
+            Opened::Project(_, place) => Some(place.clone()),
+            Opened::Requested(_) | Opened::Nothing => None,
+        };
         // Closed first, because it may be the same project, whose lessons must be saved before they are read.
-        if let Opened::Project(tutor) = &*open {
-            tutor.close().await?;
-        }
-        *open = Opened::Project(self.tutor_for(app, project, store).await?);
-        Ok(())
+        close(&mut open).await?;
+        let opened = self.tutor_for(app, place.clone()).await;
+        let (tutor, place, result) = match (opened, before) {
+            (Ok(tutor), _) => (tutor, place, Ok(())),
+            // The page still shows this one. A closed tutor would take messages and never save them.
+            (Err(error), Some(before)) => match self.tutor_for(app, before.clone()).await {
+                Ok(tutor) => (tutor, before, Err(error)),
+                Err(_) => return Err(error),
+            },
+            (Err(error), None) => return Err(error),
+        };
+        *open = Opened::Project(tutor, place);
+        result
     }
 
     pub async fn close(&self) {
         let open = self.open.lock().await;
-        if let Opened::Project(tutor) = &*open
+        if let Opened::Project(tutor, _) = &*open
             && let Err(error) = tutor.close().await
         {
             eprintln!("{error}"); // The window has gone, so there is nowhere else to say it.
@@ -160,7 +186,7 @@ impl Desktop {
         }
     }
 
-    async fn tutor_for(&self, app: &AppHandle, project: Project, store: Store) -> Result<Tutor> {
+    async fn tutor_for<R: Runtime>(&self, app: &AppHandle<R>, Place { project, store }: Place) -> Result<Tutor> {
         let search_path = self.search_path().await;
         let custom = env::var("CODE_TUTOR_AGENT").ok();
         // Read for every project that is opened, so a change to the file doesn't need a restart.
@@ -189,9 +215,113 @@ impl Desktop {
 
 /// Closes the project, if there is one. When that fails, it stays open.
 async fn close(open: &mut Opened) -> Result<()> {
-    if let Opened::Project(tutor) = open {
+    if let Opened::Project(tutor, _) = open {
         tutor.close().await?;
     }
     *open = Opened::Nothing;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use tauri::test::{MockRuntime, mock_app};
+    use tempfile::TempDir;
+    use tutor_core::Aim;
+
+    use super::*;
+
+    /// The app in a temporary folder, with projects that have a course without lessons.
+    async fn desktop(projects: &[&str]) -> (TempDir, Desktop, AppHandle<MockRuntime>) {
+        let folder = tempfile::tempdir().unwrap();
+        let state = folder.path().join("state");
+        fs::create_dir(&state).unwrap();
+        // Its command never runs, but without any agent no project opens.
+        fs::write(state.join("agents.toml"), "[[agent]]\nid = 'mine'\nname = 'Mine'\ncommand = ['mine']\n").unwrap();
+        let store = Store::new(state.clone());
+        let notes = folder.path().join("notes");
+        let desktop = Desktop {
+            agents: state.join("agents.toml"),
+            changes: state.join("changes"),
+            library: Library::new(store.clone(), notes.clone()),
+            store,
+            notes,
+            search_path: OnceCell::new_with(Some(String::new())),
+            open: Mutex::new(Opened::Nothing),
+        };
+        let app = mock_app().handle().clone();
+        for name in projects {
+            fs::create_dir(folder.path().join(name)).unwrap();
+            desktop.open(&app, &folder.path().join(name)).await.unwrap();
+        }
+        desktop.leave().await.unwrap();
+        (folder, desktop, app)
+    }
+
+    async fn names(desktop: &Desktop) -> Vec<String> {
+        let mut names: Vec<_> = desktop.courses().await.unwrap().into_iter().map(|course| course.name).collect();
+        names.sort();
+        names
+    }
+
+    /// The folder as courses have it, without links.
+    fn root(folder: &TempDir, name: &str) -> PathBuf {
+        Project::open(&folder.path().join(name)).unwrap().root().to_owned()
+    }
+
+    /// Damages what is saved about a project.
+    fn damage(folder: &TempDir, name: &str) {
+        for file in fs::read_dir(folder.path().join("state")).unwrap() {
+            let path = file.unwrap().path();
+            if path.file_name().unwrap().to_string_lossy().starts_with(&format!("{name}-")) {
+                fs::write(path, "{").unwrap();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn the_open_project_goes_on_when_another_one_fails_to_open() {
+        let (folder, desktop, app) = desktop(&["shop", "market"]).await;
+        damage(&folder, "market");
+        desktop.open(&app, &folder.path().join("shop")).await.unwrap();
+        let failed = desktop.open(&app, &folder.path().join("market")).await;
+        assert!(matches!(failed, Err(Error::BrokenSave { .. })));
+
+        let tutor = desktop.tutor(&app).await.unwrap();
+        assert_eq!(tutor.overview().name, "shop");
+        tutor.use_aim(Aim { goal: "Still saved".to_owned(), ..Aim::default() }).await.unwrap();
+        desktop.open(&app, &folder.path().join("shop")).await.unwrap();
+        assert_eq!(desktop.tutor(&app).await.unwrap().overview().aim.goal, "Still saved");
+    }
+
+    #[tokio::test]
+    async fn a_removed_course_can_come_back_after_a_project_failed_to_open() {
+        let (folder, desktop, app) = desktop(&["shop", "market"]).await;
+        damage(&folder, "market");
+        desktop.remove_course(&root(&folder, "shop")).await.unwrap();
+        desktop.open(&app, &folder.path().join("market")).await.unwrap_err();
+        assert!(matches!(desktop.tutor(&app).await, Err(Error::NoProject)));
+        desktop.bring_course_back(&root(&folder, "shop")).await.unwrap();
+        assert_eq!(names(&desktop).await, ["shop"]);
+    }
+
+    #[tokio::test]
+    async fn courses_can_be_changed_at_the_same_time() {
+        let (folder, desktop, app) = desktop(&["shop", "market", "till"]).await;
+        let [shop, market, till] = ["shop", "market", "till"].map(|name| root(&folder, name));
+        let moved = folder.path().join("moved");
+        fs::rename(&till, &moved).unwrap();
+        let (a, b, c) = tokio::join!(
+            desktop.remove_course(&shop),
+            desktop.move_course(&app, &till, &moved),
+            desktop.remove_course(&market),
+        );
+        a.and(b).and(c).unwrap();
+        assert_eq!(names(&desktop).await, ["moved"]);
+        // Opening the moved course ended the chance to undo the first one. The second came after it.
+        assert!(matches!(desktop.bring_course_back(&shop).await, Err(Error::NoCourse(_))));
+        desktop.bring_course_back(&market).await.unwrap();
+        assert_eq!(names(&desktop).await, ["market", "moved"]);
+    }
 }
