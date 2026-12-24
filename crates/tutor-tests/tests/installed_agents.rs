@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use tutor_core::{
-    AgentConfig, AgentOptions, Changes, FactCheck, FoundChange, Lines, Project, Question, Settings, Source, Store,
-    Tutor, installed_agents, shell_path,
+    AgentConfig, AgentOptions, Changes, FactCheck, FoundChange, Frontier, Lines, Project, Question, Settings, Source,
+    Store, Tutor, installed_agents, shell_path,
 };
 
 #[tokio::test]
@@ -18,6 +18,7 @@ async fn every_installed_agent_starts_and_lists_its_options() {
     for agent in agents {
         let settings = Settings {
             agents: vec![agent.clone()],
+            frontier: Frontier::default(),
             store: Store::new(folder.path().join("state")),
             notes: folder.path().join("notes"),
             search_path: search_path.clone(),
@@ -51,12 +52,16 @@ async fn teaches_two_lessons() {
     if let Ok(wanted) = std::env::var("CODE_TUTOR_TRY") {
         agents.retain(|agent| agent.id == wanted);
     }
+    if let Ok(model) = std::env::var("CODE_TUTOR_MODEL") {
+        agents[0].model = Some(model);
+    }
     if let Ok(level) = std::env::var("CODE_TUTOR_THINKING") {
         agents[0].thinking = Some(level);
     }
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
     let settings = Settings {
         agents,
+        frontier: Frontier::default(),
         store: Store::new(folder.path().join("state")),
         notes: folder.path().join("notes"),
         search_path,
@@ -154,7 +159,14 @@ async fn teaches_a_change() {
 
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
     let on_event = Box::new(move |event| sender.send(event).unwrap_or_default());
-    let settings = Settings { agents, store, notes: folder.path().join("notes"), search_path, on_event };
+    let settings = Settings {
+        agents,
+        frontier: Frontier::default(),
+        store,
+        notes: folder.path().join("notes"),
+        search_path,
+        on_event,
+    };
     let tutor = Tutor::open(copy, settings).await.unwrap();
     tutor.use_background("Python, some SQL").await.unwrap();
     let started = std::time::Instant::now();
@@ -186,6 +198,7 @@ async fn explains_lines_in_every_way() {
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
     let settings = Settings {
         agents,
+        frontier: Frontier::default(),
         store: Store::new(folder.path().join("state")),
         notes: folder.path().join("notes"),
         search_path,

@@ -7,7 +7,7 @@ use ts_rs::TS;
 
 use super::{Shared, State, Tutor};
 use crate::acp::{Agent, Session};
-use crate::agents::AgentKind;
+use crate::agents::{AgentKind, Frontier};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -72,10 +72,11 @@ impl State {
         (name(&options.model, model), name(&options.thinking, thinking))
     }
 
-    /// Whether the model in use needs to be reminded of what the instructions say about lessons.
-    pub fn needs_checklist(&self, kind: &AgentKind) -> bool {
+    /// Whether the model in use needs no help. An agent that doesn't say which model it uses may need it.
+    pub fn has_frontier_model(&self, kind: &AgentKind, frontier: &Frontier) -> bool {
         let model = self.options.get(&kind.id).and_then(|options| options.model.as_ref());
-        model.is_some_and(|model| model.current.to_lowercase().contains("deepseek"))
+        // The name can say more than the value, or the other way around.
+        model.is_some_and(|model| frontier.includes(&model.current) || frontier.includes(&model.name_of(None)))
     }
 
     /// The sessions of an agent that a choice is for. A check under way ends as it began.

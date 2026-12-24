@@ -359,8 +359,8 @@ pub(crate) fn corrected(corrections: &[Correction]) -> String {
     )
 }
 
-/// The mistakes that DeepSeek makes in lessons, although the instructions forbid them. At the end of the request,
-/// because it follows best what it read last. Claude and Codex don't need it.
+/// Mistakes that weaker models make in lessons, although the instructions forbid them. At the end of the request,
+/// because such a model follows best what it read last. Written for DeepSeek, and sent to all but frontier models.
 pub(crate) const CHECKLIST: &str = "(From the code-tutor app.) Before you send the lesson, go through this list and \
     correct what fails. Don't mention the list.\n\n\
     - Every button, label or message you name is copied from code you have read in this session. If you haven't seen \

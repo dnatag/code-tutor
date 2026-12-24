@@ -54,6 +54,7 @@ This is optional. The app reads `~/.code-tutor-app/agents.toml` each time you op
 ```toml
 default = "claude"      # teaches projects you haven't started yet
 hide = ["pi", "omp"]
+frontier = ["opus", "astra", "neon"]    # models that need no help; this is the default
 
 [[agent]]               # another agent that speaks the protocol
 id = "goose"
@@ -65,6 +66,8 @@ id = "opencode"
 model = "some/model"    # used if the agent offers it, until you pick another
 thinking = "high"       # the same, for how long it thinks first
 ```
+
+Models outside `frontier` get a checklist with every lesson, against the mistakes that weaker models make. Your list replaces the default one. A name counts when a model has it as whole words, so `"opus"` means every Opus and `"opus 5.6"` only that one.
 
 The built-in ids are `opencode`, `pi`, `omp`, `claude` and `codex`. To try an agent once, set `CODE_TUTOR_AGENT="my-agent --acp"` instead.
 

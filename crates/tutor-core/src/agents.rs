@@ -53,9 +53,44 @@ const KNOWN: [Known; 5] = [
     Known { id: "codex", name: "Codex", start: Start::Adapter("@agentclientprotocol/codex-acp@2.17.0"), model: None },
 ];
 
+/// The models that follow the teaching instructions without a reminder. Every other model gets help, also one that
+/// nobody has heard of: a reminder that isn't needed costs a few words, and a missing one a worse lesson.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frontier(Vec<Vec<String>>);
+
+impl Default for Frontier {
+    fn default() -> Self {
+        Self(["opus", "astra", "neon"].map(words).into())
+    }
+}
+
+impl Frontier {
+    /// The error says what to change in the file.
+    fn parse(names: &[String]) -> std::result::Result<Self, String> {
+        let names: Vec<_> = names.iter().map(|name| words(name)).collect();
+        if names.iter().any(Vec::is_empty) {
+            return Err("a name in \"frontier\" is empty".to_owned());
+        }
+        Ok(Self(names))
+    }
+
+    /// Whether a model has one of the names in its own. Agents write one model in many ways, such as `opus`,
+    /// `Opus 5.6` and `us.anthropic.claude-opus-5-6`, so only whole words count and not what is between them.
+    pub(crate) fn includes(&self, model: &str) -> bool {
+        let model = words(model);
+        self.0.iter().any(|name| model.windows(name.len()).any(|part| part == name.as_slice()))
+    }
+}
+
+fn words(name: &str) -> Vec<String> {
+    let words = name.split(|character: char| !character.is_alphanumeric()).filter(|word| !word.is_empty());
+    words.map(str::to_lowercase).collect()
+}
+
 /// What `agents.toml` says. The default is no file, which changes nothing.
 #[derive(Debug, Clone, Default)]
 pub struct AgentConfig {
+    pub frontier: Frontier,
     default: Option<String>,
     hide: Vec<String>,
     /// Changes to built-in agents.
@@ -69,6 +104,7 @@ pub struct AgentConfig {
 #[serde(deny_unknown_fields)]
 struct ConfigFile {
     default: Option<String>,
+    frontier: Option<Vec<String>>,
     #[serde(default)]
     hide: Vec<String>,
     #[serde(default, rename = "agent")]
@@ -132,7 +168,8 @@ impl AgentConfig {
         if let Some(id) = file.default.iter().chain(&file.hide).find(|id| !ids.contains(id.as_str())) {
             return Err(format!("there is no agent \"{id}\""));
         }
-        Ok(Self { default: file.default, hide: file.hide, changed, added })
+        let frontier = file.frontier.map_or_else(|| Ok(Frontier::default()), |names| Frontier::parse(&names))?;
+        Ok(Self { frontier, default: file.default, hide: file.hide, changed, added })
     }
 }
 
@@ -242,12 +279,33 @@ mod tests {
     }
 
     #[test]
+    fn knows_a_frontier_model_however_an_agent_writes_it() {
+        let frontier = Frontier::default();
+        for model in ["opus", "Opus 5.6", "us.anthropic.claude-opus-5-6", "openai/gpt-6.3-astra:batch", "Gemini 4 Neon"]
+        {
+            assert!(frontier.includes(model), "{model}");
+        }
+        for model in ["opencode-go/deepseek-v4.1-flash", "Sonnet 5.6", "default", "neonate-2", ""] {
+            assert!(!frontier.includes(model), "{model}");
+        }
+    }
+
+    #[test]
+    fn the_file_says_which_models_are_frontier_models() {
+        let frontier = AgentConfig::parse("frontier = ['opus 5.6', 'Sol']").unwrap().frontier;
+        assert!(frontier.includes("claude-opus-5-6") && frontier.includes("gpt-6.2-sol"));
+        assert!(!frontier.includes("claude-opus-5-5") && !frontier.includes("gpt-6.3-astra"));
+        assert!(!AgentConfig::parse("frontier = []").unwrap().frontier.includes("opus"));
+    }
+
+    #[test]
     fn a_mistake_in_the_file_is_explained() {
         let problem = |config: &str| AgentConfig::parse(config).unwrap_err();
         assert_eq!(problem("default = 'cloude'"), "there is no agent \"cloude\"");
         assert_eq!(problem("[[agent]]\nid = 'goose'"), "\"goose\" isn't built in, so it needs a command");
         assert_eq!(problem("[[agent]]\nid = 'pi'\ncommand = []"), "the command of \"pi\" is empty");
         assert_eq!(problem("[[agent]]\nid = 'pi'\n[[agent]]\nid = 'pi'"), "\"pi\" is there twice");
+        assert_eq!(problem("frontier = ['opus', ' ']"), "a name in \"frontier\" is empty");
         assert!(problem("\nhidden = ['pi']").starts_with("line 2: unknown field `hidden`"));
     }
 

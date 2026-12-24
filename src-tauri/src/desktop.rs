@@ -112,6 +112,7 @@ impl Desktop {
         let app = app.clone();
         let settings = Settings {
             agents: installed_agents(search_path, custom.as_deref(), &config),
+            frontier: config.frontier,
             store,
             notes: self.notes.clone(),
             search_path: search_path.to_owned(),

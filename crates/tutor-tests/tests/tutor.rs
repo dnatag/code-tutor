@@ -169,10 +169,19 @@ async fn the_chosen_model_and_thinking_are_used_now_and_after_a_restart() {
 }
 
 #[tokio::test]
-async fn deepseek_gets_a_checklist_for_lessons_only() {
-    let mut app = App::new("--deepseek").await;
+async fn a_model_gets_a_checklist_for_lessons_only() {
+    let mut app = App::new("--tell-list").await;
     assert_eq!(app.start().await, "Went through the list.");
-    assert_eq!(app.say("lesson", "Next").await, "Answered with the deepseek model.");
+    assert_eq!(app.say("lesson", "Next").await, "Answered with the small model.");
+}
+
+#[tokio::test]
+async fn a_frontier_model_gets_no_checklist() {
+    let mut app = App::new("--tell-list").await;
+    fs::create_dir_all(app.state_folder()).unwrap();
+    fs::write(app.state_folder().join("agents.toml"), "frontier = ['small']").unwrap();
+    app.restart().await;
+    assert!(app.start().await.contains("# Lesson 1"));
 }
 
 #[tokio::test]

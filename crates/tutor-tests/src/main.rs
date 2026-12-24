@@ -21,7 +21,7 @@
 //! `--no-course` makes it forget the list with the first lesson,
 //! `--wrong` makes it find a mistake when it checks a lesson, `--no-check` makes the first check fail,
 //! `--slow-check` makes it never end the first check, `--slow-second-check` the first one of lesson 2,
-//! `--deepseek` gives it a model that needs a checklist for lessons, `--crash-again` makes it crash when it should write a lesson again,
+//! `--tell-list` makes it say when it got the checklist for a lesson, `--crash-again` makes it crash when it should write a lesson again,
 //! and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
 
 use std::io::{self, BufRead, Write};
@@ -32,6 +32,7 @@ const LESSON: &str = "```course\nWhat does add do?\n```\n# Lesson 1: What does `
     1. **Add them.** The two numbers become one. [lib.rs:2](src/lib.rs:2)\n\n\
     **Your turn:** what would happen with a very large number?";
 
+const CHECKLIST: &str = "(From the code-tutor app.) Before you send the lesson, go through this list";
 const WRONG: &str = "SAYS: it adds two numbers.\nWRONG BECAUSE: they have to be small (src/lib.rs:1).\n\
     INSTEAD: it adds two small numbers.\n\nSAYS: Add them.\nWRONG BECAUSE: a mistake of the reviewer\n\
     INSTEAD: Subtract them.\n\nSAYS: words that aren't there\nWRONG BECAUSE: x\nINSTEAD: y";
@@ -68,7 +69,7 @@ fn main() -> io::Result<()> {
     println!("Welcome to the scripted agent"); // Some agents print notices between their messages.
 
     let mut sessions = 0;
-    let mut model = if has("--deepseek") { "deepseek" } else { "small" }.to_owned();
+    let mut model = "small".to_owned();
     let mut effort = "high".to_owned();
     let broken = has("--broken-model");
     let mut waiting: Option<Value> = None;
@@ -110,11 +111,15 @@ fn main() -> io::Result<()> {
             }
             Some("session/prompt") => {
                 let prompt = params["prompt"][0]["text"].as_str().unwrap_or_default();
+                // The checklist for models that need help comes after everything else.
+                let (prompt, list) = prompt.split_once(CHECKLIST).map_or((prompt, None), |(it, list)| (it, Some(list)));
+                let prompt = prompt.trim_end();
                 let last = prompt.lines().last().unwrap_or_default();
                 if has("--crash-again") && prompt.contains("had this lesson before") {
                     std::process::exit(3);
                 }
                 match last {
+                    _ if has("--tell-list") && list.is_some() => say(session, "Went through the list.")?,
                     "wait" => {
                         say(session, "Thinking about it")?;
                         waiting = Some(id);
@@ -189,7 +194,6 @@ fn main() -> io::Result<()> {
                         say(session, SEQUENCE)?;
                     }
                     _ if prompt.lines().any(|line| line == "echo") => say(session, prompt)?,
-                    _ if last.starts_with("- At most 350 words") => say(session, "Went through the list.")?,
                     _ if effort == "high" => say(session, &format!("Answered with the {model} model."))?,
                     _ => say(session, &format!("Answered with the {model} model and {effort} thinking."))?,
                 }
@@ -215,9 +219,6 @@ fn offered(model: &str, effort: &str, broken: bool) -> Value {
         })
     };
     let mut models = vec![("small", "Small"), ("large", "Large")];
-    if model == "deepseek" {
-        models.push(("deepseek", "DeepSeek"));
-    }
     if broken {
         models.push(("broken", "Broken"));
     }

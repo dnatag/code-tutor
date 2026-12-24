@@ -28,6 +28,7 @@ use uuid::Uuid;
 use self::ahead::PLAN;
 use self::check::Checking;
 use crate::acp::{Agent, OnProgress, Progress, Workplace};
+use crate::agents::Frontier;
 use crate::answer::Answer;
 use crate::change::Change;
 use crate::course::{self, FIRST_LESSON, Outline, Planned};
@@ -115,6 +116,8 @@ pub struct Overview {
 /// What a tutor needs besides the project.
 pub struct Settings {
     pub agents: Vec<AgentKind>,
+    /// The models that need no help with the instructions.
+    pub frontier: Frontier,
     pub store: Store,
     /// The folder for course notes and the learner's background.
     pub notes: PathBuf,
@@ -135,6 +138,7 @@ type Slot = Arc<AsyncMutex<Option<Arc<Agent>>>>;
 struct Shared {
     project: Project,
     kinds: Vec<AgentKind>,
+    frontier: Frontier,
     notes: PathBuf,
     /// This project's file in `notes`. Chosen once, because two sessions that start together must not both make it.
     notes_file: OnceCell<PathBuf>,
@@ -293,7 +297,7 @@ impl State {
 
 impl Tutor {
     pub async fn open(project: Project, settings: Settings) -> Result<Self> {
-        let Settings { agents: kinds, store, notes, search_path, on_event } = settings;
+        let Settings { agents: kinds, frontier, store, notes, search_path, on_event } = settings;
         let first = kinds.first().ok_or(Error::NoAgents)?;
         tokio::fs::create_dir_all(&notes).await.map_err(Error::io("make the folder for course notes"))?;
         // The sandbox and permission checks compare real paths.
@@ -331,6 +335,7 @@ impl Tutor {
             shared: Arc::new(Shared {
                 project,
                 kinds,
+                frontier,
                 notes,
                 notes_file: OnceCell::new(),
                 search_path,
@@ -808,7 +813,7 @@ impl Shared {
             let talk = state.talk(id).ok_or(Error::NoConversation)?;
             let told = state.planned(id).map(|_| course::told(&state.saved.course, &state.saved.left_out));
             let is_lesson = told.is_some() && talk.messages.len() < 2;
-            let text = if is_lesson && state.needs_checklist(agent.kind()) {
+            let text = if is_lesson && !state.has_frontier_model(agent.kind(), &self.frontier) {
                 format!("{text}\n\n{}", prompt::CHECKLIST)
             } else {
                 text

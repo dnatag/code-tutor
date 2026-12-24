@@ -35,6 +35,7 @@ async fn open_project(
     let settings = Settings {
         // Without a PATH, only the scripted agent and what a test writes to the file are offered.
         agents: installed_agents("", Some(&command), &config),
+        frontier: config.frontier,
         store,
         notes: folder.path().join("notes"),
         search_path: std::env::var("PATH").unwrap(),

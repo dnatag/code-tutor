@@ -20,7 +20,7 @@ mod sandbox;
 mod store;
 mod tutor;
 
-pub use agents::{AgentConfig, AgentKind, installed_agents};
+pub use agents::{AgentConfig, AgentKind, Frontier, installed_agents};
 pub use change::{
     ChangeInfo, ChangeLesson, ChangeList, Changes, FileChange, FileInChange, FoundChange, LeftOut, Numbers, Source,
 };
