@@ -84,8 +84,9 @@ pub(crate) struct Chosen {
 
 /// Separates what the learner reads from what is in a `course` block.
 ///
-/// A block that is still being written is left out of the text, but has no lessons yet.
-pub(crate) fn split(text: &str) -> (String, Option<Outline>) {
+/// A block that is still being written is left out of the text, but has no lessons yet. `finished` says that no more
+/// text will come.
+pub(crate) fn split(text: &str, finished: bool) -> (String, Option<Outline>) {
     let mut lines = text.lines().peekable();
     let mut shown: Vec<&str> = Vec::new();
     while let Some(line) = lines.next() {
@@ -99,9 +100,10 @@ pub(crate) fn split(text: &str) -> (String, Option<Outline>) {
     }
     let mut outline = Outline::default();
     let mut complete = false;
+    let mut below_left_out = false;
     while let Some(line) = lines.next() {
         // A blank line also ends the list, so that a forgotten fence can't swallow the lesson.
-        let ends = line.trim().is_empty() && !outline.lessons.is_empty() && !goes_on(lines.clone());
+        let ends = line.trim().is_empty() && !outline.lessons.is_empty() && !goes_on(lines.clone(), finished);
         if ends || line.trim().starts_with(FENCE) {
             complete = true;
             break;
@@ -111,7 +113,9 @@ pub(crate) fn split(text: &str) -> (String, Option<Outline>) {
             continue;
         }
         let line = plain(line);
-        if let Some(part) = left_out(&line) {
+        let part = left_out(&line);
+        below_left_out |= part == Some("");
+        if let Some(part) = part.or(below_left_out.then_some(line.as_str())) {
             let parts = outline.left_out.get_or_insert_default();
             // So that the agent can say that there is nothing any more.
             if !["", "nothing", "none"].iter().any(|nothing| same(part.trim_end_matches('.'), nothing)) {
@@ -128,13 +132,22 @@ pub(crate) fn split(text: &str) -> (String, Option<Outline>) {
     (shown.join("\n"), Some(outline).filter(|outline| complete && !outline.lessons.is_empty()))
 }
 
-/// Whether the list has more after a blank line, and not the lesson.
-fn goes_on<'a>(after: impl Iterator<Item = &'a str>) -> bool {
-    let mut after = after.map(str::trim).filter(|line| !line.is_empty()).peekable();
-    match after.peek() {
-        None => true, // It is still being written.
-        Some(next) if next.contains('|') || left_out(&plain(next)).is_some() => true,
-        Some(_) => after.find(|line| line.starts_with(FENCE) || line.starts_with('#')) == Some(FENCE),
+/// Whether the list has more after a blank line, and not the lesson. The fence may have been forgotten.
+fn goes_on<'a>(after: impl Iterator<Item = &'a str>, finished: bool) -> bool {
+    let after: Vec<&str> = after.map(str::trim).filter(|line| !line.is_empty()).collect();
+    let Some(next) = after.first() else { return true };
+    let next = plain(next);
+    if next.starts_with('#') {
+        return false;
+    }
+    if left_out(&next).is_some() || !title_and_why(&next).1.is_empty() {
+        return true;
+    }
+    match after.iter().find(|line| line.starts_with(FENCE) || line.starts_with('#')) {
+        None => !finished,
+        // Code after the list has two fences, so the one that closes the list makes the number odd.
+        Some(&FENCE) => after.iter().filter(|line| line.starts_with(FENCE)).count() % 2 == 1,
+        Some(_) => false,
     }
 }
 
@@ -227,6 +240,10 @@ pub(crate) fn told(course: &[Planned], left_out: &[String]) -> Vec<String> {
 mod tests {
     use super::*;
 
+    fn split_all(text: &str) -> (String, Option<Outline>) {
+        split(text, true)
+    }
+
     fn chosen(lessons: &[(&str, &str)]) -> Vec<Chosen> {
         lessons.iter().map(|(title, why)| Chosen { title: (*title).into(), why: (*why).into() }).collect()
     }
@@ -238,24 +255,24 @@ mod tests {
 
     #[test]
     fn takes_the_course_out_of_an_answer() {
-        let (text, outline) = split("Hello.\n```course\n1. What is it?\n- 3 ways in\n3 ways in\n```\n# Lesson 1");
+        let (text, outline) = split_all("Hello.\n```course\n1. What is it?\n- 3 ways in\n3 ways in\n```\n# Lesson 1");
         assert_eq!(text, "Hello.\n# Lesson 1");
         assert_eq!(outline, list(&["What is it?", "3 ways in"]));
-        assert_eq!(split("```rust\nfn main() {}\n```"), ("```rust\nfn main() {}\n```".into(), None));
+        assert_eq!(split_all("```rust\nfn main() {}\n```"), ("```rust\nfn main() {}\n```".into(), None));
     }
 
     #[test]
     fn finds_a_course_named_below_its_fence() {
-        let (text, outline) = split("```\ncourse\nWhat is it?\n```\n\n# Lesson 1");
+        let (text, outline) = split_all("```\ncourse\nWhat is it?\n```\n\n# Lesson 1");
         assert_eq!((text.as_str(), outline), ("\n# Lesson 1", list(&["What is it?"])));
-        assert_eq!(split("```\nof course\n```"), ("```\nof course\n```".into(), None));
+        assert_eq!(split_all("```\nof course\n```"), ("```\nof course\n```".into(), None));
     }
 
     #[test]
     fn finds_the_reasons_and_what_is_left_out() {
         let text = "```course\n1. Who may write? | A mistake there loses data.\nWho calls it?\n\nLEFT OUT: The colours. Nothing \
                     depends on them.\n- Left out: Old imports\n```\nDone";
-        let (text, outline) = split(text);
+        let (text, outline) = split_all(text);
         let outline = outline.unwrap();
         assert_eq!(text, "Done");
         assert_eq!(
@@ -263,7 +280,7 @@ mod tests {
             chosen(&[("Who may write?", "A mistake there loses data."), ("Who calls it?", "")])
         );
         assert_eq!(outline.left_out.unwrap(), ["The colours. Nothing depends on them.", "Old imports"]);
-        let nothing = split("```course\nOne\nLEFT OUT: nothing.\n```").1.unwrap();
+        let nothing = split_all("```course\nOne\nLEFT OUT: nothing.\n```").1.unwrap();
         assert_eq!(nothing.left_out, Some(Vec::new()));
     }
 
@@ -283,15 +300,45 @@ mod tests {
              LEFT OUT: The README. It is short.",
         ] {
             assert_eq!(
-                split(&format!("```course\n{text}\n```\nDone")),
+                split_all(&format!("```course\n{text}\n```\nDone")),
                 ("Done".into(), Some(expected.clone())),
                 "{text}"
             );
         }
-        let blank = split("```course\nOne\n\nTwo\n```\nDone\n```rust\nfn a() {}\n```");
+        let blank = split_all("```course\nOne\n\nTwo\n```\nDone\n```rust\nfn a() {}\n```");
         assert_eq!(blank, ("Done\n```rust\nfn a() {}\n```".into(), list(&["One", "Two"])));
-        assert_eq!(split("```course\nOne\nLEFT OUT: None.\n```").1.unwrap().left_out, Some(Vec::new()));
-        assert_eq!(split("```course\nWhat does `**kwargs` do?\n```").1, self::list(&["What does `**kwargs` do?"]));
+        assert_eq!(split_all("```course\nOne\nLEFT OUT: None.\n```").1.unwrap().left_out, Some(Vec::new()));
+        assert_eq!(split_all("```course\nWhat does `**kwargs` do?\n```").1, self::list(&["What does `**kwargs` do?"]));
+    }
+
+    #[test]
+    fn a_list_that_is_being_written_changes_nothing_until_it_is_complete() {
+        for list in ["One | why\n\nTwo | why\n\nLEFT OUT: The README.\n", "One\n\nTwo\n\nThree\n"] {
+            let text = format!("Hello.\n```course\n{list}");
+            for (end, _) in text.char_indices().skip("Hello.\n```course\n".len()) {
+                assert_eq!(split(&text[..end], false), ("Hello.".into(), None), "{}", &text[..end]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_forgotten_fence_leaves_the_answer_whole() {
+        for answer in [
+            "# Lesson 1: What does `a | b` do?\n\nIt adds.",
+            "It is `a || b` now.",
+            "I changed it. Output:\n\n```\ntotal = 42\n```\n\nGo on?",
+        ] {
+            let text = format!("```course\nOne\n\n{answer}");
+            assert_eq!(split_all(&text), (answer.into(), list(&["One"])));
+        }
+    }
+
+    #[test]
+    fn finds_what_is_left_out_below_its_heading() {
+        let outline =
+            split_all("```course\nOne\n\n**LEFT OUT:**\n- The page. It is small.\n- Settings\n```").1.unwrap();
+        assert_eq!(outline.lessons, chosen(&[("One", "")]));
+        assert_eq!(outline.left_out.unwrap(), ["The page. It is small.", "Settings"]);
     }
 
     #[test]
@@ -303,11 +350,11 @@ mod tests {
 
     #[test]
     fn an_unfinished_course_is_hidden_but_never_the_lesson_after_it() {
-        assert_eq!(split("Hello.\n```course\nWhat is"), ("Hello.".into(), None));
-        assert_eq!(split("```course\nOne\n\n"), (String::new(), None), "more may come after a blank line");
+        assert_eq!(split_all("Hello.\n```course\nWhat is"), ("Hello.".into(), None));
+        assert_eq!(split("```course\nOne\n\n", false), (String::new(), None), "more may come after a blank line");
         let code = "# Lesson 1\n```\nsome code\n```";
-        assert_eq!(split(&format!("```course\nOne\n\n{code}")), (code.into(), list(&["One"])));
-        assert_eq!(split("```course\n\nOne\n\n# Lesson 1"), ("# Lesson 1".into(), list(&["One"])));
+        assert_eq!(split_all(&format!("```course\nOne\n\n{code}")), (code.into(), list(&["One"])));
+        assert_eq!(split_all("```course\n\nOne\n\n# Lesson 1"), ("# Lesson 1".into(), list(&["One"])));
     }
 
     #[test]

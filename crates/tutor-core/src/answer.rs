@@ -6,6 +6,8 @@ pub(crate) struct Answer {
     parts: Vec<Part>,
     /// Whether a tool ran since the last text, so that the next text starts a new part.
     interrupted: bool,
+    /// Whether no more text will come.
+    finished: bool,
 }
 
 #[derive(Debug)]
@@ -36,14 +38,28 @@ impl Answer {
         self.interrupted = true;
     }
 
+    pub fn finish(&mut self) {
+        self.finished = true;
+    }
+
+    /// Every part, with the text for the learner and the course in it.
+    fn split(&self) -> impl DoubleEndedIterator<Item = (&Part, (String, Option<Outline>))> {
+        let last = self.parts.len().saturating_sub(1);
+        let split = move |(at, part): (usize, _)| {
+            let part: &Part = part;
+            (part, course::split(&part.text, self.finished || self.interrupted || at < last))
+        };
+        self.parts.iter().enumerate().map(split)
+    }
+
     pub fn text(&self) -> String {
-        let kept = self.parts.iter().filter(|part| !part.remark).map(|part| course::split(&part.text).0);
+        let kept = self.split().filter(|(part, _)| !part.remark).map(|(_, (text, _))| text);
         kept.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n")
     }
 
     /// The last course the agent gave. It may have done so in a remark before a tool call.
     pub fn course(&self) -> Option<Outline> {
-        self.parts.iter().rev().find_map(|part| course::split(&part.text).1)
+        self.split().rev().find_map(|(_, (_, course))| course)
     }
 }
 

@@ -211,6 +211,16 @@ impl State {
         asked_in.or_else(|| self.talk(FIRST_LESSON))
     }
 
+    /// Takes over the course in the answer to a conversation, if it is new. True when that changed something.
+    fn take_course(&mut self, id: &str) -> bool {
+        let Some(turn) = self.turns.get_mut(id) else { return false };
+        let Some(outline) = turn.answer.course().filter(|outline| turn.course.as_ref() != Some(outline)) else {
+            return false;
+        };
+        turn.course = Some(outline.clone());
+        self.revise_course(id, outline)
+    }
+
     /// Takes over the course that an answer gave, if a lesson gave it.
     fn revise_course(&mut self, id: &str, outline: Outline) -> bool {
         if id != PLAN && self.planned(id).is_none() {
@@ -660,16 +670,8 @@ impl Shared {
             }
             let text = diagram::for_page(&turn.answer.text());
             let event = Event::Live { talk: id.clone(), text, doing: turn.doing.to_owned() };
-            let course = turn.answer.course();
             let id = id.clone();
-            let revised = match course {
-                Some(outline) if turn.course.as_ref() != Some(&outline) => {
-                    turn.course = Some(outline.clone());
-                    state.revise_course(&id, outline)
-                }
-                _ => false,
-            };
-            (event, revised)
+            (event, state.take_course(&id))
         };
         (self.on_event)(event);
         if revised {
@@ -680,6 +682,17 @@ impl Shared {
     async fn run(self: Arc<Self>, id: &str, text: String) {
         (self.on_event)(Event::Changed { talk: id.to_owned() });
         let ended = self.ask(id, text).await;
+        let revised = {
+            let mut state = self.state();
+            // The list in an answer that broke off may be only half there.
+            if let Some(turn) = state.turns.get_mut(id).filter(|_| matches!(ended, Ok(StopReason::EndTurn))) {
+                turn.answer.finish();
+            }
+            state.take_course(id)
+        };
+        if revised {
+            (self.on_event)(Event::Course);
+        }
         if matches!(ended, Ok(StopReason::EndTurn)) {
             self.check_diagrams(id).await;
         }

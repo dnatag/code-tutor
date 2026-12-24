@@ -11,6 +11,8 @@
 //! - `Show these lines as a diagram, …` answers with a sequence diagram.
 //! - `echo` answers with the whole prompt, to show what an agent is told.
 //! - `wait` answers only when it is cancelled.
+//! - `stop halfway` begins a new list of lessons, and ends only when it is cancelled.
+//! - `forget the fence` leaves the list of lessons open.
 //! - `crash` ends the process.
 //! - Anything else gets a short answer.
 //!
@@ -117,6 +119,14 @@ fn main() -> io::Result<()> {
                         say(session, "Thinking about it")?;
                         waiting = Some(id);
                         continue;
+                    }
+                    "stop halfway" => {
+                        say(session, "Changing it.\n\n```course\nWhat does add do?\n\nWho calls")?;
+                        waiting = Some(id);
+                        continue;
+                    }
+                    "forget the fence" => {
+                        say(session, "```course\nWhat does add do?\nIs it safe?\n\nI added a lesson.")?
                     }
                     "crash" => {
                         eprintln!("out of luck");

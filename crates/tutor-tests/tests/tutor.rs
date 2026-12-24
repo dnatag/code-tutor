@@ -402,6 +402,35 @@ async fn the_course_says_why_it_has_each_lesson_and_what_it_leaves_out() {
 }
 
 #[tokio::test]
+async fn half_a_list_never_replaces_the_course() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    app.say("lesson", "add a lesson").await;
+    app.settled().await;
+    let before = app.tutor.overview().course;
+    app.tutor.say("lesson", "stop halfway").await.unwrap();
+    let writing = |tutor: &Tutor| tutor.conversation("lesson").live.is_some_and(|live| !live.text.is_empty());
+    app.until("some text", writing).await;
+    assert_eq!(app.tutor.conversation("lesson").live.unwrap().text, "Changing it.");
+    assert_eq!(app.tutor.overview().course, before);
+    app.tutor.stop("lesson").unwrap();
+    app.answer("lesson").await;
+    app.settled().await;
+    assert_eq!(app.tutor.overview().course, before);
+}
+
+#[tokio::test]
+async fn a_list_without_its_closing_fence_counts_when_the_answer_ends() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    assert_eq!(app.say("lesson", "forget the fence").await, "I added a lesson.");
+    let titles: Vec<_> = app.tutor.overview().course.into_iter().map(|lesson| lesson.title).collect();
+    assert!(titles.contains(&"Is it safe?".to_owned()), "{titles:?}");
+}
+
+#[tokio::test]
 async fn a_lesson_can_be_written_again() {
     let (mut app, second) = App::studied("").await;
     app.tutor.rebuild_lesson("lesson").await.unwrap();
