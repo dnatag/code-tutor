@@ -318,6 +318,33 @@ async fn notices_when_the_original_moves_on() {
 }
 
 #[tokio::test]
+async fn a_change_can_be_taught_from_a_subfolder() {
+    let mut app = repository("").await;
+    let (shop, inner) = (app.path("shop"), app.path("shop/src"));
+    git(&shop, &["config", "diff.relative", "true"]);
+    git(&shop, &["switch", "--quiet", "--create", "feature"]);
+    app.write("src/lib.rs", NEW);
+    fs::remove_file(shop.join("old.rs")).unwrap();
+    for state in ["not committed", "committed", "not checked out"] {
+        match state {
+            "committed" => commit(&shop, "Saturate"),
+            "not checked out" => drop(git(&shop, &["switch", "--quiet", "main"])),
+            _ => {}
+        }
+        let list = app.changes().list(&inner).await.unwrap();
+        let change = list.found.into_iter().find(|change| change.name == "feature").expect(state);
+        let id = app.changes().freeze(&inner, &change.source, None).await.expect(state);
+        app.open_change(&id).await;
+        let files = app.tutor.overview().change.unwrap().files;
+        let files: Vec<_> = files.iter().map(|file| (file.path.as_str(), file.change)).collect();
+        assert_eq!(files, [("old.rs", FileChange::Removed), ("src/lib.rs", FileChange::Changed)], "{state}");
+        let file = app.tutor.read("src/lib.rs").await.unwrap();
+        assert_eq!(file.lines[1..3], ["    a + b", "    a.saturating_add(b)"], "{state}");
+        assert_eq!(app.tutor.read("old.rs").await.unwrap().lines, ["fn unused() {}"], "{state}");
+    }
+}
+
+#[tokio::test]
 async fn a_branch_that_is_not_checked_out_can_be_taught() {
     let mut app = repository("").await;
     let shop = app.path("shop");

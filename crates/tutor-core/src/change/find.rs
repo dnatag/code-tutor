@@ -82,6 +82,12 @@ impl Repository {
             Err(Error::Git(_)) => return Err(Error::NotInGit),
             other => other?,
         };
+        // Some commands read paths from the folder they run in, and the project may be a folder inside the repository.
+        let git = match git.line(&["rev-parse", "--show-toplevel"]).await {
+            Ok(top) => git.at(Path::new(&top)),
+            Err(Error::Git(_)) => git, // A bare repository has no checkout.
+            Err(error) => return Err(error),
+        };
         let worktrees = worktrees(&git.run(&["worktree", "list", "--porcelain"]).await?);
         let default = git.line(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).await.ok();
         let default = default.and_then(|name| Some(name.strip_prefix("origin/")?.to_owned()));
