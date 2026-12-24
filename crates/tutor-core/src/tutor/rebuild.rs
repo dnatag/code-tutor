@@ -16,11 +16,16 @@ pub(crate) struct Replaced {
     /// Set when the whole course is replaced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub course: Option<Vec<Planned>>,
-    /// What could be added to the course.
+    /// What belongs to a whole course: the lessons that could be added, the ideas, and whether it was planned.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     offers: Vec<Offer>,
+    /// The same in files from before they could be added. [`Saved::upgrade`] empties it.
+    #[serde(default, skip_serializing)]
+    left_out: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ideas: Vec<Idea>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    planned: Option<bool>,
     /// The lesson that was open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reading: Option<String>,
@@ -29,18 +34,24 @@ pub(crate) struct Replaced {
     at: usize,
 }
 
+impl Replaced {
+    pub(crate) fn upgrade(&mut self) {
+        self.offers.extend(self.left_out.drain(..).map(|part| part.as_str().into()));
+    }
+}
+
 impl Saved {
     /// Brings back what a rebuild was replacing. Questions asked meanwhile stay.
     pub(crate) fn restore(&mut self) {
-        let Some(Replaced { lesson, course, offers, ideas, reading, talks, at }) = self.replaced.take() else { return };
+        let Some(replaced) = self.replaced.take() else { return };
+        let Replaced { lesson, course, offers, ideas, planned, reading, talks, at, .. } = replaced;
         let whole = course.is_some();
         self.talks.retain(|talk| talk.lines.is_some() || (!whole && talk.id != lesson.id));
         let at = at.min(self.talks.len());
         self.talks.splice(at..at, talks);
-        self.offers = offers;
-        self.ideas = ideas;
         if let Some(course) = course {
             self.course = course;
+            (self.offers, self.ideas, self.planned) = (offers, ideas, planned);
             self.reading = reading;
         } else if let Some(planned) = self.course.iter_mut().find(|planned| planned.id == lesson.id) {
             *planned = lesson;
@@ -67,11 +78,17 @@ impl State {
         let talks = self.saved.talks.extract_if(.., |talk| goes(talk)).collect();
         let fresh = || vec![Planned::new(FIRST_LESSON, "")];
         let course = whole.then(|| std::mem::replace(&mut self.saved.course, fresh()));
-        let offers = if whole { std::mem::take(&mut self.saved.offers) } else { self.saved.offers.clone() };
-        let ideas = if whole { std::mem::take(&mut self.saved.ideas) } else { self.saved.ideas.clone() };
+        // When only one lesson is replaced, the learner may go on choosing others meanwhile.
+        let (offers, ideas, planned) = if whole {
+            let Saved { offers, ideas, planned, .. } = &mut self.saved;
+            (std::mem::take(offers), std::mem::take(ideas), planned.replace(false))
+        } else {
+            Default::default()
+        };
         let at = if whole { 0 } else { at };
         let reading = self.saved.reading.take();
-        self.saved.replaced = Some(Replaced { lesson, course, offers, ideas, reading, talks, at: first });
+        self.saved.replaced =
+            Some(Replaced { lesson, course, offers, left_out: Vec::new(), ideas, planned, reading, talks, at: first });
         let lesson = &mut self.saved.course[at];
         (lesson.done, lesson.prepared) = (false, false);
         self.saved.reading = Some(id.to_owned());

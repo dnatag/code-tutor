@@ -156,3 +156,24 @@ async fn knows_the_background_without_a_project() {
     assert_eq!(library.profile().await.unwrap().about, "Python");
     assert_eq!(library.use_profile(&Profile::parse(" Python,  SQL ")).await.unwrap().about, "Python, SQL");
 }
+
+#[tokio::test]
+async fn what_an_older_version_left_out_moves_with_its_course() {
+    let (app, _) = App::studied("").await;
+    app.tutor.close().await.unwrap();
+    for file in fs::read_dir(app.state_folder()).unwrap() {
+        let path = file.unwrap().path();
+        let mut saved: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let fields = saved.as_object_mut().unwrap();
+        fields.remove("offers");
+        fields.remove("planned");
+        fields.insert("left_out".to_owned(), serde_json::json!(["The README. It is short."]));
+        fs::write(path, saved.to_string()).unwrap();
+    }
+    fs::rename(app.path("shop"), app.path("market")).unwrap();
+    library(&app).move_course(&app.path("shop"), &app.path("market")).await.unwrap();
+    let mut app = app;
+    app.reopen_at("market").await;
+    let overview = app.tutor.overview();
+    assert_eq!((overview.offers[0].title.as_str(), overview.planned), ("The README", true));
+}

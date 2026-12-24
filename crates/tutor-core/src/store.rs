@@ -101,6 +101,9 @@ pub(crate) struct Saved {
     /// Ideas that the project relies on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ideas: Vec<Idea>,
+    /// Whether the agent has chosen the lessons after the first one. None in files from before this was saved.
+    #[serde(default)]
+    pub planned: Option<bool>,
     /// The same in files from before they could be added. [`Saved::upgrade`] empties it.
     #[serde(default, skip_serializing)]
     left_out: Vec<String>,
@@ -127,6 +130,7 @@ impl Saved {
             course: Vec::new(),
             offers: Vec::new(),
             ideas: Vec::new(),
+            planned: Some(false),
             left_out: Vec::new(),
             reading: None,
             aim: Aim::default(),
@@ -136,8 +140,13 @@ impl Saved {
     }
 
     /// Brings what an older version saved up to date.
-    pub(crate) fn upgrade(&mut self) {
+    fn upgrade(&mut self) {
         self.offers.extend(self.left_out.drain(..).map(|part| part.as_str().into()));
+        if let Some(replaced) = &mut self.replaced {
+            replaced.upgrade();
+        }
+        let planned = self.course.len() > 1 || !self.offers.is_empty();
+        self.planned.get_or_insert(planned);
     }
 }
 
@@ -235,6 +244,7 @@ impl SaveFile {
         if saved.course.is_empty() && saved.talks.iter().any(|talk| talk.id == FIRST_LESSON) {
             saved.course.push(Planned::new(FIRST_LESSON, "Earlier lessons"));
         }
+        saved.upgrade();
         Ok(saved)
     }
 
@@ -276,6 +286,7 @@ mod tests {
             thinking,
             offers: Vec::new(),
             ideas: Vec::new(),
+            planned: Some(false),
             left_out: vec!["The README. It is short.".to_owned()],
             course: vec![],
             reading: None,

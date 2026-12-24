@@ -25,7 +25,7 @@ const angles: Record<Angle, [string, string]> = {
 type Shown = Pick<Overview, "course" | "offers" | "ideas" | "profile" | "search" | "planning">;
 type Filter = Angle | Refusal | null;
 
-let shown: Shown = { course: [], offers: [], ideas: [], profile: { skills: [], about: "" }, search: "idle", planning: false };
+let shown: Shown = { course: [], offers: [], ideas: [], profile: { skills: [], about: "" }, search: { state: "idle" }, planning: false };
 let open: string | null = null;
 let filter: Filter = null;
 /** The question that was sent, until its answer is here. */
@@ -164,13 +164,14 @@ function draw(show: (id: string) => void) {
   const choices = offers.filter(matches).map(drawOffer);
   $("offers").replaceChildren(...(choices.length || planning ? choices : [make("li", "note", "Nothing right now. Say above what interests you.")]));
 
-  const running = search === "running";
+  const running = search.state === "running";
   for (const id of ["find-lessons", "more-lessons"]) $<HTMLButtonElement>(id).disabled = running || planning;
   const news = $("search-news");
   news.className = running ? "planning" : "";
   news.textContent = running
     ? asked ? `Looking in the code for: ${asked}` : "Looking for more lessons"
-    : search === "failed" ? "The agent found no lesson for that. Try other words, or ask in a lesson." : "";
+    : search.state === "nothing" ? "The agent found no lesson for that. Try other words, or ask in a lesson."
+    : search.state === "failed" ? `That didn’t work. ${search.problem}` : "";
 }
 
 export function connectChoices(reload: () => Promise<void>) {
@@ -201,5 +202,11 @@ export function connectChoices(reload: () => Promise<void>) {
 export function drawChoices(overview: Shown, lesson: string | null, show: (id: string) => void) {
   shown = overview;
   open = lesson;
+  // Drawing replaces the buttons, also when only the agent did something.
+  const held = document.activeElement?.closest<HTMLButtonElement>("#contents button");
+  const nameOf = (button: HTMLButtonElement) => button.ariaLabel ?? button.textContent;
   draw(show);
+  if (held && !held.isConnected) {
+    [...document.querySelectorAll<HTMLButtonElement>("#contents button")].find((one) => nameOf(one) === nameOf(held))?.focus();
+  }
 }

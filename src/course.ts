@@ -10,8 +10,8 @@ import { currentPath, openFile } from "./code";
 
 const contents = $("contents");
 const next = $<HTMLButtonElement>("next");
-type Course = { lessons: Lesson[]; planning: boolean };
-let course: Course = { lessons: [], planning: false };
+type Course = { lessons: Lesson[]; planning: boolean; planned: boolean };
+let course: Course = { lessons: [], planning: false, planned: false };
 let overview: Overview | null = null;
 /** Set when the page shows the lesson about a change. */
 let change: ChangeInfo | null = null;
@@ -33,12 +33,12 @@ export function openLessonName(): string {
 type Step = { text: string; does: "plan" | "finish" | "choose" | null };
 
 /** What the button under a lesson offers, or null when there is nothing left to do. */
-export function nextStep({ lessons, planning, offers = 0 }: Course & { offers?: number }, id: string): Step | null {
+export function nextStep({ lessons, planning, planned, offers = 0 }: Course & { offers?: number }, id: string): Step | null {
   const at = lessons.findIndex((lesson) => lesson.id === id);
   const following = lessons[at + 1];
   if (following) return { text: `Next lesson: ${following.title}`, does: "finish" };
   if (planning) return { text: "Planning the next lessons…", does: null };
-  if (lessons.length === 1 && !offers) return { text: "Plan the next lessons", does: "plan" };
+  if (lessons.length === 1 && !planned) return { text: "Plan the next lessons", does: "plan" };
   if (lessons[at]?.progress !== "done") return { text: "Finish this lesson", does: "finish" };
   return offers ? { text: "Choose another lesson", does: "choose" } : null;
 }
@@ -63,8 +63,8 @@ function showContents(shown: boolean) {
   for (const id of ["place", "to-lessons"]) $(id).setAttribute("aria-expanded", String(shown));
   for (const id of ["talk", "say"]) $(id).hidden = shown;
   if (shown && !change && course.lessons.length > 1) localStorage.setItem(seen(), "yes");
-  // Only now, because they may have changed several things.
-  if (wasShown && !shown && !change) api.workAhead().catch(report);
+  // Nothing is written meanwhile, because they may change several things.
+  if (wasShown !== shown && !change) api.chooseLessons(shown).catch(report);
   drawNext();
 }
 
@@ -147,7 +147,7 @@ export async function reloadCourse() {
   const news = await api.overview();
   if (turn !== reloads) return; // A newer reload is on its way.
   overview = news;
-  course = { lessons: overview?.course ?? [], planning: overview?.planning ?? false };
+  course = { lessons: overview?.course ?? [], planning: overview?.planning ?? false, planned: overview?.planned ?? false };
   change = overview?.change ?? null;
   draw();
 }

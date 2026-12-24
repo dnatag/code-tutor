@@ -7,6 +7,7 @@ use ts_rs::TS;
 
 use crate::change::DETAILS;
 use crate::course::{FINISHED, Offer, Planned};
+use crate::profile::UNKNOWN;
 use crate::project::with_slashes;
 use crate::store::{Lines, Message, Speaker, Talk};
 use crate::tutor::Correction;
@@ -19,8 +20,6 @@ const MAX_MESSAGE: usize = 10_000;
 const GAP: &str = "(Some of the conversation is left out here, because it is long.)";
 const MAX_QUESTIONS: usize = 40;
 const MAX_QUESTION: usize = 300;
-const UNKNOWN_BACKGROUND: &str =
-    "They haven't said what they know. Don't ask, and don't assume a language: compare with everyday things.";
 
 /// What the learner wants to know about some lines.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
@@ -151,18 +150,23 @@ const CHOOSING: &str = "The learner has time for a small part of the code, so th
     - `You asked`: the learner said that they want to know it. This comes before all of the others.\n\n\
     Look in the code from each of these angles, and don't go by the size of a part or by how much a document says about \
     it. What works as anyone would expect gets no lesson.\n\n\
-    Many learners never look beyond the course, so it has to hold what matters most by itself. List what you found, and \
-    put the parts where a mistake does the most harm, or that most of the code depends on, into the course first. Two \
-    lessons about the same part are one too many while another critical part has none. Then compare: nothing after \
-    `MORE:` may matter more than a lesson of the course.\n\n\
     In the block, each line is the question, ` | `, the one angle that fits best, ` | ` and the reason, in one plain \
     sentence of at most 20 words. Say what depends on it, what would go wrong or what is surprising in this project, and \
     don't repeat the angle. When a lesson needs what an earlier one taught, end its line with ` | after ` and the numbers \
-    of those lessons, counted from the top of the list. After the lessons of the course, add lines that begin with `MORE:`, in the same form, with \
+    of those lessons, counted from the top of the list. For example:\n\n\
+    ```\n\
+    How is a photo kept when the server stops? | Core | Every upload relies on this, and a mistake loses photos. | after 1\n\
+    ```";
+
+/// What belongs into the course, and what is only offered.
+const COURSE_FIRST: &str = "Many learners never look beyond the course, so it has to hold what matters most by itself. List what you found, and \
+    put the parts where a mistake does the most harm, or that most of the code depends on, into the course first. Two \
+    lessons about the same part are one too many while another critical part has none. Then compare: nothing after \
+    `MORE:` may matter more than a lesson of the course.\n\n\
+    After the lessons of the course, add lines that begin with `MORE:`, in the same form, with \
     four to eight further lessons that matter less, but that the learner can add. Take them from different angles, and \
     only what somebody could really want to know. When there are none, write `MORE: nothing`. For example:\n\n\
     ```\n\
-    How is a photo kept when the server stops? | Core | Every upload relies on this, and a mistake loses photos. | after 1\n\
     MORE: What does the photo page load first? | Surprise | It asks for the small versions before they exist.\n\
     ```";
 
@@ -195,7 +199,7 @@ pub(crate) fn course_rules(course: &[Planned], offers: &[Offer]) -> String {
         "(From the code-tutor app.) The app shows the course as a list, and every lesson has its own page and its own \
          chat. This chat is for one lesson only. When it is finished, say so in one short sentence and stop: the \
          learner opens the next lesson with a button. Never teach the next lesson here, not even when they ask for it \
-         here; point them to the button.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n\
+         here; point them to the button.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n{COURSE_FIRST}\n\n\
          Send a new list only if the learner asks for something the course lacks, for another choice or for missing \
          reasons, or if you find that a coming lesson is wrong. Give the whole list with the `MORE:` lines, and keep \
          the lines of all other lessons exactly as they are, but without \"{FINISHED}\". The learner chooses in the app \
@@ -325,7 +329,7 @@ pub(crate) fn plan(course: &[Planned]) -> String {
          teach and don't speak to them.) Choose the lessons that come after what they have now. Read the design \
          documents and enough of the main parts to choose well, and check the documents against the code. \
          A course has 5 to 8 lessons in all, or fewer for a tiny project. Each one is a question, and each builds on \
-         the last.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n{IDEAS}\n\n\
+         the last.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n{COURSE_FIRST}\n\n{IDEAS}\n\n\
          Save the course in the notes, then answer with the block for the whole course and the word Done. The block \
          starts with what they have now, with the question exactly as it is here, and a reason if it has none:\n\n{lessons}\n\nPlan the rest of the course."
     )
@@ -349,7 +353,7 @@ pub(crate) fn search(course: &[Planned], offers: &[Offer], wish: &str) -> String
     format!(
         "(From the code-tutor app: the learner is choosing lessons and won't see your answer. Don't teach, and don't \
          change the notes.) {wanted} Look in the code before you choose, so that every question can be answered there.\n\n\
-         {CHOOSING}\n\nAnswer with a fenced code block in the language `course` that has only `MORE:` lines, and the word \
+         {CHOOSING}\n\nAnswer with a fenced code block in the language `course` that has only these lessons, each on a line that begins with `MORE:`, and the word \
          Done. These they have, were offered, have skipped or know already:\n\n{known}\n\nFind more lessons."
     )
 }
@@ -468,7 +472,7 @@ pub(crate) fn background_changed(background: &str) -> String {
 }
 
 fn known(background: &str) -> &str {
-    if background.is_empty() { UNKNOWN_BACKGROUND } else { background }
+    if background.is_empty() { UNKNOWN } else { background }
 }
 
 /// What was said in some conversations, for an agent that wasn't there. Each begins with a request and its answer, such
@@ -572,7 +576,7 @@ mod tests {
         assert!(!text.contains("description: Teaches"));
         assert!(text.contains("# Code tutor"));
         assert!(text.contains("already read for you:\nPython"));
-        assert!(instructions(Path::new("/p"), None, "").contains(UNKNOWN_BACKGROUND));
+        assert!(instructions(Path::new("/p"), None, "").contains(UNKNOWN));
     }
 
     #[test]

@@ -92,6 +92,23 @@ static FRAMEWORKS: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
     .collect()
 });
 
+/// What a manifest says besides describing the project itself, where any word can stand.
+fn dependencies(file: &str, text: &str) -> String {
+    if !file.ends_with("package.json") {
+        return DESCRIPTIONS.replace_all(text, "").into_owned();
+    }
+    let Ok(package) = serde_json::from_str::<serde_json::Value>(text) else { return String::new() };
+    let kinds = ["dependencies", "devDependencies", "peerDependencies"];
+    let names = kinds.iter().filter_map(|kind| package[kind].as_object()).flat_map(|names| names.keys());
+    names.map(|name| format!("\"{name}\"\n")).collect()
+}
+
+static DESCRIPTIONS: LazyLock<Regex> = LazyLock::new(|| {
+    let lines = r"^\s*(?:#|//).*$|^\s*(?:name|description|authors)\s*=.*$|^\s*(?:keywords|categories|classifiers)\s*=\s*\[[^\]]*\]";
+    let whole = format!(r"(?m){lines}|(?s:<!--.*?-->)|<(?:name|description)>[^<]*</");
+    Regex::new(&whole).expect("the pattern is constant, and a test uses it")
+});
+
 impl Project {
     /// What it is built with, the most used language first. Reads the names of all files, and the lists of
     /// dependencies.
@@ -119,7 +136,8 @@ impl Project {
         let manifests = files.iter().filter(is_manifest).take(MOST_MANIFESTS).filter_map(|file| {
             let path = self.locate(file).ok()?;
             let small = path.metadata().is_ok_and(|about| about.len() <= MOST_BYTES);
-            small.then(|| std::fs::read_to_string(path).ok())?
+            let text = small.then(|| std::fs::read_to_string(path).ok())??;
+            Some(dependencies(file, &text))
         });
         let manifests = manifests.collect::<Vec<_>>().join("\n");
         let frameworks = FRAMEWORKS.iter().filter(|(_, pattern)| pattern.is_match(&manifests));
@@ -142,8 +160,15 @@ mod tests {
         write("page.ts", "");
         write("README.md", "Uses Django.");
         write("Cargo.toml", "[dependencies]\ntauri = \"2\"\ntokio-util = \"1\"\n");
-        write("package.json", r#"{ "dependencies": { "react-icons": "1", "express": "5" } }"#);
         write("requirements.txt", "Flask==3\n");
+        write(
+            "package.json",
+            r#"{ "description": "The next one, to react to events", "dependencies": { "react-icons": "1", "express": "5" } }"#,
+        );
+        write(
+            "pyproject.toml",
+            "[project]\ndescription = \"like rails for axum fans\"\nkeywords = [\n \"gin\",\n \"fastapi\"\n]\n",
+        );
         let stack = Project::open(folder.path()).unwrap().stack();
         let named: Vec<_> = stack.iter().map(|one| (one.name.as_str(), one.files)).collect();
         let expected =

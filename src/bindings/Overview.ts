@@ -38,6 +38,10 @@ search: Search,
  */
 planning: boolean, 
 /**
+ * Whether it has chosen them.
+ */
+planned: boolean, 
+/**
  * The id of the lesson that the learner opened last.
  */
 reading: string | null, 

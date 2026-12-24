@@ -75,7 +75,7 @@ impl State {
         if held_back
             || self.one_lesson
             || self.saved.course.len() != 1
-            || !self.saved.offers.is_empty()
+            || self.saved.planned == Some(true)
             || self.is_working_ahead()
         {
             return None;
@@ -108,6 +108,10 @@ impl State {
         }
         if self.saved.course.len() == 1 {
             return self.begin_plan();
+        }
+        // They may still move or skip the next one. `Tutor::choose_lessons` calls this when they are done.
+        if self.choosing {
+            return None;
         }
         // The next lesson builds on this one, so mistakes must be out of it first.
         if self.is_checking(&reading.id) {

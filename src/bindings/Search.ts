@@ -3,4 +3,4 @@
 /**
  * Whether the agent is looking for more lessons.
  */
-export type Search = "idle" | "running" | "failed";
+export type Search = { "state": "idle" } | { "state": "running" } | { "state": "nothing" } | { "state": "failed", "problem": string };

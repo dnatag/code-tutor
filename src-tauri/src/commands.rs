@@ -133,10 +133,10 @@ pub async fn find_lessons(app: AppHandle, desktop: State<'_, Desktop>, wish: &st
     desktop.tutor(&app).await?.find_lessons(wish)
 }
 
-/// The learner is done with the list, so the next lesson can be written.
+/// The learner opened the list of lessons, or closed it. Then the next lesson can be written.
 #[tauri::command]
-pub async fn work_ahead(app: AppHandle, desktop: State<'_, Desktop>) -> Result<()> {
-    desktop.tutor(&app).await?.work_ahead();
+pub async fn choose_lessons(app: AppHandle, desktop: State<'_, Desktop>, open: bool) -> Result<()> {
+    desktop.tutor(&app).await?.choose_lessons(open);
     Ok(())
 }
 

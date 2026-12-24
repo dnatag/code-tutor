@@ -76,7 +76,7 @@ export const api = {
   /** Asks for lessons about something, or for more of any kind when `wish` is empty. */
   findLessons: (wish: string) => invoke<void>("find_lessons", { wish }),
   /** Writes the next lesson, after the list was changed. */
-  workAhead: () => invoke<void>("work_ahead"),
+  chooseLessons: (open: boolean) => invoke<void>("choose_lessons", { open }),
   rebuildCourse: () => invoke<void>("rebuild_course"),
   say: (talk: string, text: string) => invoke<void>("say", { talk, text }),
   explain: (lines: Lines, question: Question, lesson: string | null) =>

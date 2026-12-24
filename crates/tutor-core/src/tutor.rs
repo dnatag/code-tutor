@@ -107,6 +107,8 @@ pub struct Overview {
     pub search: Search,
     /// Whether the agent is choosing the lessons after the first one.
     pub planning: bool,
+    /// Whether it has chosen them.
+    pub planned: bool,
     /// The id of the lesson that the learner opened last.
     pub reading: Option<String>,
     /// What the learner knows, in every project.
@@ -172,8 +174,13 @@ struct State {
     one_lesson: bool,
     saved: Saved,
     profile: Profile,
-    /// Whether the last search for lessons ended without any.
-    found_nothing: bool,
+    /// How the last search for lessons ended.
+    search: Search,
+    /// How often the learner has changed the list of lessons. An answer that began before the last time doesn't know
+    /// what they chose.
+    choices: usize,
+    /// Whether the learner has the list of lessons open.
+    choosing: bool,
     /// Answers being written, by conversation.
     turns: HashMap<String, Turn>,
     /// Sessions that are ready to use, by session id.
@@ -195,6 +202,10 @@ struct Turn {
     session: Option<String>,
     /// The last course given in this answer.
     course: Option<Outline>,
+    /// [`State::choices`] when it began.
+    choices: usize,
+    /// The lessons when it began, which are those that the agent's numbers are about.
+    titles: Vec<String>,
     cancelled: bool,
     /// What the agent answers when it is asked for better diagrams. The learner doesn't see it.
     redrawn: Option<Answer>,
@@ -241,15 +252,22 @@ impl State {
             return false;
         };
         turn.course = Some(outline.clone());
-        self.revise_course(id, outline)
+        let numbered = match outline.lessons.as_slice() {
+            [] => turn.titles.clone(),
+            lessons => lessons.iter().map(|lesson| lesson.title.clone()).collect(),
+        };
+        let is_late = turn.choices != self.choices;
+        self.revise_course(id, outline, &numbered, is_late)
     }
 
     /// Takes over the course that an answer gave, if a lesson gave it.
-    fn revise_course(&mut self, id: &str, outline: Outline) -> bool {
+    /// Takes over a list from an answer. `numbered` are the lessons that its numbers are about, and `is_late` says that
+    /// the learner has changed the course since the answer began.
+    fn revise_course(&mut self, id: &str, mut outline: Outline, numbered: &[String], is_late: bool) -> bool {
         if !ahead::is_hidden(id) && self.planned(id).is_none() {
             return false;
         }
-        let Saved { course, offers, ideas, talks, .. } = &mut self.saved;
+        let Saved { course, offers, ideas, talks, planned, .. } = &mut self.saved;
         if self.one_lesson {
             // Later lists are a mistake of the agent: there is nothing to add to.
             let named =
@@ -259,20 +277,29 @@ impl State {
         if id == SEARCH {
             // It only offers. The course belongs to the learner.
             let found = outline.offers.unwrap_or(outline.lessons);
-            self.found_nothing = found.is_empty();
-            course::offer(offers, course, &course::titles(course), Some(found), false);
+            self.search = if found.is_empty() { Search::Nothing } else { Search::Idle };
+            course::offer(offers, course, numbered, Some(found), false);
             return true;
         }
         if let Some(new) = outline.ideas {
             *ideas = new;
         }
-        let mut titles: Vec<String> = outline.lessons.iter().map(|lesson| lesson.title.clone()).collect();
-        if titles.is_empty() {
-            titles = course::titles(course);
-        } else {
-            course::revise(course, outline.lessons, |lesson| talks.iter().any(|talk| talk.id == lesson));
+        // Only the learner brings back what they took off, by asking in a chat or in the list itself.
+        let asked = talks.iter().any(|talk| talk.id == id && !ahead::is_hidden(id) && talk.messages.len() > 1);
+        if is_late || !asked {
+            course::leave_refused(&mut outline.lessons, offers);
         }
-        course::offer(offers, course, &titles, outline.offers, true);
+        let has_talk = |lesson: &str| talks.iter().any(|talk| talk.id == lesson);
+        if is_late {
+            course::extend(course, offers, outline.lessons, numbered, has_talk);
+        } else if !outline.lessons.is_empty() {
+            course::revise(course, offers, outline.lessons, has_talk);
+        }
+        // What the learner looked for while the course was being planned stays.
+        course::offer(offers, course, numbered, outline.offers, !is_late && id != ahead::PLAN);
+        if id == ahead::PLAN || course.len() > 1 {
+            *planned = Some(true);
+        }
         let told = course::told(course, offers);
         if let Some(talk) = self.talk_mut(id) {
             talk.course = Some(told);
@@ -296,6 +323,8 @@ impl State {
             doing: "Starting",
             session: None,
             course: None,
+            choices: self.choices,
+            titles: course::titles(&self.saved.course),
             cancelled: false,
             redrawn: None,
             checked: None,
@@ -337,7 +366,6 @@ impl Tutor {
         let profile = profile::read(&notes).await?;
         let (file, saved) = store.find(&project).await?;
         let mut saved = saved.unwrap_or_else(|| Saved::new(project.root(), &first.id));
-        saved.upgrade();
         saved.restore();
         if !kinds.iter().any(|kind| kind.id == saved.agent) {
             saved.agent = first.id.clone();
@@ -351,7 +379,9 @@ impl Tutor {
             open: HashMap::new(),
             options: HashMap::new(),
             checks: HashMap::new(),
-            found_nothing: false,
+            search: Search::Idle,
+            choices: 0,
+            choosing: false,
             closing: false,
             paused: false,
         };
@@ -402,6 +432,7 @@ impl Tutor {
             ideas: state.saved.ideas.clone(),
             search: state.search(),
             planning: state.is_planning(),
+            planned: state.saved.planned == Some(true),
             reading: state.reading().map(|lesson| lesson.id.clone()),
             profile: state.profile.clone(),
             aim: state.saved.aim.clone(),
@@ -497,6 +528,7 @@ impl Tutor {
             let at = state.saved.course.iter().position(|lesson| lesson.id == id).ok_or(Error::NoLesson)?;
             state.saved.course[at].prepared = false;
             state.saved.reading = Some(id.to_owned());
+            state.choosing = false;
             state.talk(id).is_none().then(|| state.begin_lesson(at))
         };
         match request {
@@ -618,7 +650,10 @@ impl Tutor {
         }
         // An answer that doesn't end is saved as far as it got.
         let _ended = self.shared.until(|state| state.turns.is_empty()).await;
-        self.shared.save().await?;
+        if let Err(error) = self.shared.save().await {
+            self.shared.state().closing = false; // It stays open, so that nothing is lost.
+            return Err(error);
+        }
         self.shared.file.lock().await.take();
         Ok(())
     }
@@ -766,6 +801,13 @@ impl Shared {
                 Ok(_) => Some(format!("{FAILED} The answer was cut short.")),
                 Err(error) => Some(format!("{FAILED} {error}.")),
             };
+            if id == SEARCH && turn.course.is_none() {
+                state.search = match &problem {
+                    _ if turn.cancelled => Search::Idle,
+                    Some(problem) => Search::Failed(problem.trim_start_matches(FAILED).trim().to_owned()),
+                    None => Search::Nothing,
+                };
+            }
             let (ahead, worked, planned) =
                 (state.is_ahead(id), problem.is_none(), turn.course.is_some() && !turn.cancelled);
             let rebuilt = state.saved.replaced.as_ref().filter(|replaced| replaced.lesson.id == id);
@@ -908,8 +950,9 @@ impl Shared {
             } else if !ahead::is_hidden(&talk.id) {
                 parts.push(prompt::course_rules(&state.saved.course, &state.saved.offers));
             }
-            // Not those that the learner has skipped.
-            let taught = |other: &&Talk| other.id != talk.id && state.planned(&other.id).is_some();
+            // Not those that the learner has skipped or not opened yet.
+            let taught =
+                |other: &&Talk| other.id != talk.id && state.planned(&other.id).is_some_and(|lesson| !lesson.prepared);
             let lessons = state.saved.talks.iter().filter(taught);
             lessons.map(|lesson| lesson.messages.as_slice()).collect()
         };

@@ -730,7 +730,7 @@ async fn the_learner_adds_moves_and_skips_lessons() {
     assert!(matches!(app.tutor.refuse_lesson("lesson", Refusal::Skipped).await, Err(Error::LessonOpened)));
     assert_eq!(app.progress(), [Progress::Started, Progress::New, Progress::Ready], "nothing is written meanwhile");
 
-    app.tutor.work_ahead();
+    app.tutor.choose_lessons(false);
     app.settled().await;
     assert_eq!(app.progress()[1], Progress::Ready);
     app.tutor.refuse_lesson(&offer, Refusal::Skipped).await.unwrap();
@@ -752,9 +752,86 @@ async fn a_course_with_one_lesson_left_is_not_planned_again() {
     app.settled().await;
     let second = app.tutor.overview().course[1].id.clone();
     app.tutor.refuse_lesson(&second, Refusal::Skipped).await.unwrap();
-    app.tutor.work_ahead();
+    app.tutor.choose_lessons(false);
     app.settled().await;
     assert_eq!(titles(&app), ["What does add do?"]);
+}
+
+#[tokio::test]
+async fn a_list_that_comes_late_keeps_what_the_learner_chose() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    app.tutor.say("lesson", "add a lesson slowly").await.unwrap();
+    let overview = app.tutor.overview();
+    let (second, offer) = (overview.course[1].id.clone(), overview.offers[0].id.clone());
+    app.tutor.refuse_lesson(&second, Refusal::Known).await.unwrap();
+    app.tutor.add_lesson(&offer).await.unwrap();
+    app.answer("lesson").await;
+    assert_eq!(titles(&app), ["What does add do?", "What is in the README?", "What is missing?"]);
+    assert_eq!(app.tutor.overview().offers[0].refused, Some(Refusal::Known));
+    app.settled().await;
+
+    app.say("lesson", "add a lesson").await;
+    let back = app.tutor.overview().course.into_iter().find(|lesson| lesson.title == "Who calls add?").unwrap();
+    assert_eq!((back.id, back.progress), (second, Progress::Ready), "they asked for it, and it was already written");
+}
+
+#[tokio::test]
+async fn choices_stay_when_writing_a_lesson_again_fails() {
+    let mut app = App::new("--crash-again").await;
+    app.start().await;
+    app.settled().await;
+    app.tutor.rebuild_lesson("lesson").await.unwrap();
+    let overview = app.tutor.overview();
+    let second = overview.course[1].id.clone();
+    app.tutor.refuse_lesson(&second, Refusal::Skipped).await.unwrap();
+    app.tutor.add_lesson(&overview.offers[0].id).await.unwrap();
+    app.answer("lesson").await;
+    let overview = app.tutor.overview();
+    assert_eq!(titles(&app), ["What does add do?", "What is in the README?"]);
+    let offers: Vec<_> = overview.offers.iter().map(|offer| (offer.id.as_str(), offer.refused)).collect();
+    assert_eq!(offers, [(second.as_str(), Some(Refusal::Skipped))]);
+}
+
+#[tokio::test]
+async fn a_search_during_the_first_lesson_does_not_replace_the_plan() {
+    let mut app = App::new("").await;
+    app.tutor.start().await.unwrap();
+    app.tutor.find_lessons("negative prices").unwrap();
+    app.answer("lesson").await;
+    app.until("the plan", |tutor| tutor.overview().course.len() == 2).await;
+    app.settled().await;
+    let offers: Vec<_> = app.tutor.overview().offers.into_iter().map(|offer| offer.title).collect();
+    assert_eq!(offers, ["What is in the README?", "What if a price is negative?"]);
+}
+
+#[tokio::test]
+async fn a_tiny_project_is_planned_once() {
+    let mut app = App::new("--tiny").await;
+    app.start().await;
+    app.until("the plan", |tutor| tutor.overview().planned).await;
+    app.settled().await;
+    app.tutor.choose_lessons(false);
+    app.tutor.plan();
+    assert!(!app.tutor.overview().planning);
+}
+
+#[tokio::test]
+async fn no_lesson_is_written_while_the_list_is_open() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    app.tutor.choose_lessons(true);
+    let overview = app.tutor.overview();
+    app.tutor.refuse_lesson(&overview.course[1].id, Refusal::Skipped).await.unwrap();
+    app.tutor.add_lesson(&overview.offers[0].id).await.unwrap();
+    app.tutor.find_lessons("negative prices").unwrap();
+    app.settled().await;
+    assert_eq!(app.progress(), [Progress::Started, Progress::New]);
+    app.tutor.choose_lessons(false);
+    app.settled().await;
+    assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
 }
 
 #[tokio::test]
@@ -787,5 +864,5 @@ async fn the_agent_offers_lessons_about_what_the_learner_wants() {
     app.tutor.find_lessons("nothing like this").unwrap();
     app.settled().await;
     let overview = app.tutor.overview();
-    assert_eq!((overview.search, overview.offers.len()), (Search::Failed, 2));
+    assert_eq!((overview.search, overview.offers.len()), (Search::Nothing, 2));
 }

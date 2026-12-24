@@ -463,7 +463,7 @@ dialog::backdrop { background: none; }
 #agents .used::after { content: " ●"; color: var(--ink); font-size: 9px; vertical-align: 1px; }
 #agents [aria-pressed="true"] { background: var(--hover); font-weight: 700; }
 :is(#models [aria-selected="true"], #levels [aria-pressed="true"]) { color: var(--ink); font-weight: 700; }
-#offers { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+#found-models { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 #find-model { width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--rule); background: none; }
 #find-model:focus-visible { outline: none; }
 #models { flex: 1; overflow: auto; }

@@ -7,7 +7,7 @@ const { api } = await import("./api");
 const { aheadOf, continueCourse, nextStep, openLesson, reloadCourse } = await import("./course");
 
 const lesson = (id: string, progress: Progress): Lesson => ({ id, title: `About ${id}`, why: "", angle: null, builds_on: [], progress });
-const course = (planning: boolean, ...lessons: Lesson[]) => ({ lessons, planning });
+const course = (planning: boolean, ...lessons: Lesson[]) => ({ lessons, planning, planned: false });
 
 test("offers the next lesson until the course is finished", () => {
   const two = course(false, lesson("a", "started"), lesson("b", "started"));
@@ -22,6 +22,7 @@ test("waits for the plan, and offers to make one when it is missing", () => {
   const first = lesson("a", "started");
   expect(nextStep(course(true, first), "a")?.does).toBeNull();
   expect(nextStep(course(false, first), "a")?.does).toBe("plan");
+  expect(nextStep({ ...course(false, first), planned: true }, "a")?.does).toBe("finish");
 });
 
 test("says what the agent does ahead", () => {
@@ -34,7 +35,7 @@ test("says what the agent does ahead", () => {
 
 test("opens the first lesson although news about the course arrives meanwhile", async () => {
   const course = [lesson("a", "started")];
-  const overview = { course, offers: [], ideas: [], profile: { skills: [], about: "" }, search: "idle", planning: false, reading: "a", change: null };
+  const overview = { course, offers: [], ideas: [], profile: { skills: [], about: "" }, search: { state: "idle" }, planning: false, planned: true, reading: "a", change: null };
   vi.spyOn(api, "overview").mockImplementation(async () => overview as never);
   vi.spyOn(api, "openLesson").mockResolvedValue(undefined as never);
   vi.spyOn(api, "conversation").mockResolvedValue({ messages: [], live: null } as never);

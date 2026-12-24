@@ -24,7 +24,7 @@
 //! `--wrong` makes it find a mistake when it checks a lesson, `--no-check` makes the first check fail,
 //! `--slow-check` makes it never end the first check, `--slow-second-check` the first one of lesson 2,
 //! `--tell-list` makes it say when it got the checklist for a lesson, `--crash-again` makes it crash when it should write a lesson again,
-//! and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
+//! `--tiny` makes it plan no more lessons, and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
 
 use std::io::{self, BufRead, Write};
 
@@ -42,6 +42,8 @@ const PLAN: &str = "```course\nWhat does add do? | Main path | Every price goes 
     total charges a customer too much. | after 1\n\nMORE: What is in the README? | Surprise | It only says what the shop is.\n\
     IDEA: Integer overflow | A total can be too large for its type.\n```\nDone";
 const FOUND: &str = "```course\nMORE: What if a price is negative? | You asked | Nothing checks for it.\n```\nDone";
+/// Long enough for the learner to do something else meanwhile.
+const SLOWLY: std::time::Duration = std::time::Duration::from_millis(400);
 const LONG: &str = "Done.\n\n```course\nWhat does add do?\nWho calls add?\nThree\nFour\nFive\n```";
 const TURNED: &str = "Done.\n\n```course\nWho calls add?\nWhat does add do?\n```";
 const MORE: &str = "Added it.\n\n```course\nWhat does add do?\nWho calls add?\nWhat is missing?\n```";
@@ -120,6 +122,7 @@ fn main() -> io::Result<()> {
                 let prompt = prompt.trim_end();
                 let last = prompt.lines().last().unwrap_or_default();
                 if has("--crash-again") && prompt.contains("had this lesson before") {
+                    std::thread::sleep(SLOWLY);
                     std::process::exit(3);
                 }
                 match last {
@@ -167,11 +170,18 @@ fn main() -> io::Result<()> {
                         waiting = Some(id);
                         continue;
                     }
+                    "Plan the rest of the course." if has("--tiny") => {
+                        say(session, "```course\nWhat does add do?\nMORE: nothing\n```\nDone")?;
+                    }
                     "Plan the rest of the course." if has("--no-plan") => say(session, "I have no idea.")?,
                     "Plan the rest of the course." => say(session, PLAN)?,
                     "Find more lessons." if prompt.contains("> nothing like this") => say(session, "I found none.")?,
                     "Find more lessons." => say(session, FOUND)?,
                     "add a lesson" => say(session, MORE)?,
+                    "add a lesson slowly" => {
+                        std::thread::sleep(SLOWLY);
+                        say(session, MORE)?;
+                    }
                     "turn it around" => say(session, TURNED)?,
                     // Without the app's note about diagrams, agents draw with characters.
                     "draw it" if prompt.contains("`mermaid`") => say(session, SEQUENCE)?,

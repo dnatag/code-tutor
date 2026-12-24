@@ -41,7 +41,7 @@ pub fn run() {
             commands::refuse_lesson,
             commands::move_lesson,
             commands::find_lessons,
-            commands::work_ahead,
+            commands::choose_lessons,
             commands::say,
             commands::explain,
             commands::stop,

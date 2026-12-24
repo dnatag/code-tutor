@@ -14,6 +14,8 @@ use crate::{Error, Result};
 
 const FILE: &str = "background.txt";
 const MAX_CHARACTERS: usize = 2000;
+pub(crate) const UNKNOWN: &str =
+    "They haven't said what they know. Don't ask, and don't assume a language: compare with everyday things.";
 
 /// How well the learner knows something.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -152,7 +154,8 @@ pub(crate) fn learner(profile: &Profile, aim: &Aim) -> String {
     let goal = Some(one_line(&aim.goal)).filter(|goal| !goal.is_empty());
     let goal = goal.map(|goal| format!("What they want from this course: {goal}"));
     let known = Some(profile.to_string()).filter(|known| !known.is_empty());
-    [known, familiarity, goal].into_iter().flatten().collect::<Vec<_>>().join("\n")
+    let unknown = (known.is_none() && (familiarity.is_some() || goal.is_some())).then(|| UNKNOWN.to_owned());
+    [known.or(unknown), familiarity, goal].into_iter().flatten().collect::<Vec<_>>().join("\n")
 }
 
 pub(crate) async fn read(notes: &Path) -> Result<Profile> {
@@ -215,6 +218,8 @@ mod tests {
     #[test]
     fn an_agent_hears_what_the_course_is_for() {
         assert_eq!(learner(&Profile::default(), &Aim::default()), "");
+        let steers = Aim { familiarity: Some(Familiarity::Steers), ..Aim::default() };
+        assert!(learner(&Profile::default(), &steers).starts_with(UNKNOWN));
         let aim = Aim { familiarity: Some(Familiarity::Steers), goal: "Decide what\nto build".to_owned() };
         let told = learner(&Profile::parse("Python"), &aim);
         assert!(told.starts_with("Python\nThey decide what is built"), "{told}");

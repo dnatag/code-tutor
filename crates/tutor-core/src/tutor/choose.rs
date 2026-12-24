@@ -1,5 +1,5 @@
-//! How the learner changes the course: they add, skip and move lessons, and ask for more to choose from. Nothing here
-//! starts to write a lesson, because they may change several things. [`Tutor::work_ahead`] does, when they are done.
+//! How the learner changes the course: they add, skip and move lessons, and ask for more to choose from. No lesson
+//! is written while they have the list open, because they may change several things. See [`Tutor::choose_lessons`].
 
 use serde::Serialize;
 use ts_rs::TS;
@@ -11,23 +11,21 @@ use crate::store::Talk;
 use crate::{Error, Result, prompt};
 
 /// Whether the agent is looking for more lessons.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "state", content = "problem", rename_all = "lowercase")]
 #[ts(export)]
 pub enum Search {
     Idle,
     Running,
-    /// The last one ended without any lesson.
-    Failed,
+    /// The last one found no lesson.
+    Nothing,
+    /// The last one didn't work, for this reason.
+    Failed(String),
 }
 
 impl State {
     pub(super) fn search(&self) -> Search {
-        match (self.turns.contains_key(SEARCH), self.found_nothing) {
-            (true, _) => Search::Running,
-            (false, true) => Search::Failed,
-            (false, false) => Search::Idle,
-        }
+        if self.turns.contains_key(SEARCH) { Search::Running } else { self.search.clone() }
     }
 
     /// Where a lesson is that the learner hasn't opened. The others are part of what they were taught.
@@ -41,6 +39,7 @@ impl State {
     /// Moves a lesson from the course to the offers. One that is already written stays saved.
     fn refuse(&mut self, id: &str, refusal: Refusal) -> Result<()> {
         let at = self.unopened(id)?;
+        self.choices += 1;
         let Planned { id, title, why, angle, builds_on, .. } = self.saved.course.remove(at);
         self.saved.offers.insert(0, Offer { id, title, angle, why, builds_on, refused: Some(refusal) });
         Ok(())
@@ -49,6 +48,7 @@ impl State {
     /// Puts an offer at the end of the course.
     fn add(&mut self, id: &str) -> Result<()> {
         let at = self.saved.offers.iter().position(|offer| offer.id == id).ok_or(Error::NoLesson)?;
+        self.choices += 1;
         let Offer { id, title, angle, why, builds_on, .. } = self.saved.offers.remove(at);
         let prepared = self.talk(&id).is_some();
         self.saved.course.push(Planned { angle, why, builds_on, prepared, ..Planned::new(id, title) });
@@ -61,6 +61,7 @@ impl State {
         let other = if up { at.checked_sub(1) } else { Some(at + 1) };
         let Some(other) = other.filter(|other| *other < self.saved.course.len()) else { return Ok(()) };
         self.unopened(&self.saved.course[other].id)?;
+        self.choices += 1;
         self.saved.course.swap(at, other);
         Ok(())
     }
@@ -75,7 +76,7 @@ impl State {
         }
         self.saved.talks.push(Talk { id: SEARCH.to_owned(), ..Talk::default() });
         self.begin(SEARCH, String::new())?;
-        self.found_nothing = true; // Until it finds something.
+        self.search = Search::Idle;
         Ok(Begun { id: SEARCH.to_owned(), prompt: prompt::search(&self.saved.course, &self.saved.offers, wish) })
     }
 }
@@ -123,8 +124,9 @@ impl Tutor {
         Ok(())
     }
 
-    /// Writes the next lesson, if that isn't done or under way.
-    pub fn work_ahead(&self) {
+    /// Says whether the learner has the list of lessons open. When they close it, the next lesson is written.
+    pub fn choose_lessons(&self, open: bool) {
+        self.shared.state().choosing = open;
         self.shared.work_ahead();
     }
 }
