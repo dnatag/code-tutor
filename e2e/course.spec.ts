@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, $$, browser, expect } from "@wdio/globals";
-import { lookAt, reload } from "./page";
+import { diagramFits, lookAt, reload } from "./page";
 
 describe("a course", () => {
   it("asks what the learner knows and starts lesson 1", async () => {
@@ -30,7 +30,8 @@ describe("a course", () => {
   });
 
   it("shows the whole project before the first step", async () => {
-    await expect($$("#talk .diagram .part")).toBeElementsArrayOfSize(2);
+    await expect($$("#talk .diagram .part")).toBeElementsArrayOfSize(5);
+    await browser.waitUntil(diagramFits, { timeoutMsg: "the whole picture is cut off" });
     const picture = await $("#talk .diagram").getLocation("y");
     expect(picture).toBeLessThan(await $("#talk .journey").getLocation("y"));
   });

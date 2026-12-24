@@ -32,8 +32,10 @@ use std::io::{self, BufRead, Write};
 use serde_json::{Value, json};
 
 const LESSON: &str = "```course\nWhat does add do?\n```\n# Lesson 1: What does `add` do?\n\n**In one sentence:** it adds two numbers.\n\n\
-    **The whole picture:**\n\n```mermaid\nflowchart TD\n  T[\"Till\"] -->|\"two prices\"| A[\"Adder\"]\n  A -->|\"their sum\"| T\n  \
-    click T \"src/lib.rs:5\"\n  click A \"src/lib.rs:1\"\n```\n\n\
+    **The whole picture:**\n\n```mermaid\nflowchart TD\n  T[\"Till\"] -->|\"two unpaid prices\"| A[\"Adder\"]\n  A -->|\"corrected subtotal\"| T\n  \
+    C[\"Customer\"] -->|\"what they buy\"| T\n  T -->|\"instructions and questions\"| B[\"Bank account\"]\n  \
+    T -->|\"everything that was sold\"| R[\"Saved receipts\"]\n  click T \"src/lib.rs:5\"\n  click A \"src/lib.rs:1\"\n  \
+    click C \"src/lib.rs:5\"\n  click B \"src/lib.rs:5\"\n  click R \"src/lib.rs:5\"\n```\n\n\
     - **Till:** wants to know what everything costs.\n- **Adder:** makes one number out of two.\n\n\
     1. **Add them.** The two numbers become one. [lib.rs:2](src/lib.rs:2)\n\n\
     **Your turn:** what would happen with a very large number?";

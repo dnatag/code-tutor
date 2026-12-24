@@ -27,3 +27,16 @@ export async function lookAt(name: string) {
   await browser.saveScreenshot(`e2e/output/${name}-small.png`);
   await browser.setWindowSize(1360, 860);
 }
+
+/** Whether nothing in the first diagram overlaps, and everything is inside the lesson. */
+export const diagramFits = () =>
+  browser.execute(() => {
+    const diagram = document.querySelector(".diagram")!;
+    const boxes = [...diagram.querySelectorAll(".part, i")].map((box) => box.getBoundingClientRect());
+    const room = diagram.getBoundingClientRect();
+    const outside = boxes.some((box) => box.left < room.left - 1 || box.right > room.right + 1);
+    const overlap = boxes.some((a, index) =>
+      boxes.slice(index + 1).some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom),
+    );
+    return !outside && !overlap;
+  });

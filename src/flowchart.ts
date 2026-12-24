@@ -6,8 +6,8 @@ import { make } from "./dom";
 
 type Point = { x: number; y: number };
 const SVG = "http://www.w3.org/2000/svg";
-/** Tried in this order, until the diagram fits. */
-const WIDTHS = [200, 160, 132, 112, 80];
+/** The widths of a box and of the words on an arrow, tried in this order until the diagram fits. */
+const WIDTHS = [[200, 110], [160, 110], [132, 110], [112, 90], [96, 80], [80, 64]] as const;
 const tags = { same: "", new: "New", changed: "Changed", removed: "Removed" };
 
 /** Finds places for boxes and labels of these sizes, from top to bottom. */
@@ -89,8 +89,9 @@ export function flowchartOf(diagram: Flowchart): HTMLElement {
   let width = 0;
   const arrangeFor = (available: number) => {
     let graph = null;
-    for (const size of WIDTHS) {
-      for (const box of parts.boxes.values()) box.style.width = `${Math.min(size, available)}px`;
+    for (const [boxWidth, labelWidth] of WIDTHS) {
+      for (const box of parts.boxes.values()) box.style.width = `${Math.min(boxWidth, available)}px`;
+      for (const label of parts.labels) if (label) label.style.maxWidth = `${labelWidth}px`;
       graph = arrange(diagram, (node) => ({ width: node.offsetWidth, height: node.offsetHeight }), parts);
       if ((graph.graph() as { width: number }).width <= available) break;
     }

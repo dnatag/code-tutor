@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, $$, browser, expect } from "@wdio/globals";
+import { diagramFits } from "./page";
 
 // Runs last, in a project where a coding agent has left a branch with a commit and an uncommitted file.
 describe("a change", () => {
@@ -27,20 +28,8 @@ describe("a change", () => {
     // Nothing overlaps, and everything is inside the lesson, also in a narrow one.
     for (const width of ["", "25vw"]) {
       await browser.execute((width) => document.documentElement.style.setProperty("--lesson", width), width);
-      const fits = () =>
-        browser.execute(() => {
-          const boxes = [...document.querySelectorAll(".diagram .part, .diagram i")].map((box) => box.getBoundingClientRect());
-          const room = document.querySelector(".diagram")!.getBoundingClientRect();
-          const outside = boxes.some((box) => box.left < room.left - 1 || box.right > room.right + 1);
-          const overlap = boxes.some((a, index) =>
-            boxes
-              .slice(index + 1)
-              .some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom),
-          );
-          return !outside && !overlap;
-        });
       // The system draws a window later when nobody can see it.
-      await browser.waitUntil(fits, { timeoutMsg: `the diagram doesn't fit, with a lesson of ${width || "the usual width"}` });
+      await browser.waitUntil(diagramFits, { timeoutMsg: `the diagram doesn't fit, with a lesson of ${width || "the usual width"}` });
     }
     await browser.execute(() => document.documentElement.style.removeProperty("--lesson"));
   });

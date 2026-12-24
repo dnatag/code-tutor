@@ -268,7 +268,8 @@ pub(crate) fn change_rules() -> String {
          {}\n\n\
          Begin your first message with a fenced code block in the language `course` that holds one line: the question \
          this lesson answers. The app takes it out and uses it as the title, so don't mention it, and don't send \
-         another one. After the lesson, answer what the learner asks and stay with this change.",
+         another one. Right after the block comes the lesson, with the same question as its heading: `# ` and the \
+         question, and nothing before it. After the lesson, answer what the learner asks and stay with this change.",
         flowchart_rules()
     )
 }
