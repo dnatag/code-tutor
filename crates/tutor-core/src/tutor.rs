@@ -295,6 +295,7 @@ impl State {
             self.search = if offers.len() == before { Search::Nothing } else { Search::Idle };
             return true;
         }
+        let has_plan = !outline.lessons.is_empty() || outline.offers.as_ref().is_some_and(|offers| !offers.is_empty());
         if let Some(new) = outline.ideas {
             *ideas = new;
         }
@@ -318,7 +319,7 @@ impl State {
         // The agent may have forgotten them, so the learner can add them again.
         let is_same = replaces && left_out.is_empty() && course::titles(course) == numbered;
         course::keep_left_out(offers, left_out);
-        if id == ahead::PLAN {
+        if id == ahead::PLAN && has_plan {
             *planned = Some(true);
         }
         let told = course::told(course, offers);
@@ -837,7 +838,7 @@ impl Shared {
                 };
             }
             let (ahead, worked, planned) =
-                (state.is_ahead(id), problem.is_none(), turn.course.is_some() && !turn.cancelled);
+                (state.is_ahead(id), problem.is_none(), state.saved.planned == Some(true) && !turn.cancelled);
             let dropped = state.is_dropped(id);
             let rebuilt = state.saved.replaced.as_ref().filter(|replaced| replaced.lesson.id == id);
             let new_course = worked && rebuilt.is_some_and(|replaced| replaced.course.is_some());

@@ -57,9 +57,12 @@ impl Answer {
         kept.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n")
     }
 
-    /// The last course the agent gave. It may have done so in a remark before a tool call.
+    /// The last course the agent gave. It may have done so in a remark before a tool call. A later block without
+    /// lessons, such as one with only ideas, doesn't replace it.
     pub fn course(&self) -> Option<Outline> {
-        self.split().rev().find_map(|(_, (_, course))| course)
+        let mut given: Vec<Outline> = self.split().rev().filter_map(|(_, (_, course))| course).collect();
+        let at = given.iter().position(|course| !course.lessons.is_empty()).unwrap_or(0);
+        (at < given.len()).then(|| given.swap_remove(at))
     }
 }
 

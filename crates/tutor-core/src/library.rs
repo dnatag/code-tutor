@@ -82,6 +82,9 @@ impl Library {
 
     /// Undoes a removal.
     pub async fn bring_back(&self, root: &Path) -> Result<()> {
+        if self.course_at(root).await.is_ok() {
+            return Err(Error::HasCourse(name_of(root)));
+        }
         match self.removed_at(root).await? {
             Some(file) => file.bring_back().await,
             None => Err(Error::NoCourse(name_of(root))),
@@ -98,7 +101,10 @@ impl Library {
 
     async fn forget(&self, removed: SaveFile) -> Result<()> {
         // A file that can't be read doesn't say whose notes to clear.
-        if let Ok(saved) = removed.load().await {
+        // When this is a later attempt, the project may have a new course, and the notes are about that one.
+        if let Ok(saved) = removed.load().await
+            && self.course_at(&saved.root).await.is_err()
+        {
             notes::forget(&self.notes, &name_of(&saved.root), &saved.root).await?;
         }
         removed.delete().await

@@ -209,8 +209,7 @@ impl Desktop {
         // Only now, because a project that can't be opened must not end the chance to undo. When this project had the
         // course that was removed, it has a new one, and nobody has read the old notes yet.
         if let Err(error) = self.library.forget_removed().await {
-            tutor.close().await?;
-            return Err(error);
+            eprintln!("{error}"); // It is tried again next time, and is no reason to keep the learner from a project.
         }
         Ok(tutor)
     }
@@ -307,6 +306,18 @@ mod tests {
         assert!(matches!(desktop.tutor(&app).await, Err(Error::NoProject)));
         desktop.bring_course_back(&root(&folder, "shop")).await.unwrap();
         assert_eq!(names(&desktop).await, ["shop"]);
+    }
+
+    #[tokio::test]
+    async fn notes_that_cannot_be_read_keep_no_project_closed() {
+        let (folder, desktop, app) = desktop(&["shop", "market"]).await;
+        let shop = root(&folder, "shop");
+        fs::create_dir_all(folder.path().join("notes/shop.md")).unwrap();
+        desktop.remove_course(&shop).await.unwrap();
+        desktop.open(&app, &shop).await.unwrap();
+        desktop.leave().await.unwrap();
+        assert!(matches!(desktop.bring_course_back(&shop).await, Err(Error::HasCourse(_))));
+        assert_eq!(names(&desktop).await, ["market", "shop"]);
     }
 
     #[tokio::test]

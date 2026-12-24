@@ -49,8 +49,7 @@ type Kind = keyof typeof kinds;
 
 /** The place of the lesson to go on with: the one opened last, or else the first unfinished one. */
 export function placeIn({ lessons, reading }: Course): number {
-  const unfinished = lessons.findIndex(({ done }) => !done);
-  return reading !== null && !lessons[reading]?.done ? reading : unfinished;
+  return reading ?? lessons.findIndex(({ done }) => !done);
 }
 
 /** Where the learner is, in a few words. */

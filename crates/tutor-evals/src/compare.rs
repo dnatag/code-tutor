@@ -104,6 +104,9 @@ fn difference(pairs: &[(Vec<f64>, Vec<f64>)]) -> f64 {
     if free == 0 {
         return 0.0; // One run each says nothing about chance.
     }
+    if squares == 0.0 && pairs.iter().all(|(_, new)| new.len() == 1) {
+        return LIKELY.copysign(change); // A single odd run must not look certain.
+    }
     let shares: f64 = groups().map(|group| 1.0 / number(group.len())).sum();
     let error = (squares / number(free) * shares).sqrt() / number(pairs.len());
     change / error // Infinite when nothing varied, which is certain.
@@ -145,6 +148,8 @@ mod tests {
     #[test]
     fn a_change_without_any_variation_is_certain() {
         assert_eq!(verdict(difference(&[(vec![0.0, 0.0], vec![1.0, 1.0])]), Better::Less), "WORSE");
+        let single = [(vec![0.0, 0.0], vec![1.0]), (vec![0.0, 0.0], vec![0.0])];
+        assert_eq!(verdict(difference(&single), Better::Less), "maybe worse");
     }
 
     #[test]

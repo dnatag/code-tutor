@@ -15,9 +15,10 @@ const course = (done: boolean[], reading: number | null = null, more: Partial<Co
   ...more,
 });
 
-test("goes on with the lesson that was open, unless that one is finished", () => {
+test("goes on with the lesson that was open, which is the one that the project shows", () => {
   expect(placeIn(course([true, false, false], 2))).toBe(2);
-  expect(placeIn(course([true, false, false], 0))).toBe(1);
+  expect(placeIn(course([true, false, false], 0))).toBe(0);
+  expect(placeIn(course([true, false], null))).toBe(1);
   expect(placeIn(course([false], null))).toBe(0);
 });
 

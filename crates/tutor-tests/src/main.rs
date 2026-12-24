@@ -184,6 +184,10 @@ fn main() -> io::Result<()> {
                             json!({ "sessionUpdate": "tool_call", "toolCallId": "1", "title": "Edit", "kind": "edit" });
                         update(session, call)?;
                         say(session, PLAN)?;
+                        let call =
+                            json!({ "sessionUpdate": "tool_call", "toolCallId": "2", "title": "Edit", "kind": "edit" });
+                        update(session, call)?;
+                        say(session, "```course\nIDEA: Integer overflow | Large sums.\n```\nDone")?;
                     }
                     "take the second out" => say(session, "Done.\n\n```course\nWhat does add do?\n```")?,
                     "take the README out" => say(session, WITHOUT_README)?,
