@@ -13,7 +13,7 @@ permissions:
 jobs:
   # What would otherwise fail only after everything is built.
   ready:
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +37,7 @@ jobs:
 
   build:
     needs: ready
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !failure() && !cancelled() }} # Also when the job before it was skipped.
     strategy:
       fail-fast: false
       matrix:
@@ -88,7 +88,7 @@ jobs:
 
   release:
     needs: build
-    if: ${{ !failure() && !cancelled() && github.ref_type == 'tag' }}
+    if: github.event_name == 'push' # Also needs every job before it to have succeeded.
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -105,7 +105,7 @@ jobs:
 
   homebrew:
     needs: release
-    if: ${{ !failure() && !cancelled() && github.ref_type == 'tag' }}
+    if: github.event_name == 'push' # Also needs every job before it to have succeeded.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

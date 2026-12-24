@@ -30,7 +30,7 @@ pub(crate) struct Replaced {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reading: Option<String>,
     talks: Vec<Talk>,
-    /// Where the talks were, because the transcript that a new session gets is in this order.
+    /// Where the talks were, so that they come back to the same place.
     at: usize,
 }
 

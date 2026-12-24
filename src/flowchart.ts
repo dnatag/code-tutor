@@ -8,8 +8,8 @@ type Point = { x: number; y: number };
 const SVG = "http://www.w3.org/2000/svg";
 /** The widths of a box and of the words on an arrow, tried in this order until the diagram fits. */
 const WIDTHS = [[200, 110], [160, 110], [132, 110], [112, 90], [96, 90]] as const;
-/** One that doesn't fit even then is drawn smaller. Below this nobody could read it, so it can be scrolled instead. */
-const SMALLEST = 0.4;
+/** One that doesn't fit even then is drawn smaller. Below this it would be hard to read, so it can be scrolled instead. */
+const SMALLEST = 0.5;
 const arrangers = new WeakMap<Element, () => void>();
 const tags = { same: "", new: "New", changed: "Changed", removed: "Removed" };
 
@@ -131,5 +131,8 @@ export function flowchartOf(diagram: Flowchart): HTMLElement {
 
 /** Gives the flowcharts in `view` their height now, for somebody who is about to scroll it. */
 export function arrangeFlowcharts(view: HTMLElement) {
-  for (const figure of view.querySelectorAll(".diagram")) arrangers.get(figure)?.();
+  // Twice, because their height can bring back the scrollbar of `view`, which leaves less room.
+  for (let time = 0; time < 2; time++) {
+    for (const figure of view.querySelectorAll(".diagram")) arrangers.get(figure)?.();
+  }
 }

@@ -32,9 +32,9 @@ cask "code-tutor" do
     app "code-tutor.app"
 
     caveats <<~TEXT
-      Apple hasn't checked this app, so macOS blocks it the first time.
-      Open it once, then allow it in System Settings > Privacy & Security
-      with "Open Anyway".
+      Apple hasn't checked this app, so macOS blocks it after installing
+      and after each update. Try to open it, then allow it in
+      System Settings > Privacy & Security with "Open Anyway".
     TEXT
   end
   on_linux do

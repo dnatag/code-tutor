@@ -32,7 +32,7 @@ describe("a course", () => {
   it("shows the whole project before the first step", async () => {
     await expect($$("#talk .diagram .part")).toBeElementsArrayOfSize(5);
     // From large to small, because a small diagram also fits into a large lesson that isn't arranged yet.
-    for (const [width, height] of [[1360, 860], [760, 600]] as const) {
+    for (const [width, height] of [[1360, 860], [900, 600]] as const) {
       await browser.setWindowSize(width, height);
       await browser.waitUntil(diagramFits, { timeoutMsg: `the whole picture is cut off in a window of ${width}` });
     }
@@ -109,12 +109,21 @@ describe("a course", () => {
     await $("#say .send").click();
     await $("#talk .working button").waitForExist();
     // Somebody who reads further up stays there when the page is drawn again. The driver would scroll to the button.
-    await browser.execute(() => {
-      document.querySelector("#talk")!.scrollTop = 150;
+    const place = await browser.execute(() => {
+      const talk = document.querySelector("#talk")!;
+      talk.scrollTop = talk.scrollHeight - talk.clientHeight - 150;
+      // As soon as the page is drawn again, before the flowchart hears about its size.
+      new MutationObserver(() => {
+        const { offsetHeight } = talk.querySelector<HTMLElement>(".diagram")!;
+        document.documentElement.dataset.diagramHeight = String(offsetHeight);
+      }).observe(talk, { childList: true });
       document.querySelector<HTMLElement>("#talk .working button")!.click();
+      return talk.scrollTop;
     });
     await expect($("#talk .working")).not.toExist();
-    expect(await browser.execute(() => document.querySelector("#talk")!.scrollTop)).toBe(150);
+    expect(await browser.execute(() => document.querySelector("#talk")!.scrollTop)).toBe(place);
+    // One that gets its height too late would move the text, but only in a window that somebody can see.
+    expect(await browser.execute(() => Number(document.documentElement.dataset.diagramHeight))).toBeGreaterThan(100);
     await expect($("#talk")).toHaveText(expect.stringContaining("Stopped."));
   });
 

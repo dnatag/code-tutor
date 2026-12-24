@@ -50,7 +50,7 @@ On macOS the app goes to your Applications folder, on Linux to `~/Applications` 
 
 ### The first start
 
-The app isn't signed with a certificate from Apple or Microsoft, so your system warns you once:
+The app isn't signed with a certificate from Apple or Microsoft, so your system may warn you, after installing and again after each update:
 
 - **macOS** blocks it. Try to open it, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 - **Windows** may show a blue window. Click **More info**, then **Run anyway**.

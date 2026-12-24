@@ -698,6 +698,17 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_is_ordered_after_it_is_chosen() {
+        let text = plan(&[], &[]);
+        assert!(text.find(COURSE_FIRST).unwrap() < text.find(ORDER).unwrap());
+    }
+
+    #[test]
+    fn a_lesson_about_a_change_is_asked_for_a_heading() {
+        assert!(change_rules().contains("with the same question as its heading"));
+    }
+
+    #[test]
     fn the_checklist_fits_the_kind_of_lesson() {
         assert!(checklist(false).contains("whole picture") && checklist(false).contains("350 words"));
         assert!(!checklist(true).contains("whole picture") && checklist(true).contains("250 words"));

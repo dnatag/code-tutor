@@ -45,10 +45,10 @@ This is an ordinary database transaction, as with Django's `transaction.atomic()
 
 Lesson 2 of the same course would begin like this, and then go on with its journey:
 
-# Lesson 2: What happens when a photo can't be resized?
+# Lesson 2: What does the worker do with a photo?
 
 **Before we start:** why doesn't Ana have to wait until the small versions of her photo are there? Answer in your head or here, then read on.
 
 **Where we are:** at the worker, which takes the next photo from the to-do list.
 
-**In one sentence:** the worker tries again a few times, so that a short problem doesn't cost Ana her small photos.
+**In one sentence:** the worker makes the small versions of one waiting photo after another, so that the website is free for the next visitor.
