@@ -1,0 +1,23 @@
+[package]
+name = "tutor-evals"
+description = "Measures how good the courses and lessons of code-tutor are, with real models."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+regex = "1"
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+toml = "1"
+tutor-core.workspace = true
+
+[lints]
+workspace = true

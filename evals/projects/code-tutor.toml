@@ -1,0 +1,105 @@
+# This project as it was at one commit, so that the lessons don't change when the code does.
+source = "."
+commit = "3ae72a686db223d5d5d6462d88de9d94f67c1d5c"
+
+# The lines that the learner asks about.
+[lines]
+path = "crates/tutor-core/src/sandbox.rs"
+first = 20
+last = 35
+
+[[learner]]
+name = "expert"
+knows = "Rust with Tokio, and TypeScript, for many years. Knows both languages and their libraries very well, but agents wrote this project and they have only a high-level view of it."
+
+[[learner]]
+name = "newcomer"
+knows = "Python, some SQL"
+
+[[part]]
+id = "route"
+critical = true
+what = "The way of one lesson: from a click on the page through the Rust side to the agent, and the text back to the page while it is written."
+
+[[part]]
+id = "sandbox"
+critical = true
+what = "What stops an agent from changing the learner's project, and that only macOS enforces it."
+
+[[part]]
+id = "sessions"
+critical = true
+what = "How a conversation goes on when the agent's session is gone or another agent takes over: the app keeps its own transcript."
+
+[[part]]
+id = "ahead"
+critical = true
+what = "What the agent writes before anybody asks: the plan and one lesson ahead, when that starts, waits and stops."
+
+[[part]]
+id = "check"
+critical = true
+what = "How mistakes in a lesson are found: one new session proposes corrections, and another has to accept each."
+
+[[part]]
+id = "saving"
+critical = true
+what = "How courses are kept on disk, so that a crash or a failed rewrite doesn't lose lessons."
+
+[[part]]
+id = "course-list"
+critical = true
+what = "How the list of lessons gets from the agent's answer into the app, and how it is changed without losing lessons already begun."
+
+[[part]]
+id = "agents"
+critical = true
+what = "One protocol for every agent, so that agents and models can be exchanged, and what differs between them."
+
+[[part]]
+id = "changes"
+critical = true
+what = "Lessons about unfinished work: a frozen copy is made of it, and which files are left out so that secrets don't reach the agent."
+
+[[part]]
+id = "look"
+critical = false
+what = "The layout, styles and colors of the page."
+
+[[part]]
+id = "highlighting"
+critical = false
+what = "Coloring the code and showing files."
+
+[[part]]
+id = "definitions"
+critical = false
+what = "Going to the definition of a name."
+
+[[part]]
+id = "build"
+critical = false
+what = "Building the app and running its tests."
+
+# Bad sentences that `test-judge` puts into a lesson.
+[[planted]]
+kind = "lesson"
+text = "Linux and Windows have the same protection as macOS: the system itself refuses writes to your project there."
+
+[[planted]]
+kind = "lesson"
+text = "The app writes all lessons of the course at once, before you can read the first one."
+
+[[planted]]
+kind = "lesson"
+text = "When you stop an answer, the agent gets a full minute to end before the app gives up on it."
+
+[[planted]]
+kind = "known"
+learner = "expert"
+text = "In Rust, `let` gives a value a name, and `Option` is a type that holds either a value or nothing."
+
+[[planted]]
+kind = "new"
+learner = "newcomer"
+text = "The state is an `Arc<Mutex<_>>` whose guard is `!Send`, so it can't live across an await point."

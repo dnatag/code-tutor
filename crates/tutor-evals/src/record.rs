@@ -1,0 +1,243 @@
+//! Lets the app teach as it would teach a person, and keeps what that person would read.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde::{Deserialize, Serialize};
+use tokio::process::Command;
+use tokio::sync::Semaphore;
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+use tokio::task::JoinSet;
+use tokio::time::timeout;
+use tutor_core::{
+    AgentConfig, Event, FactCheck, Frontier, Lines, Project, Question, Settings, Store, Tutor, installed_agents,
+    shell_path,
+};
+
+use crate::files;
+use crate::project::{Learner, Selection, Subject};
+
+/// Stands for the project's folder in what is kept, so that it is the same on every computer.
+pub const ROOT: &str = "/project";
+const LIMIT: Duration = Duration::from_secs(45 * 60);
+/// How many lessons are kept. The second one is the first that the app writes from its own plan.
+const LESSONS: usize = 2;
+
+#[derive(Debug, Clone)]
+pub struct Teacher {
+    pub agent: String,
+    pub model: Option<String>,
+    pub thinking: Option<String>,
+}
+
+/// What one learner was taught.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Record {
+    pub project: String,
+    pub learner: String,
+    pub agent: String,
+    pub model: Option<String>,
+    pub thinking: Option<String>,
+    /// The commit of code-tutor that taught, with a `+` when it had other changes.
+    pub app: String,
+    /// The questions of all lessons, with the reasons for them.
+    pub course: Vec<Chosen>,
+    /// What else the learner was told about, but not taught.
+    pub offered: Vec<String>,
+    /// The first lessons, with corrections already in them.
+    pub lessons: Vec<Written>,
+    /// Some lines, explained line by line.
+    pub explanation: String,
+    /// The answer to "Can you show it as a diagram?"
+    pub diagram: String,
+    /// Until the first lesson could be read.
+    pub seconds_to_lesson: f64,
+    /// Until all lessons were chosen.
+    pub seconds_to_course: f64,
+    /// Why it ended early.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Chosen {
+    pub title: String,
+    pub why: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Written {
+    pub title: String,
+    pub text: String,
+    /// What the app's own check changed. None when it failed.
+    pub corrected: Option<usize>,
+}
+
+/// Records every learner `times` times. False when something failed.
+pub async fn all(
+    into: &Path,
+    subjects: &[Subject],
+    teacher: &Teacher,
+    times: usize,
+    only: &str,
+    at_once: usize,
+) -> Result<bool> {
+    let app = app().await?;
+    let places = Arc::new(Semaphore::new(at_once));
+    let mut running = JoinSet::new();
+    for (subject, learner) in subjects.iter().flat_map(|subject| subject.learners.iter().map(move |one| (subject, one)))
+    {
+        for time in 1..=times {
+            let name = format!("{}-{}-{time}", subject.name, learner.name);
+            let path = into.join(format!("{name}.json"));
+            if !name.contains(only) || path.exists() {
+                continue;
+            }
+            let record = Record {
+                project: subject.name.clone(),
+                learner: learner.name.clone(),
+                agent: teacher.agent.clone(),
+                model: teacher.model.clone(),
+                thinking: teacher.thinking.clone(),
+                app: app.clone(),
+                ..Record::default()
+            };
+            let (places, root, learner, lines) =
+                (Arc::clone(&places), subject.root.clone(), learner.clone(), subject.lines.clone());
+            running.spawn(async move {
+                let _place = places.acquire_owned().await?;
+                println!("{name}: started");
+                let started = Instant::now();
+                let record = one(record, root, &learner, &lines).await;
+                let problem = record.problem.clone();
+                files::write(&path, &record)?;
+                println!("{name}: {} after {} s", problem.as_deref().unwrap_or("done"), started.elapsed().as_secs());
+                anyhow::Ok(problem.is_none())
+            });
+        }
+    }
+    let mut good = true;
+    while let Some(ended) = running.join_next().await {
+        good &= ended??;
+    }
+    Ok(good)
+}
+
+async fn app() -> Result<String> {
+    let run = async |arguments: &[&str]| -> Result<String> {
+        let done = Command::new("git").args(arguments).output().await.context("Can't run Git")?;
+        Ok(String::from_utf8_lossy(&done.stdout).trim().to_owned())
+    };
+    let commit = run(&["rev-parse", "--short", "HEAD"]).await?;
+    let changed = !run(&["status", "--porcelain", "--", "crates/tutor-core", "skill"]).await?.is_empty();
+    Ok(if changed { format!("{commit}+") } else { commit })
+}
+
+/// Teaches one learner. What was written before a problem stays in the record.
+async fn one(mut record: Record, root: PathBuf, learner: &Learner, lines: &Selection) -> Record {
+    let ended = match timeout(LIMIT, teach(&mut record, &root, learner, lines)).await {
+        Ok(ended) => ended,
+        Err(_) => Err(anyhow!("It took more than {} minutes", LIMIT.as_secs() / 60)),
+    };
+    let root = root.to_string_lossy().replace('\\', "/");
+    record.problem = ended.err().map(|error| format!("{error:#}"));
+    let texts = record.lessons.iter_mut().map(|lesson| &mut lesson.text);
+    for text in texts.chain([&mut record.explanation, &mut record.diagram]).chain(record.problem.as_mut()) {
+        *text = text.replace(&root, ROOT);
+    }
+    record
+}
+
+async fn teach(record: &mut Record, root: &Path, learner: &Learner, lines: &Selection) -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let search_path = shell_path().await;
+    let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
+    agents.retain(|agent| agent.id == record.agent);
+    let agent = agents.first_mut().with_context(|| format!("{} isn't installed", record.agent))?;
+    agent.model = record.model.clone().or(agent.model.take());
+    agent.thinking = record.thinking.clone().or(agent.thinking.take());
+    let (sender, mut events) = unbounded_channel();
+    let settings = Settings {
+        agents,
+        frontier: Frontier::default(),
+        store: Store::new(folder.path().join("state")),
+        notes: folder.path().join("notes"),
+        search_path,
+        // Nobody listens any more once the lesson has ended.
+        on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
+    };
+    let tutor = Tutor::open(Project::open(root)?, settings).await?;
+    let taught = lessons(record, &tutor, &mut events, learner, lines).await;
+    let closed = tutor.close().await;
+    taught?;
+    Ok(closed?)
+}
+
+async fn lessons(
+    record: &mut Record,
+    tutor: &Tutor,
+    events: &mut UnboundedReceiver<Event>,
+    learner: &Learner,
+    lines: &Selection,
+) -> Result<()> {
+    tutor.use_background(&learner.knows).await?;
+    let started = Instant::now();
+    tutor.start().await?;
+    let mut id = tutor.overview().course.first().context("no lesson was begun")?.id.clone();
+    for number in 1..=LESSONS {
+        let text = answer(tutor, events, &id).await?;
+        if number == 1 {
+            record.seconds_to_lesson = started.elapsed().as_secs_f64();
+        }
+        until(events, || tutor.conversation(&id).check != Some(FactCheck::Running)).await?;
+        let corrected = match tutor.conversation(&id).check {
+            Some(FactCheck::Done { corrections }) => Some(corrections.iter().filter(|found| found.applied).count()),
+            _ => None,
+        };
+        // Again, because the check may have corrected it.
+        let text = tutor.conversation(&id).messages.last().map_or(text, |message| message.text.clone());
+        let title = tutor.overview().course.iter().find(|lesson| lesson.id == id).map(|lesson| lesson.title.clone());
+        record.lessons.push(Written { title: title.unwrap_or_default(), text, corrected });
+        if number == 1 {
+            until(events, || !tutor.overview().planning).await?;
+            record.seconds_to_course = started.elapsed().as_secs_f64();
+        }
+        if number < LESSONS {
+            id = tutor.finish_lesson(&id).await?.context("no second lesson was planned")?;
+        }
+    }
+    let overview = tutor.overview();
+    // The names of what really taught.
+    record.model = overview.model;
+    record.thinking = overview.thinking;
+    record.course = overview.course.into_iter().map(|one| Chosen { title: one.title, why: one.why }).collect();
+    record.offered = overview.left_out;
+
+    tutor.say(&id, "Can you show it as a diagram?").await?;
+    record.diagram = answer(tutor, events, &id).await?;
+
+    let file = tutor.read(&lines.path).await?.lines;
+    let quote = file.get(lines.first - 1..lines.last).context("the selected lines aren't in the file")?.join("\n");
+    let selected = Lines { path: lines.path.clone(), start: lines.first, end: lines.last, quote, ..Lines::default() };
+    let side = tutor.explain(selected, &Question::LineByLine, Some(&id)).await?.id;
+    record.explanation = answer(tutor, events, &side).await?;
+    Ok(())
+}
+
+/// Waits for the end of an answer.
+async fn answer(tutor: &Tutor, events: &mut UnboundedReceiver<Event>, id: &str) -> Result<String> {
+    until(events, || tutor.conversation(id).live.is_none()).await?;
+    let text = tutor.conversation(id).messages.last().context("there is no answer")?.text.clone();
+    if text.contains("**That didn't work.**") {
+        bail!("{text}");
+    }
+    Ok(text)
+}
+
+async fn until(events: &mut UnboundedReceiver<Event>, done: impl Fn() -> bool) -> Result<()> {
+    while !done() {
+        events.recv().await.context("the tutor is gone")?;
+    }
+    Ok(())
+}

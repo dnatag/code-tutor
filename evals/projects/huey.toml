@@ -1,0 +1,100 @@
+# A task queue in Python. Small, well known, and full of choices that cost people data.
+source = "https://github.com/coleifer/huey"
+commit = "43a8c3a37aa6133b85544152b5e41cc71d1fb26c"
+
+# The lines that the learner asks about.
+[lines]
+path = "huey/storage.py"
+first = 968
+last = 982
+
+[[learner]]
+name = "expert"
+knows = "Python for ten years, also Redis and SQLite. Knows the language and its standard library very well, but has never read this project."
+
+[[learner]]
+name = "newcomer"
+knows = "Java and Go. Has never written Python."
+
+[[part]]
+id = "route"
+critical = true
+what = "The way of one task: calling a decorated function only puts a message in the queue, and a separate consumer process runs it and stores the result."
+
+[[part]]
+id = "lost-tasks"
+critical = true
+what = "A task leaves the queue before it runs, so one that is running when the consumer dies is lost. Nothing delivers it again."
+
+[[part]]
+id = "message-format"
+critical = true
+what = "What a queued message holds: the task is found by its module and function name, and its fields by position. Renaming a function, or changing the fields, breaks messages that are already queued."
+
+[[part]]
+id = "pickle"
+critical = true
+what = "Messages and results are pickled, so whoever can write to the storage can run code in the consumer. Signing them is optional."
+
+[[part]]
+id = "failures"
+critical = true
+what = "What happens when a task fails: retries and delays, which error is stored when, and what runs afterwards."
+
+[[part]]
+id = "schedule"
+critical = true
+what = "How delayed and periodic tasks reach the queue: a scheduler moves them there, and each consumer that has one adds the periodic tasks again."
+
+[[part]]
+id = "storage"
+critical = true
+what = "The storage behind the queue can be exchanged, and which operations each kind has to do as one step so that two workers never get the same task."
+
+[[part]]
+id = "workers"
+critical = true
+what = "Threads, greenlets and processes as workers: what each can do, such as stopping a task after a time limit, and what happens to running tasks on shutdown."
+
+[[part]]
+id = "options"
+critical = false
+what = "Reading the command line options of the consumer."
+
+[[part]]
+id = "admin"
+critical = false
+what = "The admin pages and other integrations for Django and Flask."
+
+[[part]]
+id = "signals"
+critical = false
+what = "The signals and hooks that an application can listen to."
+
+[[part]]
+id = "immediate"
+critical = false
+what = "Immediate mode, which runs tasks at once for tests."
+
+# Bad sentences that `test-judge` puts into a lesson.
+[[planted]]
+kind = "lesson"
+text = "A task stays in the queue until its worker has finished it, so nothing is lost when the consumer crashes."
+
+[[planted]]
+kind = "lesson"
+text = "By default, messages are stored as JSON, so other programs can read the queue."
+
+[[planted]]
+kind = "lesson"
+text = "Unless you say otherwise, the consumer starts four workers."
+
+[[planted]]
+kind = "known"
+learner = "expert"
+text = "In Python, `def` begins a function, and the indented lines below it are what the function does."
+
+[[planted]]
+kind = "new"
+learner = "newcomer"
+text = "The registry is filled by a metaclass-free `functools.partial` closure, so mind the late binding of the GIL-guarded namedtuple."
