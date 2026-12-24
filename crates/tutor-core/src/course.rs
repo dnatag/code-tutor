@@ -11,6 +11,8 @@ const FENCE: &str = "```";
 const LANGUAGE: &str = "course";
 const BEFORE_WHY: &str = " | ";
 const LEFT_OUT: &str = "left out:";
+/// Stands after a finished lesson when an agent is told the course.
+pub(crate) const FINISHED: &str = "(finished)";
 
 /// A lesson in the course. It has started when there is a conversation with the same id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,24 +100,26 @@ pub(crate) fn split(text: &str) -> (String, Option<Outline>) {
     let mut outline = Outline::default();
     let mut complete = false;
     while let Some(line) = lines.next() {
-        let line = line.trim();
         // A blank line also ends the list, so that a forgotten fence can't swallow the lesson.
-        let mut goes_on = || lines.peek().is_some_and(|next| next.trim() == FENCE || left_out(next).is_some());
-        if line.starts_with(FENCE) || (line.is_empty() && !outline.lessons.is_empty() && !goes_on()) {
+        let ends = line.trim().is_empty() && !outline.lessons.is_empty() && !goes_on(lines.clone());
+        if ends || line.trim().starts_with(FENCE) {
             complete = true;
             break;
         }
-        if let Some(part) = left_out(line) {
+        // Some agents make a table of it. The row above the rule is its heading.
+        if is_rule(line) || lines.peek().is_some_and(|next| is_rule(next)) {
+            continue;
+        }
+        let line = plain(line);
+        if let Some(part) = left_out(&line) {
             let parts = outline.left_out.get_or_insert_default();
             // So that the agent can say that there is nothing any more.
-            if !part.is_empty() && !same(part.trim_end_matches('.'), "nothing") {
+            if !["", "nothing", "none"].iter().any(|nothing| same(part.trim_end_matches('.'), nothing)) {
                 parts.push(part.to_owned());
             }
             continue;
         }
-        let line = without_number(line);
-        let (title, why) = line.split_once(BEFORE_WHY).unwrap_or((line, ""));
-        let (title, why) = (title.trim(), why.trim());
+        let (title, why) = title_and_why(&line);
         if !title.is_empty() && !outline.lessons.iter().any(|other| same(&other.title, title)) {
             outline.lessons.push(Chosen { title: title.to_owned(), why: why.to_owned() });
         }
@@ -124,9 +128,46 @@ pub(crate) fn split(text: &str) -> (String, Option<Outline>) {
     (shown.join("\n"), Some(outline).filter(|outline| complete && !outline.lessons.is_empty()))
 }
 
+/// Whether the list has more after a blank line, and not the lesson.
+fn goes_on<'a>(after: impl Iterator<Item = &'a str>) -> bool {
+    let mut after = after.map(str::trim).filter(|line| !line.is_empty()).peekable();
+    match after.peek() {
+        None => true, // It is still being written.
+        Some(next) if next.contains('|') || left_out(&plain(next)).is_some() => true,
+        Some(_) => after.find(|line| line.starts_with(FENCE) || line.starts_with('#')) == Some(FENCE),
+    }
+}
+
+/// Whether this is the line below the heading of a table.
+fn is_rule(line: &str) -> bool {
+    line.contains("--") && line.contains('|') && line.chars().all(|character| "|-: ".contains(character))
+}
+
+/// A line of the list without what agents like to put around it, such as a number, bold or the edges of a table.
+fn plain(line: &str) -> String {
+    let line = without_number(line.trim().trim_matches('|').trim());
+    let line = if line.starts_with("**") { line.replacen("**", "", 2) } else { line.to_owned() };
+    without_finished(without_number(&line)).to_owned()
+}
+
+/// Removes the mark that [`crate::prompt::course_rules`] puts after a finished lesson.
+fn without_finished(line: &str) -> &str {
+    line.trim_end().strip_suffix(FINISHED).unwrap_or(line).trim()
+}
+
+/// The first `|` that isn't part of some code separates them.
+fn title_and_why(line: &str) -> (&str, &str) {
+    let mut in_code = false;
+    let bar = line.find(|character| {
+        in_code ^= character == '`';
+        character == '|' && !in_code
+    });
+    let (title, why) = bar.map_or((line, ""), |at| (&line[..at], &line[at + 1..]));
+    (without_finished(title), why.trim())
+}
+
 /// The part of the project in a line that begins with `LEFT OUT:`.
 fn left_out(line: &str) -> Option<&str> {
-    let line = without_number(line.trim());
     let (start, part) = line.split_at_checked(LEFT_OUT.len())?;
     start.eq_ignore_ascii_case(LEFT_OUT).then(|| part.trim())
 }
@@ -176,9 +217,10 @@ pub(crate) fn revise(course: &mut Vec<Planned>, lessons: Vec<Chosen>, has_starte
 }
 
 /// What a session is told about the course, to know when it has to hear about it again.
-pub(crate) fn told(course: &[Planned]) -> Vec<String> {
+pub(crate) fn told(course: &[Planned], left_out: &[String]) -> Vec<String> {
     let named = course.iter().filter(|lesson| !lesson.title.is_empty());
-    named.map(|lesson| format!("{}{BEFORE_WHY}{}", lesson.title, lesson.why)).collect()
+    let lessons = named.map(|lesson| format!("{}{BEFORE_WHY}{}", lesson.title, lesson.why));
+    lessons.chain(left_out.iter().map(|part| format!("{LEFT_OUT} {part}"))).collect()
 }
 
 #[cfg(test)]
@@ -226,6 +268,33 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_list_that_an_agent_has_decorated() {
+        let expected = Outline {
+            lessons: chosen(&[("What does `a | b` do?", "All of it."), ("Who calls it?", "Money.")]),
+            left_out: Some(vec!["The README. It is short.".into()]),
+        };
+        for text in [
+            "What does `a | b` do?|All of it.\nWho calls it? |Money.\nLEFT OUT: The README. It is short.",
+            "What does `a | b` do? | All of it.\n\nWho calls it? | Money.\n\nLEFT OUT: The README. It is short.\n",
+            "1. **What does `a | b` do?** | All of it.\n**2. Who calls it?** | Money.\n**LEFT OUT:** The README. It is short.",
+            "| Lesson | Why |\n| --- | :-- |\n| What does `a | b` do? | All of it. |\n| Who calls it? | Money. |\n\n\
+             LEFT OUT: The README. It is short.",
+            "What does `a | b` do? | All of it. (finished)\nWho calls it? (finished) | Money.\n\
+             LEFT OUT: The README. It is short.",
+        ] {
+            assert_eq!(
+                split(&format!("```course\n{text}\n```\nDone")),
+                ("Done".into(), Some(expected.clone())),
+                "{text}"
+            );
+        }
+        let blank = split("```course\nOne\n\nTwo\n```\nDone\n```rust\nfn a() {}\n```");
+        assert_eq!(blank, ("Done\n```rust\nfn a() {}\n```".into(), list(&["One", "Two"])));
+        assert_eq!(split("```course\nOne\nLEFT OUT: None.\n```").1.unwrap().left_out, Some(Vec::new()));
+        assert_eq!(split("```course\nWhat does `**kwargs` do?\n```").1, self::list(&["What does `**kwargs` do?"]));
+    }
+
+    #[test]
     fn finds_the_title_of_a_lesson() {
         assert_eq!(title_in("Hello.\n# Lesson 1: What does `add` do?\n\nIt adds.").unwrap(), "What does add do?");
         assert_eq!(title_in("# Money: who pays?").unwrap(), "Money: who pays?");
@@ -235,6 +304,9 @@ mod tests {
     #[test]
     fn an_unfinished_course_is_hidden_but_never_the_lesson_after_it() {
         assert_eq!(split("Hello.\n```course\nWhat is"), ("Hello.".into(), None));
+        assert_eq!(split("```course\nOne\n\n"), (String::new(), None), "more may come after a blank line");
+        let code = "# Lesson 1\n```\nsome code\n```";
+        assert_eq!(split(&format!("```course\nOne\n\n{code}")), (code.into(), list(&["One"])));
         assert_eq!(split("```course\n\nOne\n\n# Lesson 1"), ("# Lesson 1".into(), list(&["One"])));
     }
 
@@ -248,10 +320,11 @@ mod tests {
 
         revise(&mut course, chosen(&[("Extra", ""), ("two", "")]), started);
         assert_eq!(
-            told(&course),
+            told(&course, &[]),
             ["One | first", "Extra | ", "two | second"],
             "a reason stays until there is a new one"
         );
+        assert_eq!(told(&course, &["The README".into()]).last().unwrap(), "left out: The README");
         assert_eq!((course[0].id.as_str(), &course[2].id), (FIRST_LESSON, &two));
     }
 }

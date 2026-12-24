@@ -227,7 +227,7 @@ impl State {
             *left_out = parts;
         }
         course::revise(course, outline.lessons, |lesson| talks.iter().any(|talk| talk.id == lesson));
-        let told = course::told(course);
+        let told = course::told(course, left_out);
         if let Some(talk) = self.talk_mut(id) {
             talk.course = Some(told);
         }
@@ -793,7 +793,7 @@ impl Shared {
             }
             turn.session = Some(session.clone());
             let talk = state.talk(id).ok_or(Error::NoConversation)?;
-            let told = state.planned(id).map(|_| course::told(&state.saved.course));
+            let told = state.planned(id).map(|_| course::told(&state.saved.course, &state.saved.left_out));
             let is_lesson = told.is_some() && talk.messages.len() < 2;
             let text = if is_lesson && state.needs_checklist(agent.kind()) {
                 format!("{text}\n\n{}", prompt::CHECKLIST)

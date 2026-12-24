@@ -6,7 +6,7 @@ use serde::Deserialize;
 use ts_rs::TS;
 
 use crate::change::DETAILS;
-use crate::course::Planned;
+use crate::course::{FINISHED, Planned};
 use crate::project::with_slashes;
 use crate::store::{Lines, Message, Speaker, Talk};
 use crate::tutor::Correction;
@@ -129,7 +129,7 @@ const CHOOSING: &str = "The learner has time for a small part of the code, so th
     In the block, put ` | ` after each question and then the reason, in one plain sentence of at most 20 words. Say what \
     depends on it, what would go wrong or what is surprising in this project, and not only which of the four it is. After \
     the lessons, add one to five lines that begin with `LEFT OUT:`, each with a part that somebody might expect in the \
-    course and why it can wait. For example:\n\n\
+    course and why it can wait. When nothing is left out any more, write `LEFT OUT: nothing`. For example:\n\n\
     ```\n\
     How is a photo kept when the server stops? | Every upload relies on this, and a mistake loses photos.\n\
     LEFT OUT: The photo page. It only shows what the other parts have made.\n\
@@ -138,7 +138,7 @@ const CHOOSING: &str = "The learner has time for a small part of the code, so th
 /// How a lesson's session should treat the course, with the course as it is now.
 pub(crate) fn course_rules(course: &[Planned], left_out: &[String]) -> String {
     let lessons = course.iter().filter(|lesson| !lesson.title.is_empty()).enumerate().map(|(index, lesson)| {
-        let done = if lesson.done { " (finished)" } else { "" };
+        let done = if lesson.done { format!(" {FINISHED}") } else { String::new() };
         format!("{}. {}{done}", index + 1, lesson.line())
     });
     let mut lessons = lessons.collect::<Vec<_>>().join("\n");
@@ -156,7 +156,7 @@ pub(crate) fn course_rules(course: &[Planned], left_out: &[String]) -> String {
          here; point them to the button.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n\
          Send a new list only if the learner asks for something the course lacks, for another choice or for missing \
          reasons, or if you find that a coming lesson is wrong. Give the whole list with what it leaves out, and keep \
-         the lines of all other lessons exactly as they are, but without \"(finished)\".\n\n\
+         the lines of all other lessons exactly as they are, but without \"{FINISHED}\". A part that gets a lesson is no longer left out.\n\n\
          Other lessons save to the same notes file, so read it again before you change it.\n\n\
          The course now:\n\n{lessons}"
     )
