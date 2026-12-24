@@ -6,29 +6,49 @@ The project here is invented. Copy the size and tone, not the content. This lear
 
 # Lesson 1: What happens to one uploaded photo?
 
-**In one sentence:** the app stores a photo, then makes the small versions later, so the person uploading never waits for them.
+**In one sentence:** this project keeps people's photos and shows them quickly, in whatever size a page needs.
+
+**The whole picture:**
+
+```mermaid
+flowchart TD
+  S["Website"] -->|"photos"| K["Photo store"]
+  S -->|"work for later"| L["To-do list"]
+  L -->|"next photo"| W["Worker"]
+  W -->|"small versions"| K
+  click S "/projects/photos/upload.go:12"
+  click K "/projects/photos/store.go:9"
+  click L "/projects/photos/jobs.go:14"
+  click W "/projects/photos/worker.go:20"
+```
+
+- **Website:** takes photos from people and shows them.
+- **Photo store:** keeps every photo, in all its sizes.
+- **To-do list:** remembers work that can wait, also after a restart.
+- **Worker:** does that work, so that nobody has to wait for it.
 
 **The journey:** Ana uploads `cat.jpg`, 4 MB.
 
-1. **Check it.** The app looks at the size and the first few bytes to see if this is really an image. Anyone can rename a file to `.jpg`, so the name proves nothing. [upload.go:31](/projects/photos/upload.go:31)
-2. **Store it and answer.** The original is saved, and Ana gets "done" straight away. No small version exists yet. [upload.go:58](/projects/photos/upload.go:58)
-3. **Leave a note for later.** The app adds "resize photo 812" to a to-do list in the database. A separate worker reads that list, like a Python `queue.Queue` that survives a restart. [jobs.go:22](/projects/photos/jobs.go:22)
+1. **Check it.** The website looks at the size and the first few bytes to see if this is really an image. Anyone can rename a file to `.jpg`, so the name proves nothing. [upload.go:31](/projects/photos/upload.go:31)
+2. **Store it and answer.** The original goes to the photo store, and Ana gets "done" straight away. No small version exists yet. [upload.go:58](/projects/photos/upload.go:58)
+3. **Leave a note for later.** The website adds "resize photo 812" to the to-do list, which is a table in the database. The worker finds it there and makes the small versions. It works like a Python `queue.Queue` that survives a restart. [jobs.go:22](/projects/photos/jobs.go:22)
 
-**The part to remember:** the photo and its to-do note are saved together, or not at all.
-
-```go
-tx := db.Begin()
-tx.Save(photo)
-tx.Save(ResizeJob{PhotoID: photo.ID})
-tx.Commit()
-```
-
-[upload.go:58](/projects/photos/upload.go:58)
+**The part to remember:** the photo and its to-do note are saved together, or not at all. So no photo is ever forgotten. [upload.go:58](/projects/photos/upload.go:58)
 
 This is an ordinary database transaction, as with Django's `transaction.atomic()`. It covers only the database: the image file itself is already on disk.
 
-**A decision you may not know you made:** if resizing fails three times, the app gives up without telling anyone. Ana would see a blank thumbnail forever. [jobs.go:70](/projects/photos/jobs.go:70)
-
-*Left for later: how the worker avoids doing the same job twice.*
+*Left for later: how the worker avoids doing the same job twice, and what happens when a photo can't be resized.*
 
 **Your turn:** the server loses power just after step 2. When it comes back, does Ana's photo get its small versions? Why?
+
+---
+
+Lesson 2 of the same course would begin like this, and then go on with its journey:
+
+# Lesson 2: What happens when a photo can't be resized?
+
+**Before we start:** why doesn't Ana have to wait until the small versions of her photo are there? Answer in your head or here, then read on.
+
+**Where we are:** at the worker, which takes the next photo from the to-do list.
+
+**In one sentence:** the worker tries again a few times, so that a short problem doesn't cost Ana her small photos.

@@ -120,7 +120,9 @@ pub(crate) fn instructions(root: &Path, notes_file: Option<&Path>, background: &
         ),
         &format!(
             "You can draw a diagram in an answer when the learner or the app asks for one, but not in a lesson unless \
-             the app asks. Never draw with characters. Choose the kind that fits: a sequence diagram when parts act on \
+             the app asks. The whole picture in lesson 1 is the one exception: always draw it, as a flowchart whose \
+             boxes are the parts. When a part is outside this project, such as a program that it starts, link its box \
+             to the code that talks to it. Never draw with characters. Choose the kind that fits: a sequence diagram when parts act on \
              each other in an order, a flowchart when the code decides something or fits parts together. To compare \
              cases, a small table is better than either.\n\n{}\n\n{}",
             flowchart_rules(),
@@ -219,8 +221,9 @@ fn first_lesson_rules() -> String {
          chat. There is no course yet. The learner is waiting, so teach the first lesson right away and don't plan \
          the others: the app asks for them while the learner reads. This replaces what the instructions say about \
          listing a course and about notes for this first message.\n\n\
-         The first lesson follows the most ordinary use of the project from beginning to end. Read only what it \
-         needs: the README, the entry point and the few files that it passes through. Don't read or write the \
+         The first lesson shows the whole picture, and then follows the most ordinary use of the project through its \
+         parts, from beginning to end. Read only what it needs: the README, the entry point, the few files that it \
+         passes through, and where each part of the picture begins. Don't read or write the \
          notes.\n\n{COURSE_BLOCK}\n\nBegin this message with a block of one line, for this lesson."
     )
 }
@@ -335,8 +338,10 @@ pub(crate) fn plan(course: &[Planned], offers: &[Offer]) -> String {
         "(From the code-tutor app: the learner is reading the lesson and won't see this message or your answer. Don't \
          teach and don't speak to them.) Choose the lessons that come after what they have now. Read the design \
          documents and enough of the main parts to choose well, and check the documents against the code. \
-         A course has 5 to 8 lessons in all, or fewer for a tiny project. Each one is a question, and each builds on \
-         the last.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n{COURSE_FIRST}\n\n{IDEAS}\n\n\
+         A course has 5 to 8 lessons in all, or fewer for a tiny project. Each one is a question.\n\n\
+         What is critical decides which lessons there are, but not their order. Order them so that somebody who knows \
+         only the lessons before can follow: from the whole to its parts, from main ideas to details, and each lesson \
+         after those that explain what it needs. A critical part that can't be understood yet comes later.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n{COURSE_FIRST}\n\n{IDEAS}\n\n\
          Save the course in the notes, then answer with the block for the whole course and the word Done. The block \
          starts with what they have now, with the question exactly as it is here, and a reason if it has none:\n\n{lessons}\n\n{known}Plan the rest of the course."
     )
@@ -458,7 +463,9 @@ pub(crate) const CHECKLIST: &str = "(From the code-tutor app.) Before you send t
     - A `course` block is as you were asked for it. With the very first lesson, it has one line: the question that \
     this lesson answers, word for word as in the lesson's heading. The word `course` is on the same line as the \
     backticks.\n\
-    - At most 350 words besides the code, at most four steps and at most six links.";
+    - Lesson 1 has the whole picture before its steps: a flowchart of three to five parts, and one plain sentence for \
+    each. Every later lesson says where it is in that picture, with the same names.\n\
+    - At most 350 words besides the code and the diagram, at most four steps and at most six links in the text.";
 
 /// Asks for a lesson that was written before.
 pub(crate) fn again(request: &str) -> String {
@@ -619,6 +626,14 @@ mod tests {
             let checked = diagram::check(&format!("```mermaid{source}```"), |_| true);
             assert!(checked.problems.is_empty(), "{:?}", checked.problems);
         }
+    }
+
+    #[test]
+    fn the_example_lesson_shows_a_whole_picture_that_can_be_drawn() {
+        let checked = diagram::check(EXAMPLE, |_| true);
+        assert!(checked.problems.is_empty(), "{:?}", checked.problems);
+        let picture = checked.text.find("flowchart TD").unwrap();
+        assert!(picture < checked.text.find("**The journey:**").unwrap());
     }
 
     #[test]

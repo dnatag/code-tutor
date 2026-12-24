@@ -29,6 +29,12 @@ describe("a course", () => {
     await expect($("#talk .check")).toHaveText(expect.stringContaining("Checked against the code"));
   });
 
+  it("shows the whole project before the first step", async () => {
+    await expect($$("#talk .diagram .part")).toBeElementsArrayOfSize(2);
+    const picture = await $("#talk .diagram").getLocation("y");
+    expect(picture).toBeLessThan(await $("#talk .journey").getLocation("y"));
+  });
+
   it("shows the steps beside their code", async () => {
     await expect($(".row .waypoint.here")).toHaveText("1"); // The first step is there from the start.
     await expect($(".journey > .here .title")).toHaveText("Add them.");

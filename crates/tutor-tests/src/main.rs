@@ -1,6 +1,6 @@
 //! An ACP agent without a model, for tests. What it does depends on the last line of the prompt:
 //!
-//! - `Teach me this project.` answers with a short lesson that links to `src/lib.rs`.
+//! - `Teach me this project.` answers with a short lesson that has a diagram of the whole and links to `src/lib.rs`.
 //! - `Teach me this change.` answers with a lesson about a change to `src/lib.rs`, with a diagram.
 //! - `Send the corrected diagrams.` answers with that diagram.
 //! - `Check this lesson.` finds nothing wrong.
@@ -32,6 +32,9 @@ use std::io::{self, BufRead, Write};
 use serde_json::{Value, json};
 
 const LESSON: &str = "```course\nWhat does add do?\n```\n# Lesson 1: What does `add` do?\n\n**In one sentence:** it adds two numbers.\n\n\
+    **The whole picture:**\n\n```mermaid\nflowchart TD\n  T[\"Till\"] -->|\"two prices\"| A[\"Adder\"]\n  A -->|\"their sum\"| T\n  \
+    click T \"src/lib.rs:5\"\n  click A \"src/lib.rs:1\"\n```\n\n\
+    - **Till:** wants to know what everything costs.\n- **Adder:** makes one number out of two.\n\n\
     1. **Add them.** The two numbers become one. [lib.rs:2](src/lib.rs:2)\n\n\
     **Your turn:** what would happen with a very large number?";
 
