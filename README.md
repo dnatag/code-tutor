@@ -127,7 +127,7 @@ When a coding agent has worked for a while, click **Changes** to understand its 
 
 You get one short lesson: what is different, a diagram of how it is built, one example before and after, what was decided without asking you, and what to look at before review. Click a box in the diagram to see its code, with the old and new lines together. The bar at the top says how many of the changed files the lesson mentions. Click it to see them all, those it leaves out first.
 
-![A lesson about a branch. A diagram marks what is new and what changed, and the code shows old and new lines together.](docs/pictures/change.webp)
+![A lesson about a branch. A diagram marks the parts that changed, and the code shows old and new lines together.](docs/pictures/change.webp)
 
 The lesson is about a copy, so the agent can keep working. The app says when the work has moved on. Files that Git ignores, and uncommitted ones that look like secrets, are not copied. Delete a lesson to delete its copy.
 
