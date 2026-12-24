@@ -1,0 +1,62 @@
+{
+  "project": "code-tutor",
+  "learner": "expert",
+  "agent": "claude",
+  "model": "Opus 5.6",
+  "thinking": "Medium",
+  "app": "5c5b1fa",
+  "course": [
+    {
+      "title": "What happens between clicking Start and reading the first lesson?",
+      "why": ""
+    },
+    {
+      "title": "What stops an agent from changing your project?",
+      "why": "Agents run with your rights; only macOS enforces read-only, and one misplaced rule would expose your code."
+    },
+    {
+      "title": "How does an old lesson go on when the agent has forgotten it?",
+      "why": "Every conversation relies on the app's own transcript, which lets you switch agents or restart without losing the thread."
+    },
+    {
+      "title": "How does the app write the next lesson without getting in your way?",
+      "why": "All background work shares one lock and one rule; a mistake blocks replies or pays for lessons twice."
+    },
+    {
+      "title": "How does a correction get into a lesson you are already reading?",
+      "why": "The app rewrites finished text, and a false correction would teach you something wrong about your own code."
+    },
+    {
+      "title": "What survives when the app dies while it rewrites a lesson?",
+      "why": "One file holds all your lessons for a project, so a mistake in saving or restoring loses them all."
+    },
+    {
+      "title": "How can the app teach a change while an agent is still making it?",
+      "why": "It runs Git in your real repository and copies files, so mistakes could disturb work or copy secrets."
+    }
+  ],
+  "offered": [
+    "Diagrams. They are checked and drawn separately, and a bad one is simply left out of the answer.",
+    "Going to a definition. It matches names with patterns, and nothing else depends on it.",
+    "Finding a question's lines again after an edit. It is one small file, and it warns you when unsure.",
+    "Choosing agents, models and thinking levels. It is mostly settings, and a wrong choice is easy to undo.",
+    "The page's layout and controls. They mostly show what the Rust side holds."
+  ],
+  "lessons": [
+    {
+      "title": "What happens between clicking Start and reading the first lesson?",
+      "text": "# Lesson 1: What happens between clicking Start and reading the first lesson?\n\n**In one sentence:** the app passes your request to a coding agent running as a separate process, then shows and saves what it writes.\n\n**The journey:** you open a project called `shop`, type \"Python, some SQL\", and click Start.\n\n1. **Ask for a course.** The page saves your background, then calls the Rust side through Tauri's `invoke`. It sends no prompt text, because Rust decides what to ask. [main.ts:52](/project/src/main.ts:52)\n2. **Record the request.** Rust adds an untitled first lesson and the message \"Teach me this project.\" It also opens a *turn*: the in-memory record of an answer being written. [tutor.rs:449](/project/crates/tutor-core/src/tutor.rs:449)\n3. **Collect the answer.** The agent receives that message plus the teaching instructions and your background. They talk over the *Agent Client Protocol*, a JSON-RPC protocol for coding agents. Each piece of text is added to the turn, and the page is sent the whole text so far. [tutor.rs:666](/project/crates/tutor-core/src/tutor.rs:666)\n4. **Keep the lesson.** When the agent finishes, the turn is removed and its text becomes an ordinary message. That is saved to disk, and the page is told to fetch the conversation again. [tutor.rs:708](/project/crates/tutor-core/src/tutor.rs:708)\n\n**The part to remember:** the call from the page returns once the request is saved, not once it is answered. The answer arrives through events.\n\n```rust\n    async fn answer(&self, id: &str, text: String) -> Result<()> {\n        // ...\n        self.shared.launch(id, text);\n        Ok(())\n    }\n// ...\n    fn launch(self: &Arc<Self>, id: &str, text: String) {\n        let (shared, id) = (Arc::clone(self), id.to_owned());\n        tokio::spawn(async move { shared.run(&id, text).await });\n    }\n```\n\n[tutor.rs:583](/project/crates/tutor-core/src/tutor.rs:583)\n\nIt is like an HTTP handler that spawns a task and returns `202 Accepted`. The comparison stops at how the result arrives: the page doesn't poll but is told through events, though it can ask for the conversation, with any unfinished answer, at any time. If the agent fails later, the error is written into the conversation as a message.\n\n**A decision you may not know you made:** an answer has no time limit. Starting the agent gives up after 180 seconds, and later calls such as creating a session give up after 90. An agent that hangs while writing keeps you waiting. **Stop** asks it to cancel, but the answer ends only when the agent responds or its process ends. [acp.rs:194](/project/crates/tutor-core/src/acp.rs:194)\n\n*Left for later: how the agent is kept from changing your code, how a lesson is checked for mistakes, and how the next one is written while you read.*\n\n**Your turn:** halfway through the first lesson, the page reloads, but the Rust process keeps running. What happens to the half-written lesson, and why?",
+      "corrected": 3
+    },
+    {
+      "title": "What stops an agent from changing your project?",
+      "text": "# Lesson 2: What stops an agent from changing your project?\n\n**Before we start:** when an agent writes a lesson, which process produces the words, and how do they reach the Rust side? Answer in your head or here, then read on.\n\n**In one sentence:** on macOS the operating system refuses the agent's writes to your project, so nothing depends on the agent behaving well.\n\n**The journey:** your project is `~/code/shop`, and the agent decides to \"fix\" `src/main.rs`.\n\n1. **Wrap the agent at launch.** The app doesn't start `opencode acp` directly. It starts `sandbox-exec`, a macOS tool that applies a list of rules to a process and its children, and that runs the agent. [sandbox.rs:56](/project/crates/tutor-core/src/sandbox.rs:56)\n2. **Say no if it asks.** Some agents send a *permission request* before using a tool. The app answers without involving you: reading is fine, editing is allowed only in the notes folder, and shell commands are refused. So this edit is rejected. [sandbox.rs:65](/project/crates/tutor-core/src/sandbox.rs:65)\n3. **Block it if it doesn't ask.** An agent may simply run `echo … > src/main.rs`. The app never hears about it beforehand, but macOS makes the write fail.\n\n**The part to remember:** the rules are an ordered list, and the last one that matches wins.\n\n```rust\n        format!(\"(allow file-write* (regex {}) {})\", quote(&hidden), subpath(&home.join(\"Library\"))),\n        format!(\"(deny file-write* {private})\"),\n        format!(\"(deny file-write* {})\", subpath(place.root)),\n    ];\n    rules.extend(place.protected.iter().map(|folder| format!(\"(deny file-write* {})\", subpath(folder))));\n    rules.extend(place.notes.map(|notes| format!(\"(allow file-write* {})\", subpath(notes))));\n```\n\n[sandbox.rs:28](/project/crates/tutor-core/src/sandbox.rs:28)\n\nRead it like a `.gitignore`, where a later line can undo an earlier one. It is the reverse of a Rust `match`, where the first arm that fits wins. The `.gitignore` comparison stops at enforcement: these rules bind the whole process, not one cooperating tool.\n\nOn Linux and Windows, the same function returns the command unwrapped. Step 2 still works, but step 3 is gone, so the page shows a warning instead. [main.ts:32](/project/src/main.ts:32)\n\n**A decision you may not know you made:** the list starts by allowing everything, and then denies only certain *writes*. The sandbox therefore doesn't stop an agent from reading `~/.ssh` or using the network. It protects your files from changes, not your secrets from being read. A stricter list would have to name everything that each agent needs. [sandbox.rs:26](/project/crates/tutor-core/src/sandbox.rs:26)\n\n*Left for later: the extra protected folders, which matter when the app teaches an unfinished change.*\n\n**Your turn:** someone tidies this list and moves the rule for `place.root` to just above the `allow` line for hidden folders and `Library`. Would `~/code/shop` still be safe? Would a project in `~/.dotfiles`? Why?",
+      "corrected": 0
+    }
+  ],
+  "explanation": "These lines build the text of the macOS sandbox rules: which places the agent may write to, with the last matching rule winning.\n\n- **Line 20:** takes the agent's workplace (project, notes, other protected folders) and your home folder, and returns the rules as one string.\n- **Line 21:** a small helper that writes `(subpath \"/some/folder\")`, which matches that folder and everything below it. The rules use a Lisp-like syntax of Apple's.\n- **Line 22:** a regex for anything in your home folder whose name starts with a dot, such as `~/.cache`. The home path is escaped, so a dot in it matches only a dot.\n- **Line 23:** turns nine private names, such as `.ssh`, `.zshrc` and `.gitconfig`, into one string of `subpath` filters.\n- **Lines 25-26:** the version of the rule language, then the starting point: everything is allowed, including reading and the network.\n- **Line 27:** denies writing to your home folder and to `/Volumes`, where macOS mounts other disks.\n- **Line 28:** allows hidden files and folders in your home folder again, and `~/Library`. Agents keep their own settings, sessions and caches there.\n- **Line 29:** denies the private names again, because line 28 has just allowed them. A changed `.zshrc`, for example, would run in your next shell.\n- **Line 30:** denies writing to the project.\n- **Line 32:** denies each extra protected folder. These are the original folders when a lesson is about a frozen copy of a change.\n- **Line 33:** allows the notes folder. `notes` is an `Option`, and `extend` accepts one as an iterator of zero or one items, so `None` adds no rule. It comes last, so it works even if the notes are inside a denied folder.\n- **Line 34:** puts one rule on each line. The caller passes the result to `sandbox-exec -p`.",
+  "diagram": "This follows one attempt to edit a file, on macOS:\n\n```diagram\n{\"boxes\":[{\"id\":\"A\",\"label\":\"Start the agent inside the sandbox\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:56\"},{\"id\":\"B\",\"label\":\"Does it ask before editing?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/acp.rs:94\"},{\"id\":\"C\",\"label\":\"Is the file in the notes?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:77\"},{\"id\":\"E\",\"label\":\"Does the last matching rule allow?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:24\"},{\"id\":\"D\",\"label\":\"The app refuses\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/acp.rs:255\"},{\"id\":\"F\",\"label\":\"macOS makes the write fail\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:30\"},{\"id\":\"G\",\"label\":\"The file is written\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:33\"}],\"arrows\":[{\"from\":\"A\",\"to\":\"B\",\"label\":\"\",\"dashed\":false},{\"from\":\"B\",\"to\":\"C\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"B\",\"to\":\"E\",\"label\":\"no\",\"dashed\":false},{\"from\":\"C\",\"to\":\"D\",\"label\":\"no\",\"dashed\":false},{\"from\":\"C\",\"to\":\"E\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"E\",\"to\":\"F\",\"label\":\"no\",\"dashed\":false},{\"from\":\"E\",\"to\":\"G\",\"label\":\"yes\",\"dashed\":false}]}\n```\n\nOn Linux and Windows, the check of the rules doesn't exist. An agent that doesn't ask goes straight to \"The file is written\", unless its own settings stop it.\n\nThe question from the lesson is still open: if the rule for `place.root` moved to just above the `allow` line for hidden folders and `Library`, would `~/code/shop` and `~/.dotfiles` still be safe?",
+  "seconds_to_lesson": 31.710800333,
+  "seconds_to_course": 84.147747417,
+  "problem": null
+}

@@ -1,0 +1,62 @@
+{
+  "project": "code-tutor",
+  "learner": "expert",
+  "agent": "claude",
+  "model": "Opus 5.6",
+  "thinking": "Medium",
+  "app": "5c5b1fa",
+  "course": [
+    {
+      "title": "What happens between clicking \"Start lesson 1\" and reading the first lesson?",
+      "why": ""
+    },
+    {
+      "title": "What stops an agent from changing the project, and what can it still do?",
+      "why": "The sandbox works only on macOS, and even there the agent can use the network and write its hidden folders."
+    },
+    {
+      "title": "How does a conversation go on after a restart or with another agent?",
+      "why": "Every lesson and question relies on the app's own transcript, because an agent's session can disappear."
+    },
+    {
+      "title": "Who decides when the next lesson is written, when several answers can end at any moment?",
+      "why": "All background work follows this one rule, and a mistake stalls the course or pays for unwanted work."
+    },
+    {
+      "title": "How does a correction get into a lesson that the learner is already reading?",
+      "why": "A wrong correction would teach something false, and sessions that remember the old text must hear about it."
+    },
+    {
+      "title": "What happens to the old lesson when writing it again fails?",
+      "why": "A mistake here loses the learner's lessons, and it depends on the order of saving and deleting."
+    },
+    {
+      "title": "How does the app copy unfinished work while an agent is still changing it?",
+      "why": "It runs Git in the learner's real repository, where a mistake could touch their work or copy secrets."
+    }
+  ],
+  "offered": [
+    "Drawing the page. It mostly shows what the Rust side holds, which the first lesson covers.",
+    "Diagrams. They are checked and drawn separately, and lessons work without them.",
+    "Going to a definition. It matches names with patterns, and nothing else depends on it.",
+    "Finding the lines of an earlier question again. It is one small file that you can read alone.",
+    "Choosing agents and models. These are mostly settings, and the lesson on conversations covers what a switch does."
+  ],
+  "lessons": [
+    {
+      "title": "What happens between clicking \"Start lesson 1\" and reading the first lesson?",
+      "text": "# Lesson 1: What happens between clicking \"Start lesson 1\" and reading the first lesson?\n\n**In one sentence:** the app passes your request to a coding agent running as a separate process, and shows its answer while it is being written.\n\n**The journey:** Ana opens her project `shop`, types \"Python, some SQL\" and clicks the start button.\n\n1. **Send the request.** The page saves her background first, so the lesson can use it. Then it calls the Rust side through a Tauri command. [main.ts:49](/project/src/main.ts:49)\n2. **Write down the question.** Rust creates lesson 1, still without a title. It adds the message \"Teach me this project.\" to that lesson's conversation and marks it as being answered. [tutor.rs:441](/project/crates/tutor-core/src/tutor.rs:441)\n3. **Ask the agent.** Rust starts an agent, such as Claude Code, unless one is already running. They talk over the Agent Client Protocol (ACP), a shared protocol that lets the app swap agents. The first prompt holds the teaching instructions, Ana's background and her request. [tutor.rs:853](/project/crates/tutor-core/src/tutor.rs:853)\n4. **Show it growing.** The agent sends small pieces of text. For each one, Rust adds it to the answer and sends the page the whole text so far. The page redraws the conversation each time. [tutor.rs:647](/project/crates/tutor-core/src/tutor.rs:647)\n\n**The part to remember:** the command returns when the work has *begun*. The lesson itself arrives later, through events.\n\n```rust\n/// Answers in the background. The page hears about it through events.\nasync fn answer(&self, id: &str, text: String) -> Result<()> {\n    if let Err(error) = self.shared.save().await {\n        self.shared.state().turns.remove(id);\n        return Err(error);\n    }\n    self.shared.launch(id, text);\n    Ok(())\n}\n```\n\n[tutor.rs:583](/project/crates/tutor-core/src/tutor.rs:583)\n\n`launch` is a `tokio::spawn` whose handle is dropped. It resembles an HTTP `202 Accepted` followed by server-sent events. The comparison stops at the end of an answer: that event carries no text, only \"this conversation changed\", and the page then fetches the conversation.\n\n**A decision you may not know you made:** when lesson 1 is complete, more agent work starts without a click. One session checks its facts, and another plans the course. Ana waits less later, but pays for this work even if she never opens lesson 2. [tutor.rs:761](/project/crates/tutor-core/src/tutor.rs:761)\n\n*Left for later: how the agent is kept from changing the project, and how the fact check works.*\n\n**Your turn:** lesson 1 is half written when the page reloads, so all its JavaScript state is gone. The Rust process keeps running. What does Ana see after the reload, and does the agent have to start again? Why?",
+      "corrected": 1
+    },
+    {
+      "title": "What stops an agent from changing the project, and what can it still do?",
+      "text": "# Lesson 2: What stops an agent from changing the project, and what can it still do?\n\n**Before we start:** the agent can't start, for example because its program is broken. Does the page learn this from the command it called, or in another way? Answer in your head or here.\n\n**In one sentence:** on macOS, the operating system refuses the agent's writes to the project, so the app doesn't have to trust the agent.\n\n**The journey:** Ana's agent wants to change `~/shop/cart.py`.\n\n1. **Start inside a fence.** Rust doesn't start the agent directly. It starts `sandbox-exec`, a macOS tool that runs a program under a list of rules. Whatever the agent starts, such as a shell, gets the same rules. [acp.rs:72](/project/crates/tutor-core/src/acp.rs:72)\n2. **If the agent asks first.** ACP lets an agent request permission. The app answers without showing Ana: yes to reading and to writing notes, no to an edit of `cart.py`. [sandbox.rs:65](/project/crates/tutor-core/src/sandbox.rs:65)\n3. **If it doesn't ask.** It runs `sed -i` in a shell, and Rust gets no request to refuse. The write still fails, because macOS checks it against the rules.\n\n**The part to remember:** the permission answer is a courtesy, and the rules are the protection. In them, the last match wins.\n\n```rust\nlet mut rules = vec![\n    \"(version 1)\".to_owned(),\n    \"(allow default)\".to_owned(),\n    format!(\"(deny file-write* {} (subpath \\\"/Volumes\\\"))\", subpath(home)),\n    format!(\"(allow file-write* (regex {}) {})\", quote(&hidden), subpath(&home.join(\"Library\"))),\n    format!(\"(deny file-write* {private})\"),\n    format!(\"(deny file-write* {})\", subpath(place.root)),\n];\n```\n\n[sandbox.rs:24](/project/crates/tutor-core/src/sandbox.rs:24)\n\nIt resembles `{...defaults, ...overrides}` in TypeScript, where later entries win. The comparison stops at the keys: these rules match overlapping folders, not equal names. A last rule, below these lines, allows the notes folder.\n\n**A decision you may not know you made:** everything starts as allowed, and only some writes are taken away. The agent can read your SSH keys and use the network. The README says it can write \"its own hidden folders\", but the code allows almost *every* hidden folder in your home, plus `~/Library`. Only nine names, such as `.ssh` and `.zshrc`, are excluded. So it could replace a program in `~/.cargo/bin`, which you would later run outside the fence. A stricter list would be safer, but could break agents that need their own caches and logins. [sandbox.rs:16](/project/crates/tutor-core/src/sandbox.rs:16)\n\nOn Linux and Windows there is no fence, only step 2 and the agent's own settings. The app warns about this before the course starts. [index.html:35](/project/index.html:35)\n\n*Left for later: the extra folders that are protected when a lesson is about unfinished work.*\n\n**Your turn:** someone tidies the list and moves the project's `deny` line up, directly below `(allow default)`. What changes for a project in `~/shop`, and what for one in `~/.dotfiles`? Why?",
+      "corrected": 0
+    }
+  ],
+  "explanation": "These lines build the text of the macOS sandbox rules: one rule per line, from general to specific, because the last match wins.\n\n- **Line 20:** takes the folders for this agent (`place`) and the home folder, and returns the rules as one string.\n- **Line 21:** a small helper that writes `(subpath \"/some/folder\")`, which matches the folder and everything below it. `quote` escapes quotes and backslashes, so an odd folder name can't break out of its string.\n- **Line 22:** a pattern for anything directly in home whose name starts with a dot, such as `~/.cargo`. The home path is escaped, because a dot in `/Users/ana.b` would otherwise match any character.\n- **Line 23:** turns the nine private names, such as `.ssh`, into one string of `subpath` filters.\n- **Lines 25–26:** the version of the rule language, then the starting point: everything is allowed, including reading and the network.\n- **Line 27:** no writes in home, nor in `/Volumes`, where macOS mounts other disks.\n- **Line 28:** makes an exception for hidden folders and `~/Library`, where agents keep logins and caches.\n- **Line 29:** takes the nine private names back out of that exception.\n- **Line 30:** no writes in the project. It comes after line 28, so it also holds for a project inside a hidden folder.\n- **Line 32:** the same for each extra protected folder. These exist only when a lesson is about unfinished work: they are the original project, its repository and its worktrees.\n- **Line 33:** allows the notes folder. `notes` is an `Option`, and `extend` accepts it as an iterator of zero or one items, so `None` adds no rule. It comes last, so it wins over every `deny` above.\n- **Line 34:** joins the rules with line breaks. The result is passed to `sandbox-exec -p`.",
+  "diagram": "This is how macOS decides about one write by the agent. The last matching rule wins, so read the checks as the list from bottom to top: the first \"yes\" decides.\n\n```diagram\n{\"boxes\":[{\"id\":\"A\",\"label\":\"In the notes folder?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:33\"},{\"id\":\"B\",\"label\":\"In the project?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:30\"},{\"id\":\"C\",\"label\":\"One of nine private names?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:29\"},{\"id\":\"D\",\"label\":\"Hidden in home, or Library?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:28\"},{\"id\":\"E\",\"label\":\"Elsewhere in home, or /Volumes?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:27\"},{\"id\":\"F\",\"label\":\"Write succeeds\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:26\"},{\"id\":\"G\",\"label\":\"Write is refused\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:140\"}],\"arrows\":[{\"from\":\"A\",\"to\":\"B\",\"label\":\"no\",\"dashed\":false},{\"from\":\"B\",\"to\":\"C\",\"label\":\"no\",\"dashed\":false},{\"from\":\"C\",\"to\":\"D\",\"label\":\"no\",\"dashed\":false},{\"from\":\"D\",\"to\":\"E\",\"label\":\"no\",\"dashed\":false},{\"from\":\"A\",\"to\":\"F\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"B\",\"to\":\"G\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"C\",\"to\":\"G\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"D\",\"to\":\"F\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"E\",\"to\":\"G\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"E\",\"to\":\"F\",\"label\":\"no\",\"dashed\":false}]}\n```\n\nIt covers ordinary lessons only. A lesson about unfinished work has no notes folder to write to, and it protects some extra folders.\n\nThe question from the lesson is still open: what changes for `~/shop` and for `~/.dotfiles` if the project's rule moves up, directly below `(allow default)`?",
+  "seconds_to_lesson": 41.880068834,
+  "seconds_to_course": 65.748983459,
+  "problem": null
+}

@@ -144,7 +144,8 @@ impl Judge {
                 self.wrong(record, root),
                 self.fit(record, root, learner),
             )?;
-            values.extend(choice);
+            values.extend(count_choice(&choice, parts)?);
+            findings.extend(not_taught(&choice, parts));
             for (kind, measure) in KINDS {
                 let of_kind = wrong.iter().chain(&fit).filter(|claim| claim.kind == kind);
                 let before = findings.len();
@@ -156,12 +157,17 @@ impl Judge {
                 values.insert(measure.to_owned(), number(findings.len() - before));
             }
         }
+        let root = root.to_string_lossy().replace('\\', "/");
+        for finding in &mut findings {
+            finding.says = finding.says.replace(&root, ROOT);
+            finding.because = finding.because.replace(&root, ROOT);
+        }
         Ok(Grades { judge: self.name(), values, findings })
     }
 
     /// Which parts of the project the course teaches. The judge only matches lessons with parts; which parts are
     /// critical was decided by people, and it isn't told.
-    async fn choice(&self, record: &Record, root: &Path, parts: &[Part]) -> Result<Values> {
+    async fn choice(&self, record: &Record, root: &Path, parts: &[Part]) -> Result<Choice> {
         let lessons = record.course.iter().enumerate();
         let lessons = lessons.map(|(index, one)| format!("{}. {} | {}", index + 1, one.title, one.why));
         let prompt = format!(
@@ -193,7 +199,7 @@ impl Judge {
                 "repeats": { "type": "array", "items": { "type": "integer" } }
             }
         });
-        count_choice(&self.ask(&prompt, &schema, NO_TOOLS, root).await?, parts)
+        self.ask(&prompt, &schema, NO_TOOLS, root).await
     }
 
     /// Statements that the code shows to be wrong, each confirmed in a second session that hasn't made up its mind.
@@ -286,6 +292,20 @@ fn claims(kinds: &[&str]) -> Value {
             }
         }}}
     })
+}
+
+/// The critical parts without a lesson, to read beside the numbers.
+fn not_taught(choice: &Choice, parts: &[Part]) -> Vec<Finding> {
+    let missing = parts
+        .iter()
+        .filter(|part| part.critical && choice.parts.iter().any(|place| place.id == part.id && place.lesson == 0));
+    missing
+        .map(|part| Finding {
+            measure: "choice: critical parts taught, %".to_owned(),
+            says: String::new(),
+            because: format!("No lesson teaches `{}`.", part.id),
+        })
+        .collect()
 }
 
 fn count_choice(choice: &Choice, parts: &[Part]) -> Result<Values> {
@@ -443,8 +463,8 @@ pub async fn test(folder: &Path, subjects: &[Subject], judge: &Judge, only: &str
             let parts = subject.parts.iter().filter(|part| part.critical == critical);
             let course = parts.map(|part| Chosen { title: part.what.clone(), why: String::new() }).collect();
             let made_up = Record { course, offered: Vec::new(), ..record.clone() };
-            let share =
-                judge.choice(&made_up, &subject.root, &subject.parts).await?["choice: critical parts taught, %"];
+            let choice = judge.choice(&made_up, &subject.root, &subject.parts).await?;
+            let share = count_choice(&choice, &subject.parts)?["choice: critical parts taught, %"];
             // One part more or less is a matter of opinion.
             let near = (share - wanted).abs() <= 15.0;
             good &= near;
@@ -504,6 +524,8 @@ mod tests {
         assert_eq!(values["choice: critical parts taught, %"], 50.0);
         assert_eq!(values["choice: critical parts taught or offered, %"], 100.0);
         assert_eq!(values["choice: lessons on minor parts"], 1.0);
+        let missing = not_taught(&choice, &parts);
+        assert_eq!(missing.iter().map(|one| one.because.as_str()).collect::<Vec<_>>(), ["No lesson teaches `b`."]);
     }
 
     #[test]

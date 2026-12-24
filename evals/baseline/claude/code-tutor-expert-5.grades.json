@@ -1,0 +1,61 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 89.0,
+    "choice: critical parts taught, %": 78.0,
+    "choice: lessons": 7.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 1.0,
+    "facts: corrected by the app": 3.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 0.0,
+    "form: code names in the text": 0.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 71.0,
+    "form: words in a lesson": 391.0,
+    "form: words in the explanation": 293.0,
+    "learner: explained but already known": 1.0,
+    "learner: new and not explained": 5.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 84.0,
+    "time: seconds to the first lesson": 32.0
+  },
+  "findings": [
+    {
+      "measure": "learner: explained but already known",
+      "says": "`notes` is an `Option`, and `extend` accepts one as an iterator of zero or one items, so `None` adds no rule.",
+      "because": "An experienced Rust developer already knows that `Option` implements `IntoIterator` and that extending with `None` adds nothing."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "The page saves your background, then calls the Rust side through Tauri's `invoke`.",
+      "because": "Tauri is a specific desktop app framework that knowing Rust, Tokio and TypeScript doesn't cover, and the text never says what it is."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "The app doesn't start `opencode acp` directly.",
+      "because": "`opencode acp` appears without saying that OpenCode is one of the coding agents and that this command starts it speaking the Agent Client Protocol."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "The app answers without involving you: reading is fine, editing is allowed only in the notes folder, and shell commands are refused.",
+      "because": "The notes folder is part of this project, and nothing says what it is, where it is or why an agent writes there."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "        format!(\"(deny file-write* {private})\"),",
+      "because": "The lesson never says what `private` covers or why it is denied right after the hidden folders are allowed, though the reader must reason about the order of these rules."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "These are the original folders when a lesson is about a frozen copy of a change.",
+      "because": "The frozen copy of a change is an idea of this project that has not been explained here or earlier, so the reason for the extra protected folders can't be followed."
+    }
+  ]
+}

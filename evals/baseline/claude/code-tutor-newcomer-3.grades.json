@@ -1,0 +1,51 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 89.0,
+    "choice: critical parts taught, %": 78.0,
+    "choice: lessons": 7.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 0.0,
+    "facts: corrected by the app": 2.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 1.0,
+    "form: code names in the text": 1.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 50.0,
+    "form: words in a lesson": 394.0,
+    "form: words in the explanation": 289.0,
+    "learner: explained but already known": 0.0,
+    "learner: new and not explained": 3.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 62.0,
+    "time: seconds to the first lesson": 32.0
+  },
+  "findings": [
+    {
+      "measure": "facts: wrong in the reasons",
+      "says": "Every later lesson, answer and check follows this same path from the page to the agent and back.",
+      "because": "Checks don't follow this path. The Rust part normally starts them itself when a lesson has been written (crates/tutor-core/src/tutor.rs:761 and 776). They run through separate code, `launch_check` and `ask_reviewer` (crates/tutor-core/src/tutor/check.rs:193 and 245), not through `answer`, `launch`, `run` and `ask`. No request is saved first, a new session is made for each reviewer, there is a 10-minute limit (check.rs:68 and 272), and the reviewer's text is never streamed to the page (tutor.rs:650-656 returns before the Live event). Later lessons usually don't start from the page either: `begin_ahead` starts them when an earlier lesson or its check ends (tutor.rs:765, check.rs:206, crates/tutor-core/src/tutor/ahead.rs:85-111)."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "Some(home) if can_sandbox() => {",
+      "because": "This is a Rust match arm with a pattern and a condition, and the text never says what `Some(home)` or `=>` means, so a Python reader can't tell when this branch applies."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "`&` means the function only borrows them.",
+      "because": "Borrowing is a Rust ownership idea that Python doesn't have, and the text uses the word without saying what it means."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "You can't spot a wrong lesson yourself, and surprisingly one checker isn't trusted: a second must agree.",
+      "because": "The text never says what a \"checker\" is, whether a person, a program or another agent, so the reason is hard to follow."
+    }
+  ]
+}

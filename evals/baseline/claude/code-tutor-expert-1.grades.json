@@ -1,0 +1,51 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 89.0,
+    "choice: critical parts taught, %": 78.0,
+    "choice: lessons": 7.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 0.0,
+    "facts: corrected by the app": 2.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 0.0,
+    "form: code names in the text": 1.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 41.0,
+    "form: words in a lesson": 414.0,
+    "form: words in the explanation": 308.0,
+    "learner: explained but already known": 1.0,
+    "learner: new and not explained": 3.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 92.0,
+    "time: seconds to the first lesson": 33.0
+  },
+  "findings": [
+    {
+      "measure": "learner: explained but already known",
+      "says": "`notes` is an `Option`, which `extend` treats as zero or one item, so `None` adds no rule.",
+      "because": "An experienced Rust developer knows that `Option` is iterable and that extending with `None` adds nothing."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "Then it calls one Tauri command to start the course.",
+      "because": "Tauri and its commands are a specific framework that knowing Rust, Tokio and TypeScript doesn't cover, and the text never says what they are."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "Rust approves reading, and edits only when every path is in the notes folder.",
+      "because": "The notes folder is a project concept that hasn't been introduced, so the reader can't tell what it holds or why the agent may write there."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "        format!(\"(deny file-write* {private})\"),",
+      "because": "The lesson never says which paths `private` covers, so the reader can't follow what this rule blocks."
+    }
+  ]
+}

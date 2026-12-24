@@ -1,0 +1,66 @@
+{
+  "project": "huey",
+  "learner": "newcomer",
+  "agent": "claude",
+  "model": "Opus 5.6",
+  "thinking": "Medium",
+  "app": "5c5b1fa",
+  "course": [
+    {
+      "title": "What happens when you call a task?",
+      "why": "Everything else in huey builds on this path from your program to the consumer and back."
+    },
+    {
+      "title": "How does the consumer find the function for a message?",
+      "why": "Messages carry only a name, so renaming or not importing a function loses calls already waiting."
+    },
+    {
+      "title": "Who can make the consumer run code?",
+      "why": "Messages are unpacked with pickle, so anyone who can write to the queue can run code in the consumer."
+    },
+    {
+      "title": "What must every storage promise?",
+      "why": "Redis, SQLite, Postgres and files all follow this contract, and one broken promise runs tasks twice."
+    },
+    {
+      "title": "What happens to a running task when the consumer stops?",
+      "why": "The usual stop signal, SIGTERM, interrupts running tasks by default, and interrupted tasks are lost."
+    },
+    {
+      "title": "What happens when a task fails?",
+      "why": "Callers can receive an error while a retry is still coming, and by default nothing is retried."
+    },
+    {
+      "title": "How does a task run later, or every night?",
+      "why": "Every consumer adds the nightly tasks by default, so two consumers run each one twice."
+    },
+    {
+      "title": "What happens when two tasks want the same lock?",
+      "why": "The second task doesn't wait: without retries it is dropped, and a crash can leave the lock stuck."
+    }
+  ],
+  "offered": [
+    "Django, Flask, asyncio and statistics add-ons. They sit on top of the core, and nothing in the core depends on them.",
+    "Pipelines, groups and chords. They combine ordinary tasks, so they are easier to learn once single tasks are clear.",
+    "Threads, processes and greenlets as worker types. The task path is the same, and the choice is a start option.",
+    "Rate limits and cancelling tasks. They are optional features built on the same storage and retry steps.",
+    "Hooks and signals. They let your code react to events, but tasks run the same without them."
+  ],
+  "lessons": [
+    {
+      "title": "What happens when you call a task?",
+      "text": "# Lesson 1: What happens when you call a task?\n\n**In one sentence:** huey lets your program hand a function call to another process, so your program can carry on and collect the answer later.\n\n**The journey:** we follow `add(2, 3)` from the project's own example. Two programs are running: `main.py`, which wants the sum, and the **consumer**, a separate huey program that does the work. Between them is Redis, a small data server that both can reach.\n\n1. **Mark the function.** The `@` line is a **decorator**. It looks like a Java annotation, but it is code that runs: it replaces `add` with a huey object. From then on, `add(2, 3)` doesn't add anything. [tasks.py:19](/project/examples/simple/tasks.py:19)\n\n   ```python\n   @huey.task()\n   def add(a, b):\n       return a + b\n   ```\n\n2. **Send a message.** Calling `add(2, 3)` turns the call into bytes and puts them in a list in Redis. `main.py` gets back a result object straight away, much like a Java `Future`. [api.py:319](/project/huey/api.py:319)\n\n3. **Pick it up.** The consumer runs one or more **workers**, which are loops that take a message, run it, and repeat. One of them takes ours and runs the real `add`. [consumer.py:123](/project/huey/consumer.py:123)\n\n4. **Return the answer.** The worker saves `5` in Redis under the task's unique id. `main.py` asks for that id, waits until the value is there, and prints it. [api.py:527](/project/huey/api.py:527)\n\n**The part to remember:** the message holds the function's *name* and arguments, never its code.\n\n```python\n        return Message(\n            task.id,\n            task_str,\n            # ...\n            task.args,\n```\n\n[registry.py:79](/project/huey/registry.py:79)\n\nHere `task_str` is the text `\"tasks.add\"`. The consumer looks that name up among the functions it loaded itself. This resembles submitting to a Java `ExecutorService`, but there the object holding your code is passed along in memory. Here, only data crosses between the programs.\n\n**A decision you may not know you made:** with Redis, taking a message also removes it from the list. If the worker process is killed halfway through, that call is lost and nobody retries it. The benefit is simplicity. [storage.py:559](/project/huey/storage.py:559)\n\n*Left for later: what happens when a task fails, and tasks that run at a set time.*\n\n**Your turn:** you run `main.py` and enter 2 and 3, but you forgot to start the consumer. You start it a minute later. What does `main.py` do during that minute, and what happens afterwards?",
+      "corrected": 0
+    },
+    {
+      "title": "How does the consumer find the function for a message?",
+      "text": "# Lesson 2: How does the consumer find the function for a message?\n\n**Before we start:** three `add` calls are waiting in Redis. You fix a bug inside `add` and restart the consumer. Do those calls run the old code or the new code? Answer in your head or here, then read on.\n\n**In one sentence:** each program builds its own table from names to functions, and the consumer uses its table to turn a message back into a call.\n\n**The journey:** we follow the name `\"tasks.add\"`.\n\n1. **Load the files.** The consumer is started with `main.huey`, meaning \"load `main.py` and take its `huey` variable\". Loading a Python file runs it from top to bottom. That includes its `import` lines, so `tasks.py` runs too. [main.py:7](/project/examples/simple/main.py:7)\n\n2. **Fill the table.** As `tasks.py` runs, `@huey.task()` adds `add` to a table in memory, called the **registry**. The key is the file's module name plus the function name: `\"tasks.add\"`. [api.py:966](/project/huey/api.py:966)\n\n3. **Look up the name.** A worker takes the message and finds `\"tasks.add\"` in the table. It can now run the real function with 2 and 3. [registry.py:97](/project/huey/registry.py:97)\n\n**The part to remember:** the consumer knows only the functions whose files it has loaded. It never searches for a missing one.\n\n```python\n    def string_to_task(self, task_str):\n        if task_str not in self._registry:\n            raise HueyException('%s not found in TaskRegistry' % task_str)\n        return self._registry[task_str]\n```\n\n[registry.py:49](/project/huey/registry.py:49)\n\nIt is like a Go `map[string]func` that each package fills in its `init()`. In Go, a package you don't import never adds its entry, and the same is true here. The comparison stops at compile time: no compiler checks that the sender and the consumer have the same names.\n\n**A decision you may not know you made:** the message leaves the queue *before* the name is looked up.\n\n```python\n        data, receipt = self.storage.reserve()\n        if data is not None:\n            task = self.deserialize_task(data)\n```\n\n[api.py:374](/project/huey/api.py:374)\n\nSay you rename `add` to `add_numbers` while calls are waiting. With this Redis setup, each old call is taken out, fails the lookup and is lost. The worker logs \"Error reading from queue\" and carries on. [consumer.py:124](/project/huey/consumer.py:124)\n\n*Left for later: how the message's bytes are unpacked, and why that matters for security.*\n\n**Your turn:** `config.py` is where `huey` is created, and it contains only that. A colleague tidies up by starting the consumer with `config.huey` instead of `main.huey`. Then you run `main.py` and enter 2 and 3. What happens in the consumer, and what do you see in `main.py`?",
+      "corrected": 0
+    }
+  ],
+  "explanation": "Together, these lines take the next message out of a SQLite queue so that no two workers get the same one.\n\n- **`def dequeue(self):`** This is a method. `self` is the object itself, like a Go receiver or Java's `this`.\n- **`if not self.sql('select 1 ...')`** This cheap check asks whether this queue has any row at all. `self.name` fills the `?`, as in a Java `PreparedStatement`. The comma in `(self.name,)` makes it a tuple (a small fixed list) with one item.\n- **`return`** If the queue is empty, stop here. A bare `return` gives back `None`, Python's `null`. Idle workers ask often, so this saves them from locking the database each time.\n- **`with self.db(commit=True) as curs:`** This opens a transaction that locks out other writers. `with` works like Java's try-with-resources: at the end of the block it commits, or rolls back after an error. `curs` is the cursor, the object that runs the SQL. The lock is set at [storage.py:884](/project/huey/storage.py:884).\n- **`curs.execute('select id, data ...')`** This finds one message: the highest priority first, then the lowest `id`, which is normally the oldest. Python joins the two strings side by side into one.\n- **`result = curs.fetchone()`** and **`if result is not None:`** Read that row, and check it again. Another worker may have taken the last message after the quick check.\n- **`tid, data = result`** Split the row into two variables, like Go's `tid, data := f()`.\n- **`curs.execute('delete ...')`** Remove the row, so the message is gone from the queue before its task runs.\n- **`if curs.rowcount == 1:`** and **`return data`** Hand over the message only if exactly one row was deleted. I think this is an extra safety check, since the lock already keeps other workers out. In every other case, the method returns `None`.",
+  "diagram": "The first two boxes happen once, when the consumer starts. The rest happens for every message.\n\n```diagram\n{\"boxes\":[{\"id\":\"A\",\"label\":\"Load main.py, which loads tasks.py\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/examples/simple/main.py:7\"},{\"id\":\"B\",\"label\":\"Add each task to the registry\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/huey/api.py:966\"},{\"id\":\"C\",\"label\":\"Take a message off the queue\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/huey/api.py:374\"},{\"id\":\"D\",\"label\":\"Is its name in the registry?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/huey/registry.py:50\"},{\"id\":\"E\",\"label\":\"Run the real function\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/huey/api.py:990\"},{\"id\":\"F\",\"label\":\"Log an error, call is lost\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/huey/consumer.py:125\"}],\"arrows\":[{\"from\":\"A\",\"to\":\"B\",\"label\":\"\",\"dashed\":false},{\"from\":\"B\",\"to\":\"C\",\"label\":\"\",\"dashed\":false},{\"from\":\"C\",\"to\":\"D\",\"label\":\"\",\"dashed\":false},{\"from\":\"D\",\"to\":\"E\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"D\",\"to\":\"F\",\"label\":\"no\",\"dashed\":false}]}\n```\n\nNow try the lesson's question with it: if the consumer starts with `config.huey` instead of `main.huey`, what happens in the consumer, and what do you see in `main.py`?",
+  "seconds_to_lesson": 36.037353166,
+  "seconds_to_course": 71.754863541,
+  "problem": null
+}

@@ -1,0 +1,66 @@
+{
+  "project": "huey",
+  "learner": "expert",
+  "agent": "claude",
+  "model": "Opus 5.6",
+  "thinking": "Medium",
+  "app": "5c5b1fa",
+  "course": [
+    {
+      "title": "What happens when you call a task?",
+      "why": "Everything else builds on this path from a function call, through storage, to a worker."
+    },
+    {
+      "title": "What happens to a task when its worker dies?",
+      "why": "Most backends delete the record before running it, so a crash silently loses the work."
+    },
+    {
+      "title": "What happens when a task raises an error?",
+      "why": "Nothing is retried by default, and a retry repeats every side effect, such as a payment."
+    },
+    {
+      "title": "How does a task run later, or every night?",
+      "why": "Every consumer has its own scheduler, so starting a second one runs nightly tasks twice by default."
+    },
+    {
+      "title": "How does huey stop two copies of a task running at once?",
+      "why": "A locked-out task fails instead of waiting, and a killed worker can leave the lock held forever."
+    },
+    {
+      "title": "What changes when you pick threads, processes or greenlets?",
+      "why": "Task timeouts are not enforced in threads, the default, so a stuck task can block a worker."
+    },
+    {
+      "title": "Who can make a worker run code?",
+      "why": "Records are unpickled by default, so anyone who can write to the storage can run code."
+    },
+    {
+      "title": "What must every storage backend promise?",
+      "why": "Queues, schedules, results and locks all rely on these rules, and backends differ in surprising ways."
+    }
+  ],
+  "offered": [
+    "Pipelines, groups and chords. They combine ordinary tasks, so they are easier to learn once single tasks are clear.",
+    "Django, Flask and statistics add-ons. They wrap the same core and matter only if you use them.",
+    "Signals and hooks. They let your code react to events, but the core works without them.",
+    "Immediate mode. It runs tasks directly for tests and debugging, not in production.",
+    "Priorities, expiry and rate limits. They are optional settings that few other parts depend on."
+  ],
+  "lessons": [
+    {
+      "title": "What happens when you call a task?",
+      "text": "# Lesson 1: What happens when you call a task?\n\n**In one sentence:** huey lets your program hand a function call to another process, then collect the answer later.\n\n**The journey:** the example app calls `add(2, 3)`, where `add` is marked with `@huey.task()`. A second process, the **consumer**, is already running. Inside it, one or more **workers** (threads, by default) run the tasks; below we follow one of them.\n\n1. **Turn the call into data.** `add` is no longer a plain function, so nothing is added yet. The call becomes a small record: a new id, the name `tasks.add`, the arguments `(2, 3)` and some settings. [api.py:1052](/project/huey/api.py:1052)\n2. **Put it in Redis.** The record is pickled and pushed onto a Redis list with `LPUSH`. The caller immediately gets a **result handle**, an object that knows the task's id but not the answer. [storage.py:550](/project/huey/storage.py:550)\n3. **The worker runs it.** The worker loops forever, taking one record at a time from the other end of the list. It rebuilds the call and runs your original function, which returns `5`. [consumer.py:120](/project/huey/consumer.py:120)\n4. **Collect the answer.** The worker saves `5` in a Redis hash under the task's id. The caller's `result.get(True)` waits until it appears there. [api.py:1254](/project/huey/api.py:1254)\n\n**The part to remember:** the function's name travels through Redis, but its code does not. Each process imports your code and builds its own dictionary from names to tasks. The worker looks the name up in its own copy:\n\n```python\n    def string_to_task(self, task_str):\n        if task_str not in self._registry:\n            raise HueyException('%s not found in TaskRegistry' % task_str)\n        return self._registry[task_str]\n```\n\n[registry.py:49](/project/huey/registry.py:49)\n\nPickle does the same with ordinary functions: it stores the module and name, not the body. The difference is that pickle imports the module when needed. Huey only checks what the worker has already registered.\n\n**A decision you may not know you made:** by default, reading a result also deletes it from Redis. This keeps Redis tidy, but a second process asking for the same result finds nothing. The first handle keeps its own copy, and `preserve=True` leaves the result in Redis. [storage.py:622](/project/huey/storage.py:622)\n\n*Left for later: failures and retries, delayed tasks, and storage other than Redis.*\n\n**Your turn:** an `add(2, 3)` record is waiting in Redis while the worker is stopped. You rename the function to `add_numbers`, then start the worker with the new code. What happens to that waiting record, and why?",
+      "corrected": 1
+    },
+    {
+      "title": "What happens to a task when its worker dies?",
+      "text": "# Lesson 2: What happens to a task when its worker dies?\n\n**Before we start:** you fix a bug inside `add` and restart your web app, but not the consumer. Which version of `add` runs for the next call? Answer in your head or here, then read on.\n\n**In one sentence:** huey takes a task off the queue before running it, so a crash halfway through loses the task.\n\n**The journey:** the app calls `send_invoice(812)`, a task that takes 30 seconds, using Redis and thread workers.\n\n1. **Take the record.** A worker removes the record for invoice 812 from the Redis list. This ensures no other worker picks up the same record. [storage.py:556](/project/huey/storage.py:556)\n2. **Run it.** The consumer notes the running task in a Python set, then calls your function. That set is only in memory. [api.py:461](/project/huey/api.py:461)\n3. **The power fails.** Ten seconds in, the consumer's memory disappears, and the set goes with it.\n4. **Start again.** A new worker asks Redis for the next record. Invoice 812 isn't there, so nothing runs it again, and nothing reports it missing. [consumer.py:123](/project/huey/consumer.py:123)\n\n**The part to remember:** taking a record also deletes it.\n\n```python\n                return self.conn.brpop(\n                    self.queue_key,\n                    timeout=self.read_timeout)[1]\n```\n\n[storage.py:559](/project/huey/storage.py:559)\n\n`BRPOP` waits for an item, then removes and returns it, much like Python's `queue.Queue.get()`. The comparison stops at a crash: a `Queue` loses everything, while records still waiting in Redis are safe from a consumer crash.\n\nThe alternative is an **acknowledgement**: storage keeps the record until the worker says \"done\". The docs say huey doesn't do this, but the optional HueyStore backend can, with `acks=True`. It is off by default. [hueystore.py:86](/project/huey/contrib/hueystore.py:86)\n\n**A decision you may not know you made:** an ordinary deploy can lose tasks too. Docker and systemd normally stop a program with the `SIGTERM` signal, and by default huey doesn't let running tasks finish when it gets one. `SIGINT` (Ctrl+C) does wait, and `--graceful-signal=TERM` swaps the two. [consumer.py:439](/project/huey/consumer.py:439)\n\n*Left for later: tasks that raise an error, and locks left behind by a dead worker.*\n\n**Your turn:** suppose huey deleted the record only after the task finished. `send_invoice(812)` emails the customer, and the power fails just before the delete. What happens after the restart?",
+      "corrected": 0
+    }
+  ],
+  "explanation": "Together, these lines take the next task out of a SQLite queue: they pick one row, delete it and return its data, so that no two workers get the same task.\n\n- **Lines 969–972:** first, a cheap look: is there any row for this queue? `select 1` fetches no real data, only a sign that a row exists. If there is none, `return` gives `None`, meaning \"nothing to do\". Idle workers ask often, so this spares them the lock below.\n- **Line 974:** start a transaction. For SQLite it opens with `begin exclusive`, so no other connection can write until it ends. It commits when the block ends normally and rolls back on an error. [storage.py:853](/project/huey/storage.py:853)\n- **Lines 975–976:** choose the task with the highest priority. If several tie, take the lowest `id`, which is normally the oldest.\n- **Lines 977–978:** read that row, and check again that there is one. Another worker may have taken the last task between the quick look and the lock.\n- **Line 979:** split the row into its id and the pickled task.\n- **Line 980:** delete the row by its id, inside the same transaction as the read.\n- **Lines 981–982:** return the task only if exactly one row was deleted. I think this is an extra safety check, since the exclusive lock already keeps other workers out. If no task was found or deleted, the function ends and returns `None`.\n\nThe delete is committed before the caller receives the data. As with `BRPOP` in Redis, a crash after that point loses the task.",
+  "diagram": "```diagram\n{\"parts\":[{\"id\":\"A\",\"label\":\"App\"},{\"id\":\"R\",\"label\":\"Redis\"},{\"id\":\"W\",\"label\":\"Worker\"},{\"id\":\"N\",\"label\":\"New worker\"}],\"steps\":[{\"from\":\"A\",\"to\":\"R\",\"label\":\"Add the record for invoice 812\",\"reply\":false,\"link\":\"/project/huey/storage.py:554\"},{\"from\":\"W\",\"to\":\"R\",\"label\":\"Ask for the next record\",\"reply\":false,\"link\":\"/project/huey/storage.py:559\"},{\"from\":\"R\",\"to\":\"W\",\"label\":\"The record, now deleted from Redis\",\"reply\":true,\"link\":null},{\"from\":\"W\",\"to\":\"W\",\"label\":\"Note the task in memory\",\"reply\":false,\"link\":\"/project/huey/api.py:461\"},{\"from\":\"W\",\"to\":\"W\",\"label\":\"Run it, until the power fails\",\"reply\":false,\"link\":\"/project/huey/api.py:464\"},{\"from\":\"N\",\"to\":\"R\",\"label\":\"After restart, ask for the next record\",\"reply\":false,\"link\":\"/project/huey/consumer.py:123\"},{\"from\":\"R\",\"to\":\"N\",\"label\":\"Nothing for invoice 812\",\"reply\":true,\"link\":null}]}\n```\n\nThe risky stretch is from step 3 until the task finishes: the only copy of the record is in the worker's memory.\n\nThe lesson's question changes one thing here: the delete moves from step 3 to after the task finishes. If the email is sent and the power fails just before that delete, what does the new worker get in step 7, and what happens next?",
+  "seconds_to_lesson": 27.221534834,
+  "seconds_to_course": 59.916091334,
+  "problem": null
+}

@@ -111,6 +111,9 @@ pub async fn all(
                 let started = Instant::now();
                 let record = one(record, root, &learner, &lines).await;
                 let problem = record.problem.clone();
+                if let Some(problem) = problem.as_deref().filter(|problem| is_limit(problem)) {
+                    bail!("{name}: {problem}\nNothing more was recorded. Run this again when the agent can answer.");
+                }
                 files::write(&path, &record)?;
                 println!("{name}: {} after {} s", problem.as_deref().unwrap_or("done"), started.elapsed().as_secs());
                 anyhow::Ok(problem.is_none())
@@ -119,9 +122,15 @@ pub async fn all(
     }
     let mut good = true;
     while let Some(ended) = running.join_next().await {
-        good &= ended??;
+        good &= ended??; // An error also stops the others.
     }
     Ok(good)
+}
+
+/// Whether the agent's account is used up, which says nothing about the lessons.
+fn is_limit(problem: &str) -> bool {
+    let problem = problem.to_lowercase();
+    ["hit your", "usage limit", "rate limit", "quota"].iter().any(|sign| problem.contains(sign))
 }
 
 async fn app() -> Result<String> {
@@ -240,4 +249,15 @@ async fn until(events: &mut UnboundedReceiver<Event>, done: impl Fn() -> bool) -
         events.recv().await.context("the tutor is gone")?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_used_up_account_is_not_a_bad_lesson() {
+        assert!(is_limit("You've hit your 5-hour limit · resets 2:40pm"));
+        assert!(!is_limit("no second lesson was planned"));
+    }
 }

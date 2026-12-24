@@ -1,0 +1,62 @@
+{
+  "project": "huey",
+  "learner": "expert",
+  "agent": "claude",
+  "model": "Opus 5.6",
+  "thinking": "Medium",
+  "app": "5c5b1fa",
+  "course": [
+    {
+      "title": "What happens when you call a task?",
+      "why": "Every other part builds on this path from your call, through Redis, to a worker and back."
+    },
+    {
+      "title": "What happens to a task when its worker dies halfway?",
+      "why": "The task leaves Redis before it runs, so a killed worker loses that work for good."
+    },
+    {
+      "title": "What does huey do when your task raises an error?",
+      "why": "Tasks are not retried unless you ask, and a retry runs the whole function again."
+    },
+    {
+      "title": "How does a task start at a later time?",
+      "why": "Delays, retries and nightly jobs all rely on one scheduler, and a second consumer can run nightly jobs twice."
+    },
+    {
+      "title": "How do you stop two copies of a task running at once?",
+      "why": "A locked task fails instead of waiting, and a crash can leave the lock closed forever."
+    },
+    {
+      "title": "What stops a task that runs too long?",
+      "why": "With the default thread workers, a task's timeout setting does not interrupt it."
+    },
+    {
+      "title": "Who can make your workers run code?",
+      "why": "Messages are unpickled without a signature by default, so anyone who can write to Redis controls your workers."
+    }
+  ],
+  "offered": [
+    "Pipelines, groups and chords. They combine ordinary tasks, so they are easier once single tasks are clear.",
+    "The SQLite, Postgres and file storages. They do the same job as Redis behind the same methods.",
+    "Django, Flask and the statistics pages. They are optional additions around the core.",
+    "Signals and hooks. They let you react to events, but don't change the main path.",
+    "Immediate mode. It runs tasks directly for tests and debugging, not in normal use."
+  ],
+  "lessons": [
+    {
+      "title": "What happens when you call a task?",
+      "text": "# Lesson 1: What happens when you call a task?\n\n**In one sentence:** huey lets your program hand a function call to another process, so your program doesn't wait while it runs.\n\n**The journey:** `demo.py` creates `huey = RedisHuey('my-app')` and puts `@huey.task()` above `add_numbers(a, b)`. Your web app calls `add_numbers(1, 2)`.\n\n1. **Catch the call.** The decorator replaced your function with an object that has its own `__call__`. So nothing is added yet: huey builds a *task*, a record of this one call with its own id. [api.py:1052](/project/huey/api.py:1052)\n2. **Put it in Redis.** The task is turned into bytes and pushed onto a Redis list with `LPUSH`. Your app gets back a `Result` straight away: a claim ticket holding the task's id, not the number 3. [storage.py:554](/project/huey/storage.py:554)\n3. **Pick it up.** You start a second program, the *consumer*, with `huey_consumer demo.huey`. Its workers loop forever: take a task, run it, repeat. Here, `1 + 2` is finally computed. [consumer.py:120](/project/huey/consumer.py:120)\n4. **Store the answer.** The worker saves `3` in Redis under the task's id. Your app calls `res()` to fetch it, and gets `None` if it isn't there yet. [api.py:527](/project/huey/api.py:527)\n\n**The part to remember:** Redis carries the function's *name* and arguments, never its code.\n\n```python\n        return Message(\n            task.id,\n            task_str,\n            task.eta,\n            task.retries,\n            task.retry_delay,\n            task.priority,\n            task.args,\n            task.kwargs,\n            # ...\n```\n\n[registry.py:79](/project/huey/registry.py:79)\n\nHere `task_str` is `'demo.add_numbers'`. `pickle` does the same with functions: it stores the module and name, not the body. The comparison stops at the lookup. `pickle` imports the module itself, while huey looks in a dictionary that `@huey.task()` fills when your module is imported. So both programs must import your code.\n\n**A decision you may not know you made:** with `RedisHuey`, reading a result also deletes it from Redis. The same `Result` object remembers the value, but another process asking for that id later finds nothing. You can pass `preserve=True` to keep it. [api.py:400](/project/huey/api.py:400)\n\n*Left for later: failures and retries, scheduled tasks, and what happens if a worker dies halfway.*\n\n**Your turn:** `add_numbers(1, 2)` is waiting in Redis while the consumer is stopped. You change the body to `return a * b`, keep the name, and start the consumer. What result is stored, and why?",
+      "corrected": 0
+    },
+    {
+      "title": "What happens to a task when its worker dies halfway?",
+      "text": "# Lesson 2: What happens to a task when its worker dies halfway?\n\n**Before we start:** you start a consumer, but forget to import the module that holds `add_numbers`. A call to it is waiting in Redis. What does the worker lack? Answer in your head or here, then read on.\n\n**In one sentence:** huey runs a task at most once per pickup, so a crash loses that task instead of repeating it.\n\n**The journey:** imagine a task `send_report(42)` that takes 30 seconds.\n\n1. **Take it out.** A worker removes the task from the Redis list with `BRPOP`. From this moment, the task exists only in the worker's memory. [storage.py:556](/project/huey/storage.py:556)\n2. **Start running it.** At second 15, the system kills the worker process with `kill -9`. No Python code can react to that, so nothing puts the task back. [consumer.py:132](/project/huey/consumer.py:132)\n3. **Replace the worker.** If the main consumer process is still alive, its regular health check starts a new worker. That worker takes the *next* task and knows nothing about report 42. [consumer.py:672](/project/huey/consumer.py:672)\n\nNo result or error was stored, so `res()` keeps returning `None`, just as if the task were still running.\n\n**The part to remember:** taking a task and removing it are the same step.\n\n```python\n        return self.dequeue(), None\n```\n\n[storage.py:88](/project/huey/storage.py:88)\n\nThat `None` is where a *receipt* could go: a way to tell storage \"finished, you can forget it now\". The worker does report back after each task, but the Redis storage gives no receipt, so the report does nothing.\n\nIt is like `queue.Queue.get()`: once you have the item, the queue doesn't. The comparison stops at the waiting items. A `Queue` dies with its process, while tasks still waiting in Redis survive the worker's crash.\n\n**A decision you may not know you made:** a normal stop can lose tasks too. `SIGTERM`, the polite \"please stop\" that most process managers send, makes huey interrupt running tasks by default. Ctrl+C (`SIGINT`) lets them finish. Starting the consumer with `-g TERM` swaps the two. [consumer.py:439](/project/huey/consumer.py:439)\n\n*Left for later: the hook that lets you put interrupted tasks back after a `SIGTERM`.*\n\n**Your turn:** you declare `send_report` with `retries=3`, which means \"if it fails, run it again, up to three times\". The worker is killed with `kill -9` at second 15. Does the report run again? Why?",
+      "corrected": 0
+    }
+  ],
+  "explanation": "These lines take the next task out of the SQLite `task` table: they find it, delete it and hand it to a worker, all in one transaction. It is the SQLite version of Redis's `BRPOP`.\n\n- **968:** A worker calls this method to get its next task.\n- **969–972:** First comes a cheap look: is there any row for this queue? `select 1` only checks that a row exists, without loading the task. If there is none, the method returns `None`, so idle workers don't keep taking the write lock.\n- **974:** `self.db(commit=True)` opens a transaction with `begin exclusive`, so only one connection can write at a time. It commits when the block ends, or rolls back if there is an error. [storage.py:853](/project/huey/storage.py:853)\n- **975–976:** Pick one task: highest priority first, then lowest `id`, which usually means the oldest. SQLite can reuse the ids of deleted rows, so that order isn't strictly guaranteed unless you set `strict_fifo`. [storage.py:918](/project/huey/storage.py:918)\n- **977–978:** Fetch that row and check again that it exists. Another worker may have taken the last task between the quick look and the lock.\n- **979:** Unpack the row into its id and the task's bytes.\n- **980:** Delete the row, so no other worker can pick up the same task.\n- **981–982:** `rowcount` is the number of rows deleted. The bytes are returned only if it is exactly 1, an extra safety check. The `return` leaves the `with` block normally, so the delete is still committed.\n\nIf any check fails, the method ends without a `return`, which gives `None`: \"no task for you\".\n\nAs with Redis, the task is gone from storage before it runs, so a worker killed halfway loses it here too.",
+  "diagram": "```diagram\n{\"parts\":[{\"id\":\"A\",\"label\":\"Your app\"},{\"id\":\"R\",\"label\":\"Redis\"},{\"id\":\"W\",\"label\":\"Worker 1\"},{\"id\":\"C\",\"label\":\"Main consumer process\"},{\"id\":\"N\",\"label\":\"New worker\"}],\"steps\":[{\"from\":\"A\",\"to\":\"R\",\"label\":\"Add report 42 to the list\",\"reply\":false,\"link\":\"/project/huey/storage.py:554\"},{\"from\":\"W\",\"to\":\"R\",\"label\":\"Take the next task\",\"reply\":false,\"link\":\"/project/huey/storage.py:559\"},{\"from\":\"R\",\"to\":\"W\",\"label\":\"Report 42, now gone from Redis\",\"reply\":true,\"link\":null},{\"from\":\"W\",\"to\":\"W\",\"label\":\"Run it, killed at second 15\",\"reply\":false,\"link\":\"/project/huey/consumer.py:132\"},{\"from\":\"C\",\"to\":\"C\",\"label\":\"Notice that worker 1 died\",\"reply\":false,\"link\":\"/project/huey/consumer.py:672\"},{\"from\":\"C\",\"to\":\"N\",\"label\":\"Start a replacement\",\"reply\":false,\"link\":\"/project/huey/consumer.py:676\"},{\"from\":\"N\",\"to\":\"R\",\"label\":\"Take the next task\",\"reply\":false,\"link\":\"/project/huey/storage.py:559\"},{\"from\":\"R\",\"to\":\"N\",\"label\":\"Report 43, if one is waiting\",\"reply\":true,\"link\":null}]}\n```\n\nThe moment to look at is step 3: from there on, worker 1 holds the only copy of report 42.\n\nWith that picture in mind, back to the open question: if `send_report` has `retries=3`, does report 42 run again after the kill? Why?",
+  "seconds_to_lesson": 27.057439833,
+  "seconds_to_course": 57.298389792,
+  "problem": null
+}

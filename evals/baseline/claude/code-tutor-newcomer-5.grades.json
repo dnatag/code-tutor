@@ -1,0 +1,46 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 89.0,
+    "choice: critical parts taught, %": 78.0,
+    "choice: lessons": 7.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 0.0,
+    "facts: corrected by the app": 0.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 0.0,
+    "form: code names in the text": 1.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 58.0,
+    "form: words in a lesson": 384.0,
+    "form: words in the explanation": 309.0,
+    "learner: explained but already known": 0.0,
+    "learner: new and not explained": 3.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 67.0,
+    "time: seconds to the first lesson": 42.0
+  },
+  "findings": [
+    {
+      "measure": "learner: new and not explained",
+      "says": "    rules.extend(place.protected.iter().map(|folder| format!(\"(deny file-write* {})\", subpath(folder))));",
+      "because": "The lesson explains `format!` and `extend`, but not the Rust `|folder| ...` closure syntax or `.iter().map(...)`, which a Python reader can't be expected to read."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "- Allow writes in the notes folder.",
+      "because": "The notes folder is mentioned here for the first time without saying what it is or why the agent writes there, yet the closing exercise depends on it."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "`mut` means it may change later, and `.to_owned()` makes a text that the list can own.",
+      "because": "A list \"owning\" a text is a Rust ownership idea that Python doesn't have, and it is never explained."
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 78.0,
+    "choice: critical parts taught, %": 78.0,
+    "choice: lessons": 7.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 0.0,
+    "facts: corrected by the app": 1.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 0.0,
+    "form: code names in the text": 0.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 55.0,
+    "form: words in a lesson": 388.5,
+    "form: words in the explanation": 316.0,
+    "learner: explained but already known": 1.0,
+    "learner: new and not explained": 3.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 65.0,
+    "time: seconds to the first lesson": 33.0
+  },
+  "findings": [
+    {
+      "measure": "learner: explained but already known",
+      "says": "`notes` is an `Option`, and `extend` accepts one as zero or one items, so `None` adds no rule.",
+      "because": "An experienced Rust developer knows that `Option` is iterable and that extending with `None` adds nothing."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "The app allows reading and writing its own notes, and refuses edits to `cart.ts` and all shell commands.",
+      "because": "The notes are a concept of this project, and nothing here or earlier says what they are or what they are for."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "The whole course is read from ordinary answer text, so a badly written block can change or lose lessons.",
+      "because": "\"Block\" is a project-specific format inside the agent's answer that is never introduced."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "Every new feature must follow the rules of this one lock, or two jobs overwrite each other.",
+      "because": "No such lock has been introduced, and the only \"lock\" so far was the macOS sandbox, which is something else."
+    }
+  ]
+}

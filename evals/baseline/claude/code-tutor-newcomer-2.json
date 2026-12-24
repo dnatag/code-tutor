@@ -1,0 +1,66 @@
+{
+  "project": "code-tutor",
+  "learner": "newcomer",
+  "agent": "claude",
+  "model": "Opus 5.6",
+  "thinking": "Medium",
+  "app": "5c5b1fa",
+  "course": [
+    {
+      "title": "What happens when you click \"Start lesson 1\"?",
+      "why": ""
+    },
+    {
+      "title": "What is still there after the app crashes?",
+      "why": "Every lesson and question lives in one file per project, so a mistake in saving loses all of them."
+    },
+    {
+      "title": "What can an agent do to your computer while it teaches?",
+      "why": "On macOS a sandbox protects your project, but the agent can still read private files and use the network."
+    },
+    {
+      "title": "How does a lesson go on when the agent has forgotten it?",
+      "why": "Changing agents and reopening old lessons rely on the app's own transcript, which drops parts when it gets long."
+    },
+    {
+      "title": "How does the app turn an agent's plain text into a course?",
+      "why": "The course depends on a text format that agents often get slightly wrong, so changing it affects prompts and saved lessons."
+    },
+    {
+      "title": "Who decides what the agent does next while you read?",
+      "why": "One rule starts all work ahead, and a mistake there wastes money or leaves the next lesson unwritten."
+    },
+    {
+      "title": "How does a wrong statement get out of a lesson?",
+      "why": "You can't see when a lesson is wrong, and the app changes its text after you may have read it."
+    },
+    {
+      "title": "How can the app teach unfinished work without touching your repository?",
+      "why": "It copies your uncommitted files, and recognizes secrets only by file name, so some could be copied too."
+    }
+  ],
+  "offered": [
+    "The look of the page and its settings. They mostly show what the Rust side has decided.",
+    "Going to a definition. It is a search by name that nothing else depends on.",
+    "Diagrams. They have their own readers and checks, but lessons work without them.",
+    "Finding the lines of an old question again. It is careful code, but it affects only where an answer is shown.",
+    "The list of built-in agents and `agents.toml`. The README explains it, and you can look it up when you need it."
+  ],
+  "lessons": [
+    {
+      "title": "What happens when you click \"Start lesson 1\"?",
+      "text": "# Lesson 1: What happens when you click \"Start lesson 1\"?\n\n**In one sentence:** code-tutor passes your request to a separate AI program, the *agent* (such as Claude Code), and shows its answer while it is being written.\n\n**The journey:** Ana has opened her project `shop`. She types \"Python\" as her background and clicks **Start lesson 1**.\n\n1. **The page asks the app.** The page is written in TypeScript and the rest of the app in Rust. The page calls the Rust side twice, much like a web page calling its server: first to save \"Python\", then to start the course. [main.ts:49](/project/src/main.ts:49)\n2. **The app writes Ana's first message.** She typed no question, so the app adds one for her: \"Teach me this project.\" It also creates lesson 1, still without a title. [tutor.rs:441](/project/crates/tutor-core/src/tutor.rs:441)\n3. **The agent gets its instructions.** The app starts the agent if it isn't running. A new agent session knows nothing, so the app sends the teaching rules, \"Python\" and the message together. [tutor.rs:853](/project/crates/tutor-core/src/tutor.rs:853)\n4. **The lesson grows on the page.** The agent sends its text in small pieces, and the app collects them in memory. After each piece it sends the page an *event*, a short message that the page listens for. [tutor.rs:647](/project/crates/tutor-core/src/tutor.rs:647)\n\n**The part to remember:** the click doesn't wait for the lesson. It only saves the request and starts the work.\n\n```rust\n    /// Answers in the background. The page hears about it through events.\n    async fn answer(&self, id: &str, text: String) -> Result<()> {\n        if let Err(error) = self.shared.save().await {\n            self.shared.state().turns.remove(id);\n            return Err(error);\n        }\n        self.shared.launch(id, text);\n        Ok(())\n    }\n```\n\n[tutor.rs:582](/project/crates/tutor-core/src/tutor.rs:582)\n\n- `if let Err(error)` means \"if saving failed\". Rust returns errors as values, where Python would raise an exception.\n- `launch` starts the work and returns at once, like Python's `asyncio.create_task()`.\n- `Ok(())` means \"that worked, and there is nothing to return\".\n\nThe comparison stops at threads: asyncio tasks share one thread, but these may run on several at once. That is why the app puts a lock around its shared data.\n\n**A decision you may not know you made:** once lesson 1 is written, the agent plans the course and writes the next lesson before Ana asks. She waits less, but pays for that lesson even if she never opens it. [ahead.rs:83](/project/crates/tutor-core/src/tutor/ahead.rs:83)\n\n*Left for later: how the app stops the agent from changing your code, and how it checks a lesson for mistakes.*\n\n**Your turn:** the app crashes when half of lesson 1 is on the page. Ana opens `shop` again. What do you expect her to find of that conversation, and why?",
+      "corrected": 1
+    },
+    {
+      "title": "What is still there after the app crashes?",
+      "text": "# Lesson 2: What is still there after the app crashes?\n\n**Before we start:** when Ana clicked **Start lesson 1**, the click returned long before the lesson was finished. What had the app already done by then? Answer in your head or here, then read on.\n\n**In one sentence:** the app saves each project's conversations in one file, so a crash costs Ana at most the answers still being written.\n\n**The journey:** Ana has read lesson 1 of `shop`. She asks \"Why a lock?\", and the app crashes halfway through the answer.\n\n1. **Her question is saved first.** The app adds it to the conversation and writes the file. Only then does it ask the agent. If saving fails, the agent is never asked. [tutor.rs:584](/project/crates/tutor-core/src/tutor.rs:584)\n2. **The answer grows in memory.** Each piece appears on the page, but none goes into the file yet. The app crashes here, so these pieces are gone. [tutor.rs:668](/project/crates/tutor-core/src/tutor.rs:668)\n3. **Ana opens `shop` again.** Lesson 1 and her question are there. The question is the last message and nobody is answering it, so the page shows \"The app closed before this was answered. Ask again to continue.\" [tutor.rs:433](/project/crates/tutor-core/src/tutor.rs:433)\n\n**The part to remember:** the app never writes over the good file. It writes a complete new one beside it, then swaps them.\n\n```rust\n        let beside = self.path.with_extension(\"json.new\");\n        // ...\n        tokio::fs::write(&beside, json).await.map_err(Error::io(action))?;\n        tokio::fs::rename(&beside, &self.path).await.map_err(Error::io(action))\n```\n\n[store.rs:205](/project/crates/tutor-core/src/store.rs:205)\n\n- `.await` waits for the disk, as in Python.\n- `map_err(...)` adds what the app was trying to do to the error.\n- `?` means \"if this failed, stop here and return the error\".\n\nIn Python you would write a temporary file and call `os.replace()`. The result is like a SQL transaction: you find the old version or the new one, never a mixture.\n\nThe comparison stops at a power cut. Databases usually force their data onto the disk before they say \"saved\". This code doesn't, so I think a power cut could still damage the newest version.\n\n**A decision you may not know you made:** a half-written answer is saved when you close the app normally, but not when it crashes. Saving every few seconds would keep more, but the app rewrites the project's whole file each time. As it is, you may pay for an answer twice. [tutor.rs:575](/project/crates/tutor-core/src/tutor.rs:575)\n\n*Left for later: how the agent picks up an old conversation again.*\n\n**Your turn:** this time the answer is finished. The app has written all of the `json.new` file, but crashes just before the `rename` line. What does Ana see under her question when she opens `shop` again, and why?",
+      "corrected": 0
+    }
+  ],
+  "explanation": "These lines write the list of rules that macOS enforces on the agent, so that it can't change your project whatever tool it uses. **When several rules match a path, the last one wins**, so the order matters.\n\n**Preparing the pieces**\n\n- **Line 20:** the function takes the agent's workplace (project folder, notes, protected folders) and your home folder. It returns text (`-> String`).\n- **Line 21:** `|path| ...` is a small unnamed function, like Python's `lambda`. It writes \"this folder and everything in it\" in the rule language. `format!` works like an f-string.\n- **Line 22:** a pattern for anything in your home folder whose name starts with a dot, such as `~/.claude`.\n- **Line 23:** makes the same kind of text for nine private items, such as `.ssh` and `.zshrc`, and joins them with spaces.\n\n**The rules, in order**\n\n- **Line 24:** starts a list. `mut` means that it may change later, and `vec![...]` is like Python's `[...]`.\n- **Lines 25–26:** give the version of the rule language, then allow everything. That includes reading files and using the network.\n- **Line 27:** forbids writing in your home folder and on other drives (`/Volumes`).\n- **Line 28:** allows hidden folders and `~/Library` again, because agents keep their own settings and caches there.\n- **Line 29:** forbids the nine private items again, since line 28 had just allowed them.\n- **Line 30:** forbids writing in the project.\n- **Line 32:** adds a ban for each extra protected folder. `extend` works as on a Python list. For a lesson about unfinished work, these are the original folders.\n- **Line 33:** allows the notes, if there are any. It comes last, so it works even when the notes are inside a forbidden folder.\n- **Line 34:** joins the rules, one per line. With no `return` or semicolon, this last value is the result.\n\nPlaces that no rule forbids, such as temporary folders outside your home, stay writable.",
+  "diagram": "Here is Ana's question \"Why a lock?\", from asking it to opening `shop` again after the crash. The crash comes between steps 6 and 7.\n\n```diagram\n{\"parts\":[{\"id\":\"P\",\"label\":\"Page\"},{\"id\":\"A\",\"label\":\"App\"},{\"id\":\"F\",\"label\":\"Saved file\"},{\"id\":\"G\",\"label\":\"Agent\"}],\"steps\":[{\"from\":\"P\",\"to\":\"A\",\"label\":\"Send \\\"Why a lock?\\\"\",\"reply\":false,\"link\":\"/project/crates/tutor-core/src/tutor.rs:501\"},{\"from\":\"A\",\"to\":\"F\",\"label\":\"Write a new file beside the old\",\"reply\":false,\"link\":\"/project/crates/tutor-core/src/store.rs:207\"},{\"from\":\"A\",\"to\":\"F\",\"label\":\"Swap it in, with the question\",\"reply\":false,\"link\":\"/project/crates/tutor-core/src/store.rs:208\"},{\"from\":\"A\",\"to\":\"G\",\"label\":\"Only now ask the agent\",\"reply\":false,\"link\":\"/project/crates/tutor-core/src/tutor.rs:842\"},{\"from\":\"G\",\"to\":\"A\",\"label\":\"Pieces of the answer\",\"reply\":true,\"link\":null},{\"from\":\"A\",\"to\":\"A\",\"label\":\"Keep the pieces in memory only\",\"reply\":false,\"link\":\"/project/crates/tutor-core/src/tutor.rs:668\"},{\"from\":\"A\",\"to\":\"F\",\"label\":\"After the crash, read the file\",\"reply\":false,\"link\":\"/project/crates/tutor-core/src/tutor.rs:306\"},{\"from\":\"F\",\"to\":\"A\",\"label\":\"Lesson 1 and the question\",\"reply\":true,\"link\":null},{\"from\":\"A\",\"to\":\"P\",\"label\":\"Show them, and \\\"Ask again to continue\\\"\",\"reply\":false,\"link\":\"/project/crates/tutor-core/src/tutor.rs:433\"}]}\n```\n\nSteps 2 and 3 happen again when an answer is finished. The question from the lesson is about a crash between those two: what does Ana see under her question then, and why?",
+  "seconds_to_lesson": 32.732365666,
+  "seconds_to_course": 61.829344541,
+  "problem": null
+}

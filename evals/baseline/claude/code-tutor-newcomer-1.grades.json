@@ -1,0 +1,41 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 89.0,
+    "choice: critical parts taught, %": 78.0,
+    "choice: lessons": 7.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 0.0,
+    "facts: corrected by the app": 0.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 0.0,
+    "form: code names in the text": 0.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 60.0,
+    "form: words in a lesson": 395.0,
+    "form: words in the explanation": 321.0,
+    "learner: explained but already known": 0.0,
+    "learner: new and not explained": 2.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 58.0,
+    "time: seconds to the first lesson": 33.0
+  },
+  "findings": [
+    {
+      "measure": "learner: new and not explained",
+      "says": "self.shared.state().turns.remove(id);",
+      "because": "The text explains the lines around it, but never says what `turns` is or why an entry is removed when saving fails."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "It's like SQL's `GRANT` and `REVOKE`: the database refuses, whatever the client intended.",
+      "because": "Someone with only some SQL may know queries but not these permission commands, and the text doesn't say what they do."
+    }
+  ]
+}

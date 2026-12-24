@@ -1,0 +1,66 @@
+{
+  "project": "code-tutor",
+  "learner": "expert",
+  "agent": "claude",
+  "model": "Opus 5.6",
+  "thinking": "Medium",
+  "app": "5c5b1fa",
+  "course": [
+    {
+      "title": "What happens between clicking \"start\" and reading the first lesson?",
+      "why": "Every other part starts from this path, and the command returns long before the answer exists."
+    },
+    {
+      "title": "What can the agent change on your computer while it teaches?",
+      "why": "A mistake here lets an agent damage files, and the sandbox allows more than its name suggests."
+    },
+    {
+      "title": "How does a conversation go on when the agent has lost its session?",
+      "why": "Switching agents and reopening old lessons depend on the app's own transcript, which would be expensive to change later."
+    },
+    {
+      "title": "How do several answers at once share one state without getting in each other's way?",
+      "why": "Lessons, questions and checks all change the same state, so a wrong lock or order loses messages."
+    },
+    {
+      "title": "Who decides that the next lesson is written, and when?",
+      "why": "One rule spends the learner's money unasked, and every ending turn, check or change must call it."
+    },
+    {
+      "title": "How can a wrong lesson be corrected without making a right one worse?",
+      "why": "The learner can't spot mistakes, and a checking agent also makes them, so corrections need a second opinion."
+    },
+    {
+      "title": "What survives when a lesson is written again and that fails halfway?",
+      "why": "The old lesson has to come back after a failure or crash, or the learner loses their work."
+    },
+    {
+      "title": "How is unfinished work copied while an agent is still changing it?",
+      "why": "It touches a real repository, may meet secrets, and can end with a copy that never settled."
+    }
+  ],
+  "offered": [
+    "The page and how it draws lessons. It mostly shows what Rust holds.",
+    "Diagrams. They have much code, but one that fails is simply left out.",
+    "Going to a definition. It matches names with patterns, and a wrong match only opens the wrong line.",
+    "Finding a question's lines again after an edit. It is small and separate, and warns when it isn't certain.",
+    "Choosing agents, models and thinking levels. It is mostly settings, and little else depends on the details."
+  ],
+  "lessons": [
+    {
+      "title": "What happens between clicking \"start\" and reading the first lesson?",
+      "text": "# Lesson 1: What happens between clicking \"start\" and reading the first lesson?\n\n**In one sentence:** the app passes your request to a coding agent, shows its answer as it grows, and keeps its own copy of the conversation.\n\n**The journey:** Ana opens her project `shop`, types \"Python, some SQL\" as her background, and clicks the start button.\n\n1. **Record the request.** The page saves her background, then calls Rust through a Tauri command. Rust creates lesson 1 with one message from her: \"Teach me this project.\" It also marks the lesson as being answered, so a second request can't overlap. [tutor.rs:441](/project/crates/tutor-core/src/tutor.rs:441)\n2. **Start the agent.** The agent, such as Claude Code, is a separate program. The app talks to it over the Agent Client Protocol (ACP), a shared language for coding agents, so agents can be swapped. On macOS it runs in a sandbox that stops it from changing `shop`. [acp.rs:71](/project/crates/tutor-core/src/acp.rs:71)\n3. **Show the answer growing.** Text arrives in small pieces. Rust adds each one to the answer it holds in memory, then sends the page the whole text so far. [tutor.rs:647](/project/crates/tutor-core/src/tutor.rs:647)\n4. **Finish.** The complete answer becomes a message in the conversation and is saved to disk. If it worked, the app starts checking its facts and planning the next lessons. [tutor.rs:708](/project/crates/tutor-core/src/tutor.rs:708)\n\n**The part to remember:** when the command returns, the request is saved and started, but not answered.\n\n```rust\n/// Answers in the background. The page hears about it through events.\nasync fn answer(&self, id: &str, text: String) -> Result<()> {\n    if let Err(error) = self.shared.save().await {\n        self.shared.state().turns.remove(id);\n        return Err(error);\n    }\n    self.shared.launch(id, text);\n    Ok(())\n}\n```\n\n[tutor.rs:583](/project/crates/tutor-core/src/tutor.rs:583)\n\n`launch` is a `tokio::spawn` whose `JoinHandle` is dropped. It resembles an HTTP handler that returns `202 Accepted`. The comparison stops at failures: there is no job to poll. If the agent fails later, the error becomes text in the chat, not an `Err` from the command.\n\n**A decision you may not know you made:** agents often say \"Let me look at the router\" before using a tool. The app drops any text under 300 bytes that comes just before a tool call. This keeps lessons clean, but a short, useful sentence in that position disappears too. [answer.rs:21](/project/crates/tutor-core/src/answer.rs:21)\n\n*Left for later: how the next lesson is written ahead, how facts are checked, and what the sandbox allows.*\n\n**Your turn:** the lesson is half written when the page reloads, while the Rust side keeps running. What does Ana see once the page is back, and why?",
+      "corrected": 0
+    },
+    {
+      "title": "What can the agent change on your computer while it teaches?",
+      "text": "# Lesson 2: What can the agent change on your computer while it teaches?\n\n**Before we start:** Ana's start command returned without an error. Five seconds later the agent crashes. How does she find out? Answer in your head or here.\n\n**In one sentence:** on macOS, the operating system stops the agent from writing to your project, to most of the visible part of your home folder and to other drives under `/Volumes`, but not to most hidden items in your home folder, to `~/Library` or to places outside your home folder that no rule names.\n\n**The journey:** Ana's project is `/Users/ana/shop`, and her agent tries to write in different places.\n\n1. **Wrap the agent.** The app doesn't start the agent directly. It starts `sandbox-exec`, a macOS tool that runs a program under a list of rules. Shells and scripts the agent starts are bound by them too. [sandbox.rs:53](/project/crates/tutor-core/src/sandbox.rs:53)\n2. **Try the project.** The agent runs `echo x >> shop/router.ts` without asking. macOS refuses the write, so the app needn't notice the attempt.\n3. **Try the notes.** Writing `~/.code-tutor/shop.md` works, because the tutor keeps course notes there. The whole folder is open, including notes for Ana's other projects. [tutor.rs:955](/project/crates/tutor-core/src/tutor.rs:955)\n4. **Ask first.** Some agents request permission before using a tool. The app answers by itself: yes to reading and to editing notes, no to shell commands. Ana never sees the question. [sandbox.rs:65](/project/crates/tutor-core/src/sandbox.rs:65)\n\n**The part to remember:** everything is allowed unless a rule denies it, and the last matching rule wins.\n\n```rust\nlet mut rules = vec![\n    \"(version 1)\".to_owned(),\n    \"(allow default)\".to_owned(),\n    format!(\"(deny file-write* {} (subpath \\\"/Volumes\\\"))\", subpath(home)),\n    format!(\"(allow file-write* (regex {}) {})\", quote(&hidden), subpath(&home.join(\"Library\"))),\n    format!(\"(deny file-write* {private})\"),\n    format!(\"(deny file-write* {})\", subpath(place.root)),\n];\n```\n\n[sandbox.rs:24](/project/crates/tutor-core/src/sandbox.rs:24)\n\nRead it like `.gitignore`, where a later line overrides an earlier one. The comparison stops at parent folders: here, a later rule can reopen a folder inside a denied one, as happens with the notes.\n\nOnly writes are denied. The agent can still read `~/.ssh` and use the network.\n\n**A decision you may not know you made:** agents need their own settings and caches, so nearly every hidden item in the home folder is writable, and so is `~/Library`. Only nine names, such as `.ssh` and `.zshrc`, are closed again. `~/.cargo/bin` and `~/Library/LaunchAgents` stay open, so an agent could leave a program there that runs later, outside the sandbox. The README mentions only \"its own hidden folders\". [sandbox.rs:16](/project/crates/tutor-core/src/sandbox.rs:16)\n\nOn Linux and Windows there is no sandbox at all, and the start page warns about it. [index.html:35](/project/index.html:35)\n\n*Left for later: the extra folders that are protected in a lesson about unfinished work.*\n\n**Your turn:** someone tidies this list and moves the project's `deny` line up, to just below `(allow default)`. Ana has two projects, `~/shop` and `~/.dotfiles`. What changes for each?",
+      "corrected": 1
+    }
+  ],
+  "explanation": "Together, these lines build the text of the rules that macOS applies to the agent, going from general to specific because the last matching rule wins.\n\n- **Line 20:** takes where the agent works (project, notes, protected folders) and the home folder, and returns the rules as one string.\n- **Line 21:** a small helper that writes `(subpath \"/some/folder\")`, which matches that folder and everything inside it. `quote` escapes quotes and backslashes, so an odd folder name can't break the rule.\n- **Line 22:** a regex for anything directly in the home folder whose name starts with a dot, and whatever is inside it. The home path is escaped, so a dot in a user name matches only a dot.\n- **Line 23:** turns the nine private names, such as `.ssh` and `.zshrc`, into one line of `subpath` filters.\n- **Lines 24–26:** start the list with the format version, then allow everything: reading, network and writing.\n- **Line 27:** denies writes in the whole home folder and on other drives under `/Volumes`.\n- **Line 28:** reopens hidden items and `~/Library`, because agents keep settings and caches there.\n- **Line 29:** closes the nine private names again, since line 28 has just opened them.\n- **Line 30:** denies writes in the project. It comes after line 28, so it wins even if the project is in a hidden folder.\n- **Line 32:** denies each extra protected folder. In a lesson about unfinished work, the project is a frozen copy, and these are the originals.\n- **Line 33:** allows the notes folder, if there is one. `notes` is an `Option`, which `extend` treats as zero or one items. Being last, this rule beats all the others.\n- **Line 34:** joins the rules with line breaks, ready to pass to `sandbox-exec -p`.",
+  "diagram": "This shows what happens when the agent writes a file on macOS. The last matching rule wins, so the diagram checks the rules from last to first, and the first \"yes\" decides.\n\n```diagram\n{\"boxes\":[{\"id\":\"A\",\"label\":\"In the notes folder?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:33\"},{\"id\":\"F\",\"label\":\"Write allowed\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:26\"},{\"id\":\"B\",\"label\":\"In the project?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:30\"},{\"id\":\"G\",\"label\":\"Write refused\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:140\"},{\"id\":\"C\",\"label\":\"One of nine private names?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:29\"},{\"id\":\"D\",\"label\":\"Hidden in home, or Library?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:28\"},{\"id\":\"E\",\"label\":\"Elsewhere in home, or /Volumes?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:27\"}],\"arrows\":[{\"from\":\"A\",\"to\":\"F\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"A\",\"to\":\"B\",\"label\":\"no\",\"dashed\":false},{\"from\":\"B\",\"to\":\"G\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"B\",\"to\":\"C\",\"label\":\"no\",\"dashed\":false},{\"from\":\"C\",\"to\":\"G\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"C\",\"to\":\"D\",\"label\":\"no\",\"dashed\":false},{\"from\":\"D\",\"to\":\"F\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"D\",\"to\":\"E\",\"label\":\"no\",\"dashed\":false},{\"from\":\"E\",\"to\":\"G\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"E\",\"to\":\"F\",\"label\":\"no\",\"dashed\":false}]}\n```\n\n\"Write allowed\" means only that the sandbox doesn't object. Ordinary file permissions still apply. The box for refused writes opens the test that tries to write into a project.\n\nThe question about moving the project's `deny` line is still open: what changes for `~/shop`, and what for `~/.dotfiles`?",
+  "seconds_to_lesson": 32.626285667,
+  "seconds_to_course": 63.64651725,
+  "problem": null
+}

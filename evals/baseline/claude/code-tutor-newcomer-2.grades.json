@@ -1,0 +1,46 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 100.0,
+    "choice: critical parts taught, %": 89.0,
+    "choice: lessons": 8.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 1.0,
+    "facts: corrected by the app": 1.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 0.0,
+    "form: code names in the text": 2.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 58.0,
+    "form: words in a lesson": 400.5,
+    "form: words in the explanation": 309.0,
+    "learner: explained but already known": 0.0,
+    "learner: new and not explained": 3.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 62.0,
+    "time: seconds to the first lesson": 33.0
+  },
+  "findings": [
+    {
+      "measure": "learner: new and not explained",
+      "says": "That is why the app puts a lock around its shared data.",
+      "because": "Knowing Python doesn't guarantee knowing thread locks, and the text never says what a lock does or what goes wrong without one."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "            self.shared.state().turns.remove(id);",
+      "because": "Neither the notes nor the text says what `turns` are or why one is removed when saving fails."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "On macOS a sandbox protects your project, but the agent can still read private files and use the network.",
+      "because": "\"Sandbox\" is an operating system security term that is not explained here or earlier."
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 89.0,
+    "choice: critical parts taught, %": 78.0,
+    "choice: lessons": 7.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 0.0,
+    "facts: corrected by the app": 0.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 1.0,
+    "form: code names in the text": 1.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 80.0,
+    "form: words in a lesson": 384.0,
+    "form: words in the explanation": 297.0,
+    "learner: explained but already known": 0.0,
+    "learner: new and not explained": 2.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 53.0,
+    "time: seconds to the first lesson": 31.0
+  },
+  "findings": [
+    {
+      "measure": "facts: wrong in the reasons",
+      "says": "One shared set of rules starts all unasked work, and a mistake spends money or stalls the course.",
+      "because": "Not all unasked work goes through one set of rules. `begin_ahead` (crates/tutor-core/src/tutor/ahead.rs:85) only starts the plan and the next lesson. The fact check of every finished lesson also runs on the agent without being asked, but it is started separately by `begin_check`, with its own conditions (crates/tutor-core/src/tutor/check.rs:95), called at crates/tutor-core/src/tutor.rs:761 and launched at tutor.rs:776. `begin_check` does not look at `paused`, `one_lesson` or whether other work is under way, as `begin_ahead` does."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "        self.shared.state().turns.remove(id);",
+      "because": "The text never says what `turns` or the shared state are, so the reader can't tell that a failed save also takes the just-added request back out."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "    Ok(())",
+      "because": "This Rust syntax for returning success with no value has no Python counterpart, and only the `Err` side is explained."
+    }
+  ]
+}

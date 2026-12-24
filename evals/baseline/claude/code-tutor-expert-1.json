@@ -1,0 +1,62 @@
+{
+  "project": "code-tutor",
+  "learner": "expert",
+  "agent": "claude",
+  "model": "Opus 5.6",
+  "thinking": "Medium",
+  "app": "5c5b1fa",
+  "course": [
+    {
+      "title": "What happens between clicking Start and reading the first lesson?",
+      "why": "Every other lesson builds on this path, where Rust owns the conversation and the page only draws it."
+    },
+    {
+      "title": "What stops the agent from changing your project?",
+      "why": "Only macOS enforces this, and a mistake lets an agent overwrite the learner's code."
+    },
+    {
+      "title": "What is still there when the app stops in the middle of an answer?",
+      "why": "One file per project holds every lesson, so a mistake in saving loses all of them."
+    },
+    {
+      "title": "How does a conversation go on when its agent or session is gone?",
+      "why": "Switching agents relies on the app's own transcript, and a session that misses news teaches outdated things."
+    },
+    {
+      "title": "What decides when the next lesson gets written?",
+      "why": "One rule starts all work ahead, and a mistake there spends money twice or leaves the learner waiting."
+    },
+    {
+      "title": "How does a correction get into a lesson you are already reading?",
+      "why": "The app rewrites the lesson without asking, so a false correction would teach something wrong."
+    },
+    {
+      "title": "How can you study a change while an agent keeps editing it?",
+      "why": "The copy must never touch the repository or take secrets along, and files may change while it is made."
+    }
+  ],
+  "offered": [
+    "Finding a question's lines again after the file changed. It is one small file that you can read alone.",
+    "Diagrams. They only add to an answer, and one that can't be read is dropped.",
+    "Go to definition. It matches names with patterns, and nothing else depends on it.",
+    "Choosing agents, models and thinking levels. These are settings, and the lesson on sessions covers what a switch does.",
+    "The page's layout and drawing. It shows what Rust holds and makes few decisions itself."
+  ],
+  "lessons": [
+    {
+      "title": "What happens between clicking Start and reading the first lesson?",
+      "text": "# Lesson 1: What happens between clicking Start and reading the first lesson?\n\n**In one sentence:** code-tutor passes your request to a coding agent running as a separate process, then shows and keeps what it answers.\n\n**The journey:** you open a project called `shop`, type \"Python, some SQL\" as your background, and click Start.\n\n1. **The page asks Rust to begin.** It saves your background first, because the lesson will compare new ideas with it. Then it calls one Tauri command to start the course. [main.ts:49](/project/src/main.ts:49)\n2. **Rust writes down the question.** It creates lesson 1 with the message \"Teach me this project.\" and marks it as being answered. A second click finds a course already there and does nothing. [tutor.rs:441](/project/crates/tutor-core/src/tutor.rs:441)\n3. **The agent gets its instructions.** Rust starts a coding agent and talks to it over ACP, a shared protocol for coding agents. For a new project that is the first one it finds installed, looking for OpenCode, Pi, omp, Claude Code and Codex in that order, unless your settings name another. You can choose a different one on the page once the course has started. The first prompt holds the teaching rules, your background and the request. It contains none of `shop`'s code: the agent reads that itself. [tutor.rs:853](/project/crates/tutor-core/src/tutor.rs:853)\n4. **The answer grows.** Rust adds each piece of text to the answer it holds, then sends the page an event with the whole text so far. When the agent finishes, the lesson is saved to disk. [tutor.rs:647](/project/crates/tutor-core/src/tutor.rs:647)\n\n**The part to remember:** the command starts the answer but never returns it. Rust owns the conversation, and the page only draws it.\n\n```rust\n    async fn answer(&self, id: &str, text: String) -> Result<()> {\n        if let Err(error) = self.shared.save().await {\n            self.shared.state().turns.remove(id);\n            return Err(error);\n        }\n        self.shared.launch(id, text);\n        Ok(())\n    }\n```\n\n[tutor.rs:583](/project/crates/tutor-core/src/tutor.rs:583)\n\n`launch` is a `tokio::spawn`, so `Ok(())` means \"saved and started\", not \"answered\". It is like an HTTP handler that returns 202 and reports over server-sent events. The comparison stops at the content: these events aren't small deltas to join together. Each carries the full text, so the next one makes up for one the page missed.\n\n**A decision you may not know you made:** an answer has no time limit, although most other calls to the agent stop after 90 seconds. The app never cuts off a lesson for taking too long, but an agent that hangs leaves you waiting. Stop only asks the agent to end its turn, so if it doesn't react, you wait until you open another project or quit the app, which ends the agent's process. [acp.rs:194](/project/crates/tutor-core/src/acp.rs:194)\n\n*Left for later: how the next lesson gets written while you read, how facts are checked, and what stops the agent from changing your project.*\n\n**Your turn:** the lesson is half written when the page reloads, but the Rust process keeps running. What does the learner see once the page is back, and why?",
+      "corrected": 2
+    },
+    {
+      "title": "What stops the agent from changing your project?",
+      "text": "# Lesson 2: What stops the agent from changing your project?\n\n**Before we start:** the first prompt contains none of your project's code. So which process reads your files, and what does that mean for a rule written in code-tutor's own Rust code? Answer in your head or here.\n\n**In one sentence:** on macOS the operating system blocks the agent's writes, because code-tutor can't count on the agent to ask first.\n\n**The journey:** you study `/Users/ana/shop`, and the agent decides to fix a typo in `cart.ts`.\n\n1. **The agent starts inside a sandbox.** Rust doesn't run the agent's command directly. It puts `/usr/bin/sandbox-exec` and a set of rules in front, so the rules hold from the start. [sandbox.rs:53](/project/crates/tutor-core/src/sandbox.rs:53)\n2. **It asks to edit, and Rust refuses.** ACP lets an agent ask permission before using a tool. Rust approves reading, and edits only when every path is in the notes folder. It refuses shell commands. [sandbox.rs:65](/project/crates/tutor-core/src/sandbox.rs:65)\n3. **It doesn't ask, and macOS refuses.** Suppose the agent runs `sed -i` in its own shell without asking. Rust never gets to decide, but the shell inherits the sandbox, so the write fails.\n\n**The part to remember:** permission is a conversation, and the sandbox is a wall. Only the wall works when the agent stays silent.\n\n```rust\n    let mut rules = vec![\n        \"(version 1)\".to_owned(),\n        \"(allow default)\".to_owned(),\n        format!(\"(deny file-write* {} (subpath \\\"/Volumes\\\"))\", subpath(home)),\n        format!(\"(allow file-write* (regex {}) {})\", quote(&hidden), subpath(&home.join(\"Library\"))),\n        format!(\"(deny file-write* {private})\"),\n        format!(\"(deny file-write* {})\", subpath(place.root)),\n    ];\n    rules.extend(place.protected.iter().map(|folder| format!(\"(deny file-write* {})\", subpath(folder))));\n    rules.extend(place.notes.map(|notes| format!(\"(allow file-write* {})\", subpath(notes))));\n```\n\n[sandbox.rs:24](/project/crates/tutor-core/src/sandbox.rs:24)\n\n`subpath` means a folder and everything in it, and `place.root` is your project. The last matching rule wins, as in `.gitignore`. Unlike there, a later rule can open a folder inside a blocked one.\n\nThese rules only limit writing. The agent can still read your files and use the network.\n\n**A decision you may not know you made:** on Linux and Windows, the agent runs without a wall. The same function returns the command unchanged, so only the agent's own settings and its willingness to ask protect you. [sandbox.rs:60](/project/crates/tutor-core/src/sandbox.rs:60) The app doesn't refuse to start. It shows a warning on the start page and suggests a commit or backup. [index.html:35](/project/index.html:35)\n\n*Left for later: the `protected` folders, which matter when you study a copy of a change.*\n\n**Your turn:** on a Mac, you open your editor settings in `~/.config/nvim` as the project. Agents may normally write to hidden folders in your home folder. Can the agent change these files? Why?",
+      "corrected": 0
+    }
+  ],
+  "explanation": "These lines build the text of a macOS sandbox policy: a list of rules that says where the agent's process may write. The rules use a small Lisp-like language that `sandbox-exec` reads. When several rules match a path, the last one wins, so their order matters.\n\n- **Line 21:** `subpath` writes a filter that matches a folder and everything below it. `quote` escapes backslashes and quotes, so an odd folder name can't break the policy.\n- **Line 22:** `hidden` is a regex for anything in the home folder whose name starts with a dot, such as `~/.cache`. The home path is escaped because it may contain regex characters.\n- **Line 23:** `private` joins the filters for nine sensitive names, such as `.ssh`, `.zshrc` and `.gitconfig`.\n- **Lines 25–26:** these give the policy language's version and allow everything by default. Reading, the network and starting programs therefore stay possible.\n- **Line 27:** blocks writing in the whole home folder, and in `/Volumes`, where macOS mounts other disks.\n- **Line 28:** opens the hidden folders and `~/Library` again, because agents keep their own state and caches there.\n- **Line 29:** closes the nine sensitive names again. Many of them are run or trusted by your shell, SSH or Git, so a change there could do harm outside the sandbox.\n- **Line 30:** blocks the project itself, wherever it is.\n- **Line 32:** blocks any extra folders. They are only set when you study a copy of a change, and there may be none.\n- **Line 33:** allows the notes folder. `notes` is an `Option`, which `extend` treats as zero or one item, so `None` adds no rule. This rule comes last, so the notes stay writable even inside a blocked folder.\n- **Line 34:** joins the rules into one string, which is passed to `sandbox-exec` after `-p`.\n\nPaths that no rule mentions, such as `/tmp`, stay writable because of line 26.",
+  "diagram": "This is the journey on macOS:\n\n```diagram\n{\"parts\":[{\"id\":\"T\",\"label\":\"code-tutor\"},{\"id\":\"A\",\"label\":\"Agent\"},{\"id\":\"M\",\"label\":\"macOS\"}],\"steps\":[{\"from\":\"T\",\"to\":\"M\",\"label\":\"Start the agent inside the sandbox\",\"reply\":false,\"link\":\"/project/crates/tutor-core/src/sandbox.rs:56\"},{\"from\":\"A\",\"to\":\"T\",\"label\":\"Ask to edit cart.ts\",\"reply\":false,\"link\":\"/project/crates/tutor-core/src/acp.rs:94\"},{\"from\":\"T\",\"to\":\"A\",\"label\":\"No, only the notes\",\"reply\":true,\"link\":null},{\"from\":\"A\",\"to\":\"M\",\"label\":\"Write cart.ts without asking\",\"reply\":false,\"link\":\"/project/crates/tutor-core/src/sandbox.rs:30\"},{\"from\":\"M\",\"to\":\"A\",\"label\":\"Refused\",\"reply\":true,\"link\":null},{\"from\":\"A\",\"to\":\"M\",\"label\":\"Write the course notes\",\"reply\":false,\"link\":\"/project/crates/tutor-core/src/sandbox.rs:33\"},{\"from\":\"M\",\"to\":\"A\",\"label\":\"Allowed\",\"reply\":true,\"link\":null}]}\n```\n\nOn Linux and Windows, code-tutor still answers when the agent asks, but there is no sandbox to refuse step 4.\n\nThe question about `~/.config/nvim` is still open: can the agent change those files, and why?",
+  "seconds_to_lesson": 32.70230425,
+  "seconds_to_course": 92.2352135,
+  "problem": null
+}

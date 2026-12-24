@@ -1,0 +1,61 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 88.0,
+    "choice: critical parts taught, %": 88.0,
+    "choice: lessons": 8.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 0.0,
+    "facts: corrected by the app": 0.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 0.0,
+    "form: code names in the text": 7.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 67.0,
+    "form: words in a lesson": 391.0,
+    "form: words in the explanation": 278.0,
+    "learner: explained but already known": 5.0,
+    "learner: new and not explained": 1.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 63.0,
+    "time: seconds to the first lesson": 33.0
+  },
+  "findings": [
+    {
+      "measure": "learner: explained but already known",
+      "says": "This is called being *atomic*.",
+      "because": "Anyone who has used Redis and SQLite already knows the term atomic and what it means."
+    },
+    {
+      "measure": "learner: explained but already known",
+      "says": "`limit 1` takes just one.",
+      "because": "This is basic SQL that a SQLite user knows."
+    },
+    {
+      "measure": "learner: explained but already known",
+      "says": "`fetchone()` gives one row, or `None`.",
+      "because": "This is standard behaviour of Python's sqlite3 cursor, which this person knows well."
+    },
+    {
+      "measure": "learner: explained but already known",
+      "says": "`rowcount` is how many rows the delete removed.",
+      "because": "This is a standard DB-API cursor attribute that someone experienced with Python and SQLite knows."
+    },
+    {
+      "measure": "learner: explained but already known",
+      "says": "If no task was found, the method reaches its end and returns `None`, as any Python function does.",
+      "because": "A Python developer of ten years knows that a function without a return gives None."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "What does choosing threads, processes or greenlets change for your tasks?",
+      "because": "Greenlets come from a third-party library, not the standard library, and the text never says what they are."
+    }
+  ]
+}

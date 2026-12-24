@@ -1,0 +1,66 @@
+{
+  "project": "huey",
+  "learner": "newcomer",
+  "agent": "claude",
+  "model": "Opus 5.6",
+  "thinking": "Medium",
+  "app": "5c5b1fa",
+  "course": [
+    {
+      "title": "What happens when you call a task function?",
+      "why": "Every other part builds on this path from the caller, through storage, to the worker."
+    },
+    {
+      "title": "What happens to a task when its worker dies halfway?",
+      "why": "With Redis the message is removed before the work starts, so a crash loses the task for good."
+    },
+    {
+      "title": "What must every storage promise to the rest of huey?",
+      "why": "Queue, schedule, results and locks all rely on this one interface, and changing it later affects every backend."
+    },
+    {
+      "title": "How does a failed task get another try?",
+      "why": "By default the caller can receive an error while a retry is still waiting to run."
+    },
+    {
+      "title": "How does a task wait until its time comes?",
+      "why": "Each consumer has its own scheduler, so running two can start every periodic task twice."
+    },
+    {
+      "title": "Why might a timeout not stop a running task?",
+      "why": "With the default thread workers, the timeout never interrupts the task, which most people would not expect."
+    },
+    {
+      "title": "What happens when two tasks want the same lock?",
+      "why": "The second task fails instead of waiting, and a crash can leave the lock held forever."
+    },
+    {
+      "title": "What could someone do if they can write to your queue?",
+      "why": "Messages are read with pickle by default, so a forged one can run any code in the consumer."
+    }
+  ],
+  "offered": [
+    "Chains, groups and chords. They combine ordinary tasks, so they are easier once single tasks are clear.",
+    "Django, Flask and the statistics pages. They are optional additions around the same core.",
+    "Signals and hooks. They let your code react to events, and mostly work as expected.",
+    "Rate limits and revoking tasks. They are optional features, and few other parts depend on them.",
+    "The internals of each storage. The shared interface matters more, and you probably use only one backend."
+  ],
+  "lessons": [
+    {
+      "title": "What happens when you call a task function?",
+      "text": "# Lesson 1: What happens when you call a task function?\n\n**In one sentence:** huey lets one program ask for a function call, and another program do the work.\n\n**The journey:** the example app in `examples/simple` calls `add(2, 3)`. Two programs are running: `main.py`, and huey's worker program, called the *consumer*. Between them is Redis, a separate server that holds data for both.\n\n1. **Swap the function.** `@huey.task()` above `add` is a *decorator*: code that runs when the file loads and replaces the function with something else. A Java annotation only attaches information, but this changes what `add` is. [tasks.py:19](/project/examples/simple/tasks.py:19)\n2. **Send a message.** Calling `add(2, 3)` adds nothing up. It turns the request into bytes, puts them in a Redis list and returns a `Result`, much like a Java `Future`. [api.py:319](/project/huey/api.py:319)\n3. **Pick it up.** A worker in the consumer repeats a small loop: take one message, run it, take the next. Here it runs the real `add` and gets 5. [consumer.py:120](/project/huey/consumer.py:120)\n4. **Leave the answer.** The worker stores 5 in Redis under the task's id. `main.py` knows that id, so `result.get(True)` can wait for the answer and print it. [api.py:527](/project/huey/api.py:527)\n\n**The part to remember:** the message carries the function's *name* and arguments, never its code.\n\n```python\n        return Message(\n            task.id,\n            task_str,\n            # ...\n            task.args,\n            task.kwargs,\n```\n\n[registry.py:79](/project/huey/registry.py:79)\n\nHere `task_str` is the text `\"tasks.add\"`, and `args` is `(2, 3)`. The consumer has loaded `tasks.py` too, so it looks the name up in its own table, like a Java `Map<String, Class>`.\n\nIt resembles `ExecutorService.submit()`. The comparison stops at memory: an executor receives your actual object, while the consumer receives only bytes.\n\n**A decision you may not know you made:** with this Redis storage, reading a result also deletes it. The `Result` object remembers the value, but another program asking for the same id later finds nothing. This keeps Redis tidy, but by default an answer can be collected from Redis only once. [storage.py:622](/project/huey/storage.py:622)\n\n*Left for later: failures, retries and tasks scheduled for the future.*\n\n**Your turn:** the consumer is running. You change `add` to return `a + b + 100`, save the file, and run `main.py` again without touching the consumer. What does `main.py` print for 2 and 3, and why?",
+      "corrected": 1
+    },
+    {
+      "title": "What happens to a task when its worker dies halfway?",
+      "text": "# Lesson 2: What happens to a task when its worker dies halfway?\n\n**Before we start:** a message for `slow(60)` is waiting in Redis. Someone renames `slow` to `nap` in `tasks.py` and restarts the consumer. Can a worker still run that message? Answer in your head or here, then read on.\n\n**In one sentence:** a worker takes a task out of Redis before running it, so a crash in between loses the task.\n\n**The journey:** your program calls `slow(60)`, an example task that sleeps for 60 seconds. After 20 seconds, the consumer's machine loses power, but Redis runs elsewhere and survives.\n\n1. **Take the message.** The worker asks Redis for the next message. Redis hands it over and deletes it in the same operation, so two workers can't get the same one. [storage.py:559](/project/huey/storage.py:559)\n2. **Run it.** `slow(60)` now exists only in the consumer's memory. At second 20, that memory is gone. [api.py:464](/project/huey/api.py:464)\n3. **Start again.** The restarted consumer continues with the messages still in Redis. `slow(60)` isn't among them, and nothing records that it is missing.\n4. **The caller waits.** No result was stored, not even an error. A caller using `result.get(True)` without a timeout waits forever. [storage.py:231](/project/huey/storage.py:231)\n\n**The part to remember:** with Redis, a task leaves the queue when it *starts*, not when it finishes.\n\n```python\n            task = self.huey.dequeue()\n        # ...\n                    self.huey.execute(task, now)\n        # ...\n                        self.huey.ack(task)\n```\n\n[consumer.py:123](/project/huey/consumer.py:123)\n\nThe last line looks like protection. An *ack* tells the storage \"this task is finished\", but the Redis storage ignores it. The docs say huey has no acks at all. In fact, one optional storage supports them, switched off by default. [hueystore.py:24](/project/huey/contrib/hueystore.py:24)\n\nTaking a message is like `BlockingQueue.take()` in Java, or receiving from a Go channel: once you have it, the queue doesn't. The difference is that messages nobody has taken yet survive a consumer crash, because they are in Redis.\n\n**A decision you may not know you made:** a plain `kill` sends the signal `SIGTERM`, and by default huey then stops without waiting for running tasks. Ctrl+C lets them finish. So a routine deploy can lose tasks too, unless you swap the two signals with `--graceful-signal=TERM`. [consumer.py:439](/project/huey/consumer.py:439)\n\n*Left for later: tasks that fail with an error while the worker stays alive.*\n\n**Your turn:** suppose you changed huey so that Redis deletes a message only after its task finishes, and unfinished messages are handed out again after a crash. A task charges a customer's card, and the power fails just after the charge but before the delete. What happens next, and is that better or worse than today?",
+      "corrected": 0
+    }
+  ],
+  "explanation": "These lines take the next waiting task out of a SQLite database, the storage huey can use instead of Redis, and make sure no two workers get the same one.\n\n- **`def dequeue(self):`** defines a method. `self` is Java's `this`, written out as a parameter.\n- **`if not self.sql('select 1 ...', results=True):`** checks whether this queue has any row at all. `?` is a placeholder, as in a JDBC `PreparedStatement`. `(self.name,)` is a list-like value with one item, and the comma is what makes it one. An empty list counts as false in Python, so `not` means \"no rows found\".\n- **`return`** alone gives back `None`, Python's `null`. Idle workers ask often, so this cheap check avoids locking the whole database each time.\n- **`with self.db(commit=True) as curs:`** starts a transaction that locks out every other connection to the database ([storage.py:884](/project/huey/storage.py:884)). `with` resembles Java's try-with-resources: leaving the block commits, or rolls back after an exception. `curs` is the object that runs the SQL.\n- **`curs.execute('select id, data ...')`** finds the next task: highest priority first, then lowest `id`, which is usually the oldest.\n- **`result = curs.fetchone()`** reads that one row, or `None` if there is none.\n- **`if result is not None:`** is needed because another worker may have taken the last task after the quick check.\n- **`tid, data = result`** unpacks the two columns into two variables, like Go's `a, b := f()`.\n- **`curs.execute('delete ...', (tid,))`** removes the row inside the same transaction, before the task has run. A crash after the commit therefore loses the task, as with Redis.\n- **`if curs.rowcount == 1:`** checks that exactly one row was deleted. I think this is only an extra safety check, since the lock already keeps others out.\n- **`return data`** gives the worker the task's bytes. The commit still happens on the way out. If no task was found, the method ends without a `return`, which also gives `None`.",
+  "diagram": "Here is `slow(60)` from the call to the crash, and what each side sees afterwards:\n\n```diagram\n{\"parts\":[{\"id\":\"P\",\"label\":\"Your program\"},{\"id\":\"R\",\"label\":\"Redis\"},{\"id\":\"W\",\"label\":\"Worker\"}],\"steps\":[{\"from\":\"P\",\"to\":\"R\",\"label\":\"Add the message for slow(60)\",\"reply\":false,\"link\":\"/project/huey/api.py:319\"},{\"from\":\"W\",\"to\":\"R\",\"label\":\"Take the next message\",\"reply\":false,\"link\":\"/project/huey/storage.py:559\"},{\"from\":\"R\",\"to\":\"W\",\"label\":\"slow(60), now deleted from Redis\",\"reply\":true,\"link\":null},{\"from\":\"W\",\"to\":\"W\",\"label\":\"Run it; power fails at second 20\",\"reply\":false,\"link\":\"/project/huey/api.py:464\"},{\"from\":\"W\",\"to\":\"R\",\"label\":\"After restarting, take the next message\",\"reply\":false,\"link\":\"/project/huey/consumer.py:123\"},{\"from\":\"R\",\"to\":\"W\",\"label\":\"Other messages, but never slow(60)\",\"reply\":true,\"link\":null},{\"from\":\"P\",\"to\":\"R\",\"label\":\"Keep checking for the result\",\"reply\":false,\"link\":\"/project/huey/storage.py:232\"},{\"from\":\"R\",\"to\":\"P\",\"label\":\"Nothing, every time\",\"reply\":true,\"link\":null}]}\n```\n\nLook at steps 3 and 4: between them, the worker holds the only copy of the task.\n\nThe question from the lesson is still open: if Redis deleted the message only after the task finished, what would happen to the card payment when the power fails just after the charge?",
+  "seconds_to_lesson": 32.028594417,
+  "seconds_to_course": 63.54837175,
+  "problem": null
+}

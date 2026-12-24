@@ -1,0 +1,51 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 88.0,
+    "choice: critical parts taught, %": 88.0,
+    "choice: lessons": 8.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 0.0,
+    "facts: corrected by the app": 1.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 1.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 0.0,
+    "form: code names in the text": 3.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 65.0,
+    "form: words in a lesson": 385.5,
+    "form: words in the explanation": 305.0,
+    "learner: explained but already known": 0.0,
+    "learner: new and not explained": 3.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 64.0,
+    "time: seconds to the first lesson": 32.0
+  },
+  "findings": [
+    {
+      "measure": "facts: wrong in the explanation",
+      "says": "**`with self.db(commit=True) as curs:`** starts a transaction that locks out every other connection to the database ([storage.py:884](/project/huey/storage.py:884)).",
+      "because": "The transaction does run `begin exclusive` (huey/storage.py:884, executed at huey/storage.py:858), but SqliteStorage opens the database in WAL mode by default (`journal_mode='wal'` at huey/storage.py:909, applied by the pragma at huey/storage.py:955). In WAL mode SQLite treats EXCLUSIVE like IMMEDIATE: it blocks only other writers, and other connections can still read. So other workers' quick `select 1` check (huey/storage.py:970) and result reads such as `has_data_for_key` (huey/storage.py:1065) are not locked out. The lock would shut out readers too only with a non-WAL journal mode. For the same reason, the quick check avoids taking the single write lock, not a lock on the whole database."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "            task.kwargs,",
+      "because": "The text explains `task_str` and `args` but never says what `kwargs` is, and Java and Go have no keyword arguments to guess it from."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "Messages are read with pickle by default, so a forged one can run any code in the consumer.",
+      "because": "Pickle is Python's own serialization format, which this person can't be expected to know, and without that the reason a message can run code is lost."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "**`if not self.sql('select 1 ...', results=True):`** checks whether this queue has any row at all.",
+      "because": "Passing an argument by name, as in `results=True`, doesn't exist in Java or Go, and neither the syntax nor what this one does is explained."
+    }
+  ]
+}

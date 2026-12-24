@@ -1,0 +1,46 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 89.0,
+    "choice: critical parts taught, %": 78.0,
+    "choice: lessons": 7.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 0.0,
+    "facts: corrected by the app": 1.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 0.0,
+    "form: code names in the text": 0.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 74.0,
+    "form: words in a lesson": 399.5,
+    "form: words in the explanation": 323.0,
+    "learner: explained but already known": 0.0,
+    "learner: new and not explained": 3.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 69.0,
+    "time: seconds to the first lesson": 35.0
+  },
+  "findings": [
+    {
+      "measure": "learner: new and not explained",
+      "says": "The app answers for Mia: yes to reading and searching, yes to editing the course notes, and no to shell commands or edits elsewhere.",
+      "because": "\"Course notes\" is a concept of this project that hasn't been introduced: the text doesn't say what they hold, where they are or why the agent edits them."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "        format!(\"(deny file-write* {private})\"),",
+      "because": "The lesson never says what `private` stands for, so the reader can't tell which writes this rule takes away again."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "The learner can't spot false facts, and a second session must agree because checkers also make mistakes.",
+      "because": "\"Second session\" and \"checkers\" refer to a checking mechanism in this project that hasn't been explained."
+    }
+  ]
+}

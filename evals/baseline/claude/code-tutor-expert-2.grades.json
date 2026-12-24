@@ -1,0 +1,51 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 89.0,
+    "choice: critical parts taught, %": 78.0,
+    "choice: lessons": 7.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 1.0,
+    "facts: corrected by the app": 1.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 1.0,
+    "form: code names in the text": 1.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 79.0,
+    "form: words in a lesson": 388.0,
+    "form: words in the explanation": 291.0,
+    "learner: explained but already known": 1.0,
+    "learner: new and not explained": 2.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 66.0,
+    "time: seconds to the first lesson": 42.0
+  },
+  "findings": [
+    {
+      "measure": "facts: wrong in the reasons",
+      "says": "The sandbox works only on macOS, and even there the agent can use the network and write its hidden folders.",
+      "because": "The agent isn't limited to its own hidden folders. The rule at crates/tutor-core/src/sandbox.rs:28 allows writes to everything in the home folder whose name starts with a dot (regex from line 22), whichever program it belongs to, plus all of ~/Library. Only the nine names in PRIVATE (sandbox.rs:16-17, denied at line 29), the project and any protected folders are taken back out. Lesson 2 itself says that this wording is wrong."
+    },
+    {
+      "measure": "learner: explained but already known",
+      "says": "`notes` is an `Option`, and `extend` accepts it as an iterator of zero or one items, so `None` adds no rule.",
+      "because": "Someone with many years of Rust knows that `Option` implements `IntoIterator` and what `extend` does with it."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "Then it calls the Rust side through a Tauri command.",
+      "because": "Tauri is a separate framework that knowing Rust, Tokio and TypeScript doesn't cover, and the text never says what it or its commands are."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "The app answers without showing Ana: yes to reading and to writing notes, no to an edit of `cart.py`.",
+      "because": "The notes are the project's own concept, and neither this place nor an earlier one says what they are or why the agent writes them."
+    }
+  ]
+}

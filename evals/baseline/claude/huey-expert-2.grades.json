@@ -1,0 +1,66 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 88.0,
+    "choice: critical parts taught, %": 75.0,
+    "choice: lessons": 7.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 0.0,
+    "facts: corrected by the app": 0.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 1.0,
+    "form: code names in the text": 8.0,
+    "form: lessons over a limit": 1.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 43.0,
+    "form: words in a lesson": 361.0,
+    "form: words in the explanation": 277.0,
+    "learner: explained but already known": 4.0,
+    "learner: new and not explained": 2.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 57.0,
+    "time: seconds to the first lesson": 27.0
+  },
+  "findings": [
+    {
+      "measure": "facts: wrong in the reasons",
+      "says": "Delays, retries and nightly jobs all rely on one scheduler, and a second consumer can run nightly jobs twice.",
+      "because": "Retries do not go through the scheduler by default. In `_requeue_task` (huey/huey/api.py:585-598), a retry is added to the schedule only if there is a `retry_eta` or a non-zero `retry_delay`. Otherwise line 598 calls `self.enqueue(task)`, which puts the task straight back on the queue. `retry_delay` defaults to 0 (api.py:171), so a plain `retries=3` task never touches the scheduler; only delayed retries do."
+    },
+    {
+      "measure": "learner: explained but already known",
+      "says": "`select 1` only checks that a row exists, without loading the task.",
+      "because": "Someone who knows SQLite already knows what `select 1` is for."
+    },
+    {
+      "measure": "learner: explained but already known",
+      "says": "`rowcount` is the number of rows deleted.",
+      "because": "`cursor.rowcount` is a basic part of Python's own `sqlite3` module, which this person knows very well."
+    },
+    {
+      "measure": "learner: explained but already known",
+      "says": "**979:** Unpack the row into its id and the task's bytes.",
+      "because": "This only restates plain tuple unpacking, which a ten-year Python programmer reads at a glance."
+    },
+    {
+      "measure": "learner: explained but already known",
+      "says": "If any check fails, the method ends without a `return`, which gives `None`: \"no task for you\".",
+      "because": "That a Python function without a `return` gives `None` is beginner knowledge."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "SQLite can reuse the ids of deleted rows, so that order isn't strictly guaranteed unless you set `strict_fifo`.",
+      "because": "`strict_fifo` is a huey setting that is named without saying where it is set or what it changes."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "Messages are unpickled without a signature by default, so anyone who can write to Redis controls your workers.",
+      "because": "The text never says what a signature on a message is here or how it would protect the workers."
+    }
+  ]
+}

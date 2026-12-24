@@ -1,0 +1,46 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 88.0,
+    "choice: critical parts taught, %": 88.0,
+    "choice: lessons": 8.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 0.0,
+    "facts: corrected by the app": 1.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 0.0,
+    "form: code names in the text": 2.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 66.0,
+    "form: words in a lesson": 365.5,
+    "form: words in the explanation": 254.0,
+    "learner: explained but already known": 2.0,
+    "learner: new and not explained": 1.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 60.0,
+    "time: seconds to the first lesson": 27.0
+  },
+  "findings": [
+    {
+      "measure": "learner: explained but already known",
+      "says": "`BRPOP` waits for an item, then removes and returns it, much like Python's `queue.Queue.get()`.",
+      "because": "Someone who knows Redis already knows what `BRPOP` does."
+    },
+    {
+      "measure": "learner: explained but already known",
+      "says": "`select 1` fetches no real data, only a sign that a row exists.",
+      "because": "This is a common SQL idiom that anyone who knows SQLite recognises at once."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "What changes when you pick threads, processes or greenlets?",
+      "because": "Greenlets come from a third-party package, not the standard library, and the text never says what they are."
+    }
+  ]
+}

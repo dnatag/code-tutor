@@ -1,0 +1,61 @@
+{
+  "project": "code-tutor",
+  "learner": "newcomer",
+  "agent": "claude",
+  "model": "Opus 5.6",
+  "thinking": "Medium",
+  "app": "5c5b1fa",
+  "course": [
+    {
+      "title": "What happens between clicking \"Start lesson 1\" and reading the lesson?",
+      "why": "Every lesson and every answer in the chat takes this same path."
+    },
+    {
+      "title": "What stops the agent from changing your project?",
+      "why": "A mistake here could damage the learner's code, and only macOS enforces the protection."
+    },
+    {
+      "title": "How do your lessons survive a crash or a failed rewrite?",
+      "why": "Everything the learner has is in one file per project, so a bad save could lose it all."
+    },
+    {
+      "title": "How does the agent know what was said before?",
+      "why": "Each lesson has its own session, so the app must resend whatever the agent missed."
+    },
+    {
+      "title": "Who decides what the agent does while you read?",
+      "why": "Planning, writing ahead and model changes run side by side, and a wrong order wastes money or blocks replies."
+    },
+    {
+      "title": "How does a mistake in a lesson get corrected?",
+      "why": "The learner can't spot a wrong lesson, and a careless check could put new mistakes into a right one."
+    },
+    {
+      "title": "How can a lesson describe work that is still changing?",
+      "why": "It copies files while other agents edit them, and must never touch the original or copy secrets."
+    }
+  ],
+  "offered": [
+    "Diagrams. They only add to an explanation, and one that can't be read is dropped.",
+    "Going to a definition. It matches names with patterns, and a mistake only opens the wrong place.",
+    "Finding a question's lines again after the file changes. It is one small file, and it warns when unsure.",
+    "The choice of agent, model and thinking level. These are settings, and the lessons work the same without knowing them."
+  ],
+  "lessons": [
+    {
+      "title": "What happens between clicking \"Start lesson 1\" and reading the lesson?",
+      "text": "# Lesson 1: What happens between clicking \"Start lesson 1\" and reading the lesson?\n\n**In one sentence:** code-tutor passes your request to a coding agent, a separate program such as Claude Code, and shows its answer while it is being written.\n\n**The journey:** Ana opens her project `shop`, types `Python, some SQL`, and clicks **Start lesson 1**.\n\n1. **The page asks.** The window is a web page, written in TypeScript. It saves Ana's background, then asks the Rust part of the app to start the course. Rust does the work that a page can't, such as running other programs. [main.ts:49](/project/src/main.ts:49)\n2. **Rust prepares the request.** The visible message is only \"Teach me this project.\" The app adds the teaching rules, the project's folder and Ana's background, because a new agent session knows none of them. [tutor.rs:853](/project/crates/tutor-core/src/tutor.rs:853)\n3. **The lesson grows.** The agent reads `shop` and sends its text in pieces. For each piece, Rust sends the page an *event*: a message that the page didn't have to ask for. It carries the text so far, so Ana can start reading early. [tutor.rs:647](/project/crates/tutor-core/src/tutor.rs:647)\n4. **The lesson is kept.** When the agent finishes, the text joins the conversation, which is then saved to disk. [tutor.rs:757](/project/crates/tutor-core/src/tutor.rs:757)\n\n**The part to remember:** starting an answer and receiving it are separate. The app saves the request, starts the work in the background, and returns at once.\n\n```rust\n        if let Err(error) = self.shared.save().await {\n            self.shared.state().turns.remove(id);\n            return Err(error);\n        }\n        self.shared.launch(id, text);\n        Ok(())\n```\n\n[tutor.rs:584](/project/crates/tutor-core/src/tutor.rs:584)\n\nThe first four lines mean \"save, and if that fails, give up and report the error\". `launch` starts the background work, and `Ok(())` means \"it worked, with nothing to return\".\n\nThis is like `asyncio.create_task()` in Python: you start a task and carry on without its result. The comparison stops at threads: Python's tasks share one, while these can run on several at once.\n\n**A decision you may not know you made:** when lesson 1 is ready, the agent plans the rest of the course and then writes lesson 2, without asking. Ana rarely has to wait, but this uses her agent account even if she never opens lesson 2. [ahead.rs:85](/project/crates/tutor-core/src/tutor/ahead.rs:85)\n\n*Left for later: how the agent is kept from changing your project, and how lessons are checked for mistakes.*\n\n**Your turn:** Ana's computer loses power when half of lesson 1 is on the screen. When she opens `shop` again, what is still there and what is gone? Why?",
+      "corrected": 0
+    },
+    {
+      "title": "What stops the agent from changing your project?",
+      "text": "# Lesson 2: What stops the agent from changing your project?\n\n**Before we start:** when the agent opens a file in `shop`, is it the app's own Rust code that opens it? How do you know? Answer in your head or here, then read on.\n\n**In one sentence:** on a Mac, the operating system refuses the agent's writes to your project, so your code doesn't depend on the agent behaving well.\n\n**The journey:** Ana's agent decides to \"fix\" a typo in `shop/app.py`.\n\n1. **It was told not to.** The first message says that the project is read-only. That is only a request, and a model can ignore it. [prompt.rs:106](/project/crates/tutor-core/src/prompt.rs:106)\n2. **If it asks, the app says no.** Some agents ask before they edit. The app answers by itself: yes to reading, no to editing `app.py`. [sandbox.rs:65](/project/crates/tutor-core/src/sandbox.rs:65)\n3. **If it doesn't ask, macOS says no.** The app started the agent inside a *sandbox*: a set of limits that macOS enforces on a program. The write fails, even from a shell command. [sandbox.rs:56](/project/crates/tutor-core/src/sandbox.rs:56)\n\n**The part to remember:** the sandbox is a list of rules, and the last rule that matches wins. These are the end of the list:\n\n```rust\n        format!(\"(deny file-write* {})\", subpath(place.root)),\n    ];\n    rules.extend(place.protected.iter().map(|folder| format!(\"(deny file-write* {})\", subpath(folder))));\n    rules.extend(place.notes.map(|notes| format!(\"(allow file-write* {})\", subpath(notes))));\n```\n\n[sandbox.rs:30](/project/crates/tutor-core/src/sandbox.rs:30)\n\n`format!` fills in `{}` like a Python f-string, and `extend` adds to a list as in Python. In order, the rules say:\n\n- Block writes anywhere in the project.\n- Block writes to any other protected folders.\n- Allow writes in the notes folder.\n\nIt is like a Python loop that sets `allowed` again at every matching rule, without a `break`. The comparison stops at who runs it: macOS does the checking, so the agent can't skip it.\n\n**A decision you may not know you made:** on Linux and Windows, the app starts the agent without a sandbox. It warns the learner to commit or back up first, but doesn't refuse to run. More people can use the app, but an agent that doesn't ask could change their code. [sandbox.rs:60](/project/crates/tutor-core/src/sandbox.rs:60)\n\n*Left for later: what the agent may write outside the project, and which other folders are protected.*\n\n**Your turn:** Ana uses a Mac and keeps her notes folder inside the project, at `shop/notes`. Someone tidies the code and moves the \"allow notes\" rule to the top of the list. What changes for Ana, and is `app.py` still safe?",
+      "corrected": 0
+    }
+  ],
+  "explanation": "These lines build the text of the sandbox rules that macOS will enforce on the agent, one rule per line, where the last matching rule wins.\n\n- **`fn profile(...) -> String`**: takes the agent's workplace (project, notes and protected folders) and the home folder, and returns text. `&` means it only borrows them to read. You can ignore `<'_>`, which is about how long a borrow lasts.\n- **`let subpath = |path| ...`**: a small function, like a Python `lambda`. It turns a folder into `(subpath \"/Users/ana/shop\")`, meaning \"this folder and everything in it\". `quote` adds the quotation marks safely.\n- **`let hidden`**: a regular expression for names in the home folder that start with a dot, such as `~/.claude`. `escape_regex` makes special characters in the path count as plain text.\n- **`let private`**: does the same as `subpath` for each name in a fixed list, such as `.ssh` and `.zshrc`, and joins them with spaces.\n- **`let mut rules = vec![`**: starts a list. `mut` means it may change later, and `.to_owned()` makes a text that the list can own.\n- **`(version 1)`**: the version of the rule language.\n- **`(allow default)`**: everything is allowed unless a later rule blocks it, so reading and the network stay open.\n- **The home rule**: blocks writing in the home folder and in `/Volumes`, where other disks appear.\n- **The hidden rule**: allows writing in hidden folders and `Library` again, because agents keep their own settings and caches there.\n- **The private rule**: blocks the sensitive hidden files again, such as SSH keys.\n- **The project rule**: blocks writing in the project.\n- **First `rules.extend`**: adds one blocking rule for each other protected folder. `.iter().map(...)` works like a Python generator expression.\n- **Second `rules.extend`**: allows writing in the notes folder. `notes` may be missing, and then this adds nothing.\n- **`rules.join(\"\\n\")`**: joins the rules with line breaks, like `\"\\n\".join(rules)`. With no `;` at the end, this is the value the function returns.",
+  "diagram": "This follows one attempt to edit `shop/app.py`. Click a box to open its code.\n\n```diagram\n{\"boxes\":[{\"id\":\"A\",\"label\":\"Agent wants to edit app.py\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/prompt.rs:106\"},{\"id\":\"B\",\"label\":\"Does it ask the app first?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/acp.rs:94\"},{\"id\":\"C\",\"label\":\"The app says no\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/acp.rs:255\"},{\"id\":\"D\",\"label\":\"Is this a Mac?\",\"decision\":true,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:55\"},{\"id\":\"E\",\"label\":\"macOS blocks the write\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:30\"},{\"id\":\"F\",\"label\":\"The app can't block it\",\"decision\":false,\"state\":\"same\",\"link\":\"/project/crates/tutor-core/src/sandbox.rs:60\"}],\"arrows\":[{\"from\":\"A\",\"to\":\"B\",\"label\":\"\",\"dashed\":false},{\"from\":\"B\",\"to\":\"C\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"B\",\"to\":\"D\",\"label\":\"no, it just writes\",\"dashed\":false},{\"from\":\"D\",\"to\":\"E\",\"label\":\"yes\",\"dashed\":false},{\"from\":\"D\",\"to\":\"F\",\"label\":\"no\",\"dashed\":false}]}\n```\n\nIn the last box, only the agent's own settings could still stop the write.\n\nThe question from the lesson is still open: if the \"allow notes\" rule moves to the top of the list, what changes for Ana's `shop/notes`, and is `app.py` still safe?",
+  "seconds_to_lesson": 41.807397792,
+  "seconds_to_course": 67.138978042,
+  "problem": null
+}

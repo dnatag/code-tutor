@@ -1,0 +1,51 @@
+{
+  "judge": "claude-opus-5-6, version 1",
+  "values": {
+    "choice: critical parts taught or offered, %": 89.0,
+    "choice: critical parts taught, %": 78.0,
+    "choice: lessons": 7.0,
+    "choice: lessons on minor parts": 0.0,
+    "choice: lessons that repeat another": 0.0,
+    "choice: lessons without a reason": 0.0,
+    "facts: corrected by the app": 0.0,
+    "facts: links that lead nowhere": 0.0,
+    "facts: quoted lines that aren't there": 0.0,
+    "facts: wrong in the explanation": 0.0,
+    "facts: wrong in the lessons": 0.0,
+    "facts: wrong in the reasons": 0.0,
+    "form: code names in the text": 0.0,
+    "form: lessons over a limit": 2.0,
+    "form: lessons without a question": 0.0,
+    "form: no diagram when asked": 0.0,
+    "form: words around the diagram": 47.0,
+    "form: words in a lesson": 384.5,
+    "form: words in the explanation": 301.0,
+    "learner: explained but already known": 0.0,
+    "learner: new and not explained": 4.0,
+    "runs that failed": 0.0,
+    "time: seconds to the course": 51.0,
+    "time: seconds to the first lesson": 30.0
+  },
+  "findings": [
+    {
+      "measure": "learner: new and not explained",
+      "says": "            self.shared.state().turns.remove(id);",
+      "because": "The text after the code never says what `turns` is or why an entry is removed when saving fails, so this line stays a mystery."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "    async fn answer(&self, id: &str, text: String) -> Result<()> {",
+      "because": "`Result<()>` and the `&` in the types are Rust notation that a Python reader can't be expected to know, and `&` is only explained much later."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "        Some(home) if can_sandbox() => {",
+      "because": "`Some(...)` is Rust's way of saying a value is present, and the lesson explains `match` and `_` but not this."
+    },
+    {
+      "measure": "learner: new and not explained",
+      "says": "            let mut wrapped = vec![\"/usr/bin/sandbox-exec\".to_owned(), \"-p\".to_owned(), profile(place, &home)];",
+      "because": "`let mut`, `vec!` and `.to_owned()` are Rust syntax not explained in this lesson, only in the later line-by-line explanation."
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "project": "huey",
+  "learner": "expert",
+  "agent": "claude",
+  "model": "Opus 5.6",
+  "thinking": "Medium",
+  "app": "5c5b1fa",
+  "course": [
+    {
+      "title": "What happens to one task, from the call to the result?",
+      "why": "Every other part of huey is a step on this path or a change to it."
+    },
+    {
+      "title": "What must a storage backend promise, so that two workers never run the same task?",
+      "why": "Redis, SQLite and Postgres all follow these rules, and breaking one runs tasks twice or loses them."
+    },
+    {
+      "title": "What happens to a running task when the consumer stops?",
+      "why": "By default SIGTERM, which most process managers send, interrupts running tasks, and they are lost."
+    },
+    {
+      "title": "What happens when a task fails, and who runs it again?",
+      "why": "Tasks get no retries by default, and a retry runs the whole function again, repeating emails or payments."
+    },
+    {
+      "title": "How does a task run at a later time, and why can a nightly job run twice?",
+      "why": "Each consumer adds periodic tasks on its own, so a second server duplicates them unless told not to."
+    },
+    {
+      "title": "What does choosing threads, processes or greenlets change for your tasks?",
+      "why": "With the default threads, a task's timeout setting never stops it, so one stuck task blocks a worker."
+    },
+    {
+      "title": "What happens to a task that finds its lock already taken?",
+      "why": "It fails instead of waiting, and a lock left by a killed worker can block later tasks."
+    },
+    {
+      "title": "What could someone do if they can write to your queue?",
+      "why": "Messages are unpickled without a signature by default, so write access can mean running code in the consumer."
+    }
+  ],
+  "offered": [],
+  "lessons": [
+    {
+      "title": "What happens to one task, from the call to the result?",
+      "text": "# Lesson 1: What happens to one task, from the call to the result?\n\n**In one sentence:** huey lets your program hand a function call to another program, so the caller doesn't wait while it runs.\n\n**The journey:** `add` returns `a + b` and is decorated with `@huey.task()`. Your web app calls `add(1, 2)`, using `RedisHuey`.\n\n1. **Turn the call into a task.** The decorator has replaced `add` with a wrapper object, so your function body does not run here. The wrapper builds a *task*: an object holding the arguments and a unique id. [api.py:1052](/project/huey/api.py:1052)\n2. **Put it in Redis.** The task is pickled and added to a Redis list with `LPUSH`. The web app immediately gets back a result handle, much like a `Future`, and moves on. [storage.py:554](/project/huey/storage.py:554)\n3. **Pick it up elsewhere.** The *consumer* is a separate program that you start with `huey_consumer`. Its workers loop: take a task, run it, repeat. One of them takes ours and computes `3`. [consumer.py:120](/project/huey/consumer.py:120)\n4. **Store the answer.** The worker saves `3` in Redis under the task's id. The web app's handle knows that id, so `result(blocking=True)` can wait for the value and fetch it. [api.py:527](/project/huey/api.py:527)\n\n**The part to remember:** the queue carries the function's *name* and arguments, never its code.\n\n```python\n        return Message(\n            task.id,\n            task_str,\n# ...\n        TaskClass = self.string_to_task(message.name)\n```\n\n[registry.py:79](/project/huey/registry.py:79)\n\nThe first part runs in the web app, where `task_str` is a name like `\"tasks.add\"`. The last line runs in the consumer, which looks that name up in a dictionary of its own tasks.\n\nPickle treats functions the same way: it stores a module and a name. The comparison stops there, because pickle imports a missing module for you. Huey only checks its dictionary, so the consumer must already have imported `tasks`.\n\n**A decision you may not know you made:** with `RedisHuey`, taking a task also removes it from Redis, before it runs. If the consumer is killed halfway through, Redis has no copy left and the task is lost. [storage.py:559](/project/huey/storage.py:559)\n\n*Left for later: failures and retries, and tasks scheduled for a future time.*\n\n**Your turn:** you change `add` to return `a + b + 100` and restart the web app, but not the consumer. The web app then calls `add(1, 2)`. What result does it get, and why?",
+      "corrected": 0
+    },
+    {
+      "title": "What must a storage backend promise, so that two workers never run the same task?",
+      "text": "# Lesson 2: What must a storage backend promise, so that two workers never run the same task?\n\n**Before we start:** you rename `add` to `add_numbers`, then restart both the web app and the consumer. One old `add(1, 2)` task was still waiting in Redis. What happens to it? Answer in your head or here, and read on.\n\n**In one sentence:** the storage backend hands each queued task to exactly one worker, however many ask at the same moment.\n\n**The journey:** you use `SqliteHuey` and run two consumers, A and B, on one database file. A single `add(1, 2)` is waiting, as row 7.\n\n1. **Both look.** A and B each ask \"is there any task?\", and both see yes. This check is cheap and takes no write lock, so it promises nothing. [storage.py:970](/project/huey/storage.py:970)\n2. **One gets in.** Each now starts a transaction with `begin exclusive`, which only one connection can hold at a time. A gets it, and B waits. [storage.py:884](/project/huey/storage.py:884)\n3. **Take it, or find nothing.** A reads row 7, deletes it and commits. Then B gets in and looks *again*. The row is gone, so B returns `None` and tries later. [storage.py:974](/project/huey/storage.py:974)\n\n```python\n        with self.db(commit=True) as curs:\n            curs.execute('select id, data from task where queue = ? '\n                         'order by priority desc, id limit 1', (self.name,))\n            result = curs.fetchone()\n            if result is not None:\n                tid, data = result\n                curs.execute('delete from task where id = ?', (tid,))\n```\n\n**The part to remember:** reading a task and removing it must be one step that nobody can get between. This is called being *atomic*.\n\nEach backend does it in its own way. Redis has a single command that does both:\n\n```python\n                return self.conn.brpop(\n                    self.queue_key,\n                    timeout=self.read_timeout)[1]\n```\n\n[storage.py:559](/project/huey/storage.py:559)\n\nPostgres uses one `delete ... returning` statement, which skips rows that another worker has locked. [storage.py:1256](/project/huey/storage.py:1256)\n\nPython's `queue.Queue.get()` makes the same promise to threads. The comparison stops at the edge of one process: huey's workers may be separate programs, so the database must keep the promise.\n\nIt covers one queue entry. If your web app calls `add(1, 2)` twice, there are two entries, and both run.\n\n**A decision you may not know you made:** in SQLite, A locks the whole database, not just row 7. Your web app's `add(1, 2)` is a write too, so it also has to wait its turn. After 5 seconds by default, SQLite gives up and the call raises an error. [storage.py:915](/project/huey/storage.py:915)\n\n*Left for later: what happens to a task that was taken but never finished.*\n\n**Your turn:** a colleague writes their own Redis backend. It reads the last item with `LINDEX queue -1`, then removes the last item with a separate `RPOP queue`. Two different tasks are waiting, and two workers ask at the same moment. What could go wrong, and what happens to each task?",
+      "corrected": 0
+    }
+  ],
+  "explanation": "Together, these lines take the next task out of the SQLite queue and give it to one worker, or return `None` if there is nothing to take.\n\n- **Lines 969-972, the quick check:** `select 1` only asks whether any row exists for this queue. If not, the method returns `None`. Idle workers ask this again and again, so it avoids taking the exclusive lock each time.\n- **Line 974, start the transaction:** `self.db(commit=True)` is a helper in this file. It runs `begin exclusive`, hands over a cursor as `curs`, and commits when the block ends. If the block raises an error, it rolls back instead.\n- **Lines 975-976, choose a task:** the highest priority comes first. Among equal priorities, the lowest `id` wins, which is normally the oldest. `limit 1` takes just one.\n- **Lines 977-978, check again:** `fetchone()` gives one row, or `None`. The row seen by the quick check may be gone by now, because another worker could have taken it before this one got the lock.\n- **Line 979, unpack the row:** `tid` is the row's id, and `data` is the pickled task.\n- **Line 980, remove it:** the delete is in the same transaction as the read, so no other worker can take the task in between.\n- **Lines 981-982, confirm and return:** `rowcount` is how many rows the delete removed. The task is returned only if that is exactly 1. I think this is an extra safety check, since the lock already keeps other workers out. The `return` also leaves the `with` block, so the commit happens before the caller receives `data`.\n\nIf no task was found, the method reaches its end and returns `None`, as any Python function does.",
+  "diagram": "Here are consumers A and B asking for row 7 at the same moment:\n\n```diagram\n{\"parts\":[{\"id\":\"A\",\"label\":\"Consumer A\"},{\"id\":\"D\",\"label\":\"SQLite\"},{\"id\":\"B\",\"label\":\"Consumer B\"}],\"steps\":[{\"from\":\"A\",\"to\":\"D\",\"label\":\"Is there any task?\",\"reply\":false,\"link\":\"/project/huey/storage.py:970\"},{\"from\":\"B\",\"to\":\"D\",\"label\":\"Is there any task?\",\"reply\":false,\"link\":\"/project/huey/storage.py:970\"},{\"from\":\"D\",\"to\":\"A\",\"label\":\"Yes\",\"reply\":true,\"link\":null},{\"from\":\"D\",\"to\":\"B\",\"label\":\"Yes\",\"reply\":true,\"link\":null},{\"from\":\"A\",\"to\":\"D\",\"label\":\"Begin exclusive: A gets the lock\",\"reply\":false,\"link\":\"/project/huey/storage.py:858\"},{\"from\":\"B\",\"to\":\"D\",\"label\":\"Begin exclusive: B has to wait\",\"reply\":false,\"link\":\"/project/huey/storage.py:858\"},{\"from\":\"A\",\"to\":\"D\",\"label\":\"Read row 7 and delete it\",\"reply\":false,\"link\":\"/project/huey/storage.py:975\"},{\"from\":\"A\",\"to\":\"D\",\"label\":\"Commit, which releases the lock\",\"reply\":false,\"link\":\"/project/huey/storage.py:864\"},{\"from\":\"B\",\"to\":\"D\",\"label\":\"Get the lock and look again\",\"reply\":false,\"link\":\"/project/huey/storage.py:975\"},{\"from\":\"D\",\"to\":\"B\",\"label\":\"Nothing left\",\"reply\":true,\"link\":null}]}\n```\n\nThe part to notice is steps 5 to 8: while A holds the lock, B cannot read or delete a task.\n\nNow try the same picture for your colleague's Redis backend, with `LINDEX` and `RPOP` as two separate steps and two tasks waiting. What could go wrong, and what happens to each task?",
+  "seconds_to_lesson": 32.743939291,
+  "seconds_to_course": 63.027668,
+  "problem": null
+}

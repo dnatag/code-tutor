@@ -1,0 +1,66 @@
+{
+  "project": "huey",
+  "learner": "newcomer",
+  "agent": "claude",
+  "model": "Opus 5.6",
+  "thinking": "Medium",
+  "app": "5c5b1fa",
+  "course": [
+    {
+      "title": "What happens when I call a task?",
+      "why": "Every other part builds on this path from caller to queue to worker and back."
+    },
+    {
+      "title": "What is inside a task message, and who can I trust to write one?",
+      "why": "Messages use pickle, so anyone who can write to the queue can run code in your consumer."
+    },
+    {
+      "title": "What must every storage do for the rest of huey to work?",
+      "why": "Queue, schedule, results and locks all rest on this one interface, and changing storage later means moving waiting tasks."
+    },
+    {
+      "title": "How does a task run later, or every night?",
+      "why": "Every consumer adds the recurring tasks by default, so running two consumers can run the nightly job twice."
+    },
+    {
+      "title": "What happens when a task fails?",
+      "why": "Tasks get no retries by default, and a retried task runs again from the top, repeating its side effects."
+    },
+    {
+      "title": "Which tasks are lost when the consumer stops?",
+      "why": "The usual stop signal, SIGTERM, interrupts running tasks by default, and most storages have already deleted their messages."
+    },
+    {
+      "title": "What really stops a task that runs too long?",
+      "why": "With the default thread workers, a timeout setting does not interrupt the task, which can occupy a worker forever."
+    },
+    {
+      "title": "How do I keep two copies of a task from running together?",
+      "why": "A locked task fails instead of waiting, and a crash can leave the lock behind, blocking later runs."
+    }
+  ],
+  "offered": [
+    "Pipelines, groups and chords. They combine ordinary tasks, so they are easier once single tasks are clear.",
+    "Django, Flask and the statistics pages. They are optional layers around the same core.",
+    "Signals and hooks. They let you react to events, but the main path works without them.",
+    "The inner workings of each storage. The shared rules matter more, and you can read the one you use later.",
+    "Immediate mode. It runs tasks directly for tests and development, and is off by default outside Django."
+  ],
+  "lessons": [
+    {
+      "title": "What happens when I call a task?",
+      "text": "# Lesson 1: What happens when I call a task?\n\n**In one sentence:** huey lets one program ask for a function call and another program run it, so slow work doesn't hold up the caller.\n\n**The journey:** the simple example asks for two numbers, then calls `add(2, 3)`. Two programs are running: `main.py`, and huey's **consumer**, which does the work. Between them is Redis, a separate server that holds shared data.\n\n1. **Mark the function.** `add` looks normal, except for the line above it. [tasks.py:19](/project/examples/simple/tasks.py:19)\n\n```python\n@huey.task()\ndef add(a, b):\n    return a + b\n```\n\nThe `@` line is a **decorator**. It looks like a Java annotation, but it runs code: it replaces `add` with a huey object that you can still call.\n\n2. **Call it.** `add(2, 3)` doesn't add anything. It puts a message in a Redis queue and returns a `Result`, much like a Java `Future`. [api.py:1052](/project/huey/api.py:1052)\n3. **Run it elsewhere.** Inside the consumer, a worker repeats a loop: take a message, run it. Here the real `a + b` finally happens. [consumer.py:120](/project/huey/consumer.py:120)\n4. **Return the answer.** The worker saves `5` in Redis under the task's id. Meanwhile, `result.get(True)` in `main.py` waits until a value appears there. [api.py:527](/project/huey/api.py:527)\n\n**The part to remember:** the message carries the function's name and arguments, never its code.\n\n```python\n        return Message(\n            task.id,\n            task_str,\n            task.eta,\n            task.retries,\n            task.retry_delay,\n            task.priority,\n            task.args,\n            task.kwargs,\n```\n\n[registry.py:79](/project/huey/registry.py:79)\n\n`task_str` is text such as `tasks.add`; `kwargs` holds arguments passed by name. The consumer looks up that text, as in a Go `map[string]func`. The difference is that you never fill the map yourself: each decorator adds its function when its file is loaded. Both programs must therefore load `tasks.py`.\n\n**A decision you may not know you made:** with this Redis storage, taking a message also deletes it from the queue. If the consumer's machine loses power halfway through a task, that task is gone, and nothing reruns it. [storage.py:556](/project/huey/storage.py:556)\n\n*Left for later: failures and retries, scheduled tasks, and the other storage types.*\n\n**Your turn:** the consumer is stopped, and `main.py` calls `add(2, 3)`. You then change the body of `add` to `return a * b`, save, and start the consumer. What does the waiting `main.py` print, and why?",
+      "corrected": 1
+    },
+    {
+      "title": "What is inside a task message, and who can I trust to write one?",
+      "text": "# Lesson 2: What is inside a task message, and who can I trust to write one?\n\n**Before we start:** you rename `add` to `sum_two` in `tasks.py` and restart only the consumer. The old `main.py` is still running and calls `add(2, 3)`. What goes wrong, and in which program? Answer in your head or here, then read on.\n\n**In one sentence:** a task message is a small record turned into bytes, and the consumer must trust whoever wrote those bytes.\n\n**The journey:** `main.py` calls `add(2, 3)` again.\n\n1. **Fill in a record.** Huey creates a record with fields such as a unique id, the name `tasks.add`, the arguments `(2, 3)` and the number of retries. It is like a small Java `record`. [registry.py:79](/project/huey/registry.py:79)\n2. **Turn it into bytes.** Redis stores bytes, not Python objects. Huey converts the record with **pickle**, Python's built-in way to save almost any object. [serializer.py:27](/project/huey/serializer.py:27)\n3. **Turn it back.** The consumer takes the bytes and asks pickle to rebuild the record. By default, nothing checks who wrote them. [serializer.py:30](/project/huey/serializer.py:30)\n\n**The part to remember:** reading a pickle can run code, and huey reads it before it looks at the task name.\n\n```python\n    def deserialize_task(self, data):\n        message = self.serializer.deserialize(data)\n        return self._registry.create_task(message)\n```\n\n[api.py:300](/project/huey/api.py:300)\n\nThe second line unpickles; the third looks up the task. So your list of known tasks is no protection: harmful bytes have already done their work.\n\nJava's `ObjectInputStream.readObject()` has a similar danger. There, an attacker usually needs a chain of suitable classes on your classpath. Pickle is more direct: its bytes can simply say \"call this function with these arguments\", including one that runs a shell command.\n\n**A decision you may not know you made:** unless you pass a serializer, huey uses plain pickle. [api.py:107](/project/huey/api.py:107)\n\nAnyone who can write to your Redis can then run code as your consumer. Huey also includes `SignedSerializer`, which adds a **signature**: a code computed from the message and a secret that both programs share. The consumer checks it before unpickling. The cost is a secret to manage. [serializer.py:58](/project/huey/serializer.py:58)\n\n*Left for later: results, which travel back as pickles too.*\n\n**Your turn:** you switch both programs to `SignedSerializer`. An attacker can read and write your Redis, but doesn't know the secret. They copy the bytes of a waiting `charge_card(812)` message and add that copy to the queue. What does the consumer do with the copy, and why?",
+      "corrected": 0
+    }
+  ],
+  "explanation": "Together, these lines take the next waiting message out of the SQLite queue and delete it, so that no two workers get the same one.\n\n- **`def dequeue(self):`** defines a method. `self` is Java's `this`, written out as the first parameter.\n- **`if not self.sql('select 1 ...')`** asks whether this queue has any row at all. The `?` is filled in safely from the values that follow, as in a Java `PreparedStatement`. `(self.name,)` is a list-like value with one item; the comma makes it one. An empty result counts as false in Python.\n- **`return`** with no value gives back `None`, Python's `null`, meaning \"nothing to do\". Workers check often, so an empty queue is handled without the costly lock.\n- **`with self.db(commit=True) as curs:`** starts a transaction that locks out other writers. `with` is like Java's try-with-resources: leaving the block commits, and an error rolls back. `curs` is the object that runs the SQL. [storage.py:853](/project/huey/storage.py:853)\n- **`select id, data ...`** picks one message: highest priority first, then lowest id, which is usually the oldest. The two strings side by side are joined into one.\n- **`result = curs.fetchone()`** reads that row, or `None` if there is none.\n- **`if result is not None:`** is needed because another worker may have taken the last message between the quick check and the lock.\n- **`tid, data = result`** unpacks the row into two variables, like Go's `a, b := f()`.\n- **`delete from task ...`** removes the message inside the same transaction, before the task has run.\n- **`if curs.rowcount == 1:`** checks that exactly one row was deleted. I think this is an extra safety check, since the lock already keeps other workers out.\n- **`return data`** hands back the message bytes, still pickled. The transaction commits on the way out. If no row was found, the method ends and returns `None`.",
+  "diagram": "This is the default path, without signing:\n\n```diagram\n{\"parts\":[{\"id\":\"M\",\"label\":\"main.py\"},{\"id\":\"R\",\"label\":\"Redis\"},{\"id\":\"C\",\"label\":\"Consumer\"}],\"steps\":[{\"from\":\"M\",\"to\":\"M\",\"label\":\"Fill in the record\",\"reply\":false,\"link\":\"/project/huey/registry.py:79\"},{\"from\":\"M\",\"to\":\"M\",\"label\":\"Pickle it into bytes\",\"reply\":false,\"link\":\"/project/huey/serializer.py:28\"},{\"from\":\"M\",\"to\":\"R\",\"label\":\"Add the bytes to the queue\",\"reply\":false,\"link\":\"/project/huey/api.py:319\"},{\"from\":\"C\",\"to\":\"R\",\"label\":\"Ask for the next message\",\"reply\":false,\"link\":\"/project/huey/api.py:374\"},{\"from\":\"R\",\"to\":\"C\",\"label\":\"The bytes, whoever wrote them\",\"reply\":true,\"link\":null},{\"from\":\"C\",\"to\":\"C\",\"label\":\"Unpickle: harmful bytes run code here\",\"reply\":false,\"link\":\"/project/huey/serializer.py:31\"},{\"from\":\"C\",\"to\":\"C\",\"label\":\"Look up the task name\",\"reply\":false,\"link\":\"/project/huey/registry.py:97\"},{\"from\":\"C\",\"to\":\"C\",\"label\":\"Run the task\",\"reply\":false,\"link\":\"/project/huey/api.py:464\"}]}\n```\n\nAn attacker who can write to Redis skips steps 1 to 3 and puts their own bytes in the queue. `SignedSerializer` adds its check at the start of step 6, just before unpickling.\n\nWith that check in place, what does the consumer do with the attacker's copy of the `charge_card(812)` message, and why?",
+  "seconds_to_lesson": 34.696394,
+  "seconds_to_course": 58.4508515,
+  "problem": null
+}
