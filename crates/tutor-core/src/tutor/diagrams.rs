@@ -27,7 +27,7 @@ impl Shared {
                 return;
             }
             turn.redrawn = Some(Answer::default());
-            turn.doing = Doing::Redrawing;
+            turn.now_does(Doing::Redrawing, None);
         }
         (self.on_event)(Event::Changed { talk: id.to_owned() });
         if agent.prompt(&session, prompt::redraw(&checked.problems)).await.is_err() {

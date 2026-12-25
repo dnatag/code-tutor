@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { expect, test } from "vitest";
-import type { FactCheck } from "./api";
+import { expect, test, vi } from "vitest";
+import { api, type Conversation, type FactCheck } from "./api";
 import { factCheckOf, markOutdated } from "./check";
-import { tutorSaid } from "./conversation";
+import { ConversationView, tutorSaid } from "./conversation";
 import { placeOf } from "./links";
 
 test("links to code survive the sanitizer, also on Windows", () => {
@@ -70,4 +70,18 @@ test("links to changed code are marked", () => {
   const lesson = tutorSaid("[a](/x/a.rs:3) [b](/x/a.rs:30) [c](/x/c.rs#L1-L2)");
   markOutdated(lesson, { ...same, changed: ["/x/a.rs:3"], gone: ["/x/c.rs#L1-L2"] });
   expect([...lesson.querySelectorAll("a.outdated")].map((link) => link.textContent)).toEqual(["a", "c"]);
+});
+
+test("news that comes while the page asks for the conversation isn't lost", async () => {
+  const live = { text: "", doing: "Thinking" as const, reading: null, seconds: 0 };
+  let answer = (_: Conversation) => {};
+  vi.spyOn(api, "conversation").mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  const page = document.createElement("div");
+  const view = new ConversationView("a", page);
+  const refreshed = view.refresh();
+  view.grow({ ...live, doing: "Reading the code", reading: { path: "src/lib.rs", line: 2 } });
+  answer({ messages: [], live, check: null, since: null });
+  await refreshed;
+  expect(page.querySelector(".working a")?.textContent).toBe("lib.rs");
+  view.close();
 });

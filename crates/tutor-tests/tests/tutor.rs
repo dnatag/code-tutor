@@ -10,8 +10,8 @@ mod library;
 use std::fs;
 
 use tutor_core::{
-    Aim, Angle, Error, FactCheck, Familiarity, Language, Lines, Profile, Progress, Question, Refusal, Search, Since,
-    Speaker, Tutor,
+    Aim, Angle, Doing, Error, FactCheck, Familiarity, Language, Lines, Profile, Progress, Question, Reading, Refusal,
+    Search, Since, Speaker, Tutor,
 };
 
 use crate::app::App;
@@ -136,6 +136,27 @@ async fn an_answer_can_be_stopped() {
     assert!(matches!(app.tutor.choose(&app.tutor.overview().agent, Some("large"), None).await, Err(Error::AgentBusy)));
     app.tutor.stop("lesson").unwrap();
     assert_eq!(app.answer("lesson").await, "Thinking about it\n\n*Stopped.*");
+}
+
+#[tokio::test]
+async fn the_learner_sees_what_the_agent_does_before_it_answers() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.tutor.say("lesson", "think").await.unwrap();
+    let thinking = |tutor: &Tutor| tutor.conversation("lesson").live.is_some_and(|live| live.doing == Doing::Thinking);
+    app.until("a thinking agent", thinking).await;
+    app.tutor.stop("lesson").unwrap();
+    app.answer("lesson").await;
+
+    app.tutor.say("lesson", "read on").await.unwrap();
+    let reading = |tutor: &Tutor| tutor.conversation("lesson").live.is_some_and(|live| live.reading.is_some());
+    app.until("the name of the file", reading).await;
+    // Another call follows that has no name yet.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let live = app.tutor.conversation("lesson").live.unwrap();
+    assert_eq!((live.doing, live.reading), (Doing::Reading, Some(Reading { path: "src/lib.rs".into(), line: 2 })));
+    app.tutor.stop("lesson").unwrap();
+    app.answer("lesson").await;
 }
 
 #[tokio::test]

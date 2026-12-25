@@ -3,6 +3,7 @@ import { api, type FactCheck, type Since } from "./api";
 import { make, report } from "./dom";
 import { placeOf } from "./links";
 import { explain, t } from "./text";
+import { keepTurning } from "./waiting";
 
 const nameOf = (path: string) => path.split(/[\\/]/).at(-1)!;
 const fileOf = (link: string) => nameOf(placeOf(link)?.path ?? link);
@@ -35,6 +36,7 @@ function checker(lesson: string, name: string, look = "quiet") {
 export function factCheckOf(lesson: string, check: FactCheck, since: Since | null): HTMLElement {
   if (check.type === "running") {
     const row = make("div", "check working");
+    keepTurning(row);
     row.append(make("span", "", t.checkingFacts));
     return row;
   }

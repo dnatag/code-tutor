@@ -5,7 +5,7 @@ use std::path::Path;
 
 use tutor_core::{
     AgentConfig, AgentOptions, Changes, Doing, FactCheck, FoundChange, Frontier, Language, Lines, Profile, Project,
-    Question, Settings, Source, Store, Tutor, installed_agents, shell_path,
+    Question, Reading, Settings, Source, Store, Tutor, installed_agents, shell_path,
 };
 
 #[tokio::test]
@@ -279,12 +279,16 @@ async fn explains_lines_in_every_way() {
     for question in [Question::Summary, Question::LineByLine, Question::Diagram] {
         let started = std::time::Instant::now();
         let id = tutor.explain(lines.clone(), &question, None).await.unwrap().id;
-        let mut corrected = false;
+        let (mut corrected, mut steps) = (false, Vec::new());
         while let Some(live) = tutor.conversation(&id).live {
             corrected |= live.doing == Doing::Redrawing;
+            let step = (live.doing, live.reading.map(|Reading { path, line }| format!("{path}:{line}")));
+            if steps.last() != Some(&step) {
+                steps.push(step);
+            }
             events.recv().await.unwrap();
         }
-        println!("\n=== {question:?} after {:?}, corrected: {corrected}", started.elapsed());
+        println!("\n=== {question:?} after {:?}, corrected: {corrected}, shown: {steps:?}", started.elapsed());
         println!("{}", tutor.conversation(&id).messages.last().unwrap().text);
     }
     tutor.close().await.unwrap();

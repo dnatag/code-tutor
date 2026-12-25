@@ -13,7 +13,7 @@ use agent_client_protocol::v1::schema::{
     RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse, ResumeSessionRequest,
     SelectedPermissionOutcome, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
     SessionConfigSelectOptions, SessionConfigValueId, SessionNotification, SessionUpdate,
-    SetSessionConfigOptionRequest, StopReason, TextContent, ToolKind,
+    SetSessionConfigOptionRequest, StopReason, TextContent, ToolCallLocation, ToolKind,
 };
 use agent_client_protocol::{self as acp, AcpAgent, AcpAgentConfig, Client};
 use tokio::sync::{oneshot, watch};
@@ -32,8 +32,17 @@ const CRASH_LIMIT: Duration = Duration::from_millis(500);
 
 /// Something the agent did during a turn.
 pub(crate) enum Progress {
-    Text { message: Option<String>, text: String },
-    ToolCall { writes: bool },
+    Text {
+        message: Option<String>,
+        text: String,
+    },
+    /// `place` is where in a file it looks or writes, if the agent says so already.
+    ToolCall {
+        writes: bool,
+        place: Option<ToolCallLocation>,
+    },
+    /// Some agents say it only later.
+    Place(ToolCallLocation),
 }
 
 /// Called with the session it happened in. It runs between messages, so it must be quick.
@@ -242,7 +251,13 @@ fn report(news: &SessionNotification, banners: &Banners, on_progress: &OnProgres
             let message = chunk.message_id.as_ref().map(ToString::to_string);
             Progress::Text { message, text: content.text.clone() }
         }
-        SessionUpdate::ToolCall(call) => Progress::ToolCall { writes: call.kind == ToolKind::Edit },
+        SessionUpdate::ToolCall(call) => {
+            Progress::ToolCall { writes: call.kind == ToolKind::Edit, place: call.locations.first().cloned() }
+        }
+        SessionUpdate::ToolCallUpdate(update) => {
+            let Some(place) = update.fields.locations.as_ref().and_then(|places| places.first()) else { return };
+            Progress::Place(place.clone())
+        }
         _ => return,
     };
     on_progress(&news.session_id.to_string(), progress);

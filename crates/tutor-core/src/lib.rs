@@ -44,6 +44,6 @@ pub use seen::Since;
 pub use stack::Technology;
 pub use store::{Lines, Message, Note, Speaker, Store};
 pub use tutor::{
-    AgentOptions, Answering, Choice, Conversation, Correction, Doing, Event, FactCheck, Overview, Search, Setting,
-    Settings, Thread, Tutor,
+    AgentOptions, Answering, Choice, Conversation, Correction, Doing, Event, FactCheck, Overview, Reading, Search,
+    Setting, Settings, Thread, Tutor,
 };
