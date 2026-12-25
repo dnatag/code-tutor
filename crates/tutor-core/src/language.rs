@@ -132,7 +132,7 @@ mod tests {
         for locale in ["zh-Hant-TW", "zh_TW.UTF-8", "zh-HK", "zh-MO", "zh-Hant"] {
             assert_eq!(Language::for_locale(locale), Language::TraditionalChinese, "{locale}");
         }
-        for locale in ["en-US", "de-DE", "C", "", "zha"] {
+        for locale in ["en-US", "tlh", "C", "", "zha"] {
             assert_eq!(Language::for_locale(locale), Language::English, "{locale}");
         }
     }

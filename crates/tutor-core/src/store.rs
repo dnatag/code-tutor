@@ -336,6 +336,15 @@ mod tests {
 
     use super::*;
 
+    /// Saved courses hold these, so they must stay readable.
+    #[test]
+    fn what_went_wrong_is_saved_in_the_same_form() {
+        let saved = r#"{"type":"failed","about":{"type":"io","about":{"action":"save your lessons","reason":"full"}}}"#;
+        let note = Note::Failed(Error::Io { action: crate::error::Action::SaveLessons, reason: "full".to_owned() });
+        assert_eq!(serde_json::to_string(&note).unwrap(), saved);
+        assert_eq!(serde_json::from_str::<Note>(saved).unwrap(), note);
+    }
+
     #[tokio::test]
     async fn finds_a_project_by_its_path_and_not_its_name() {
         let base = tempfile::tempdir().unwrap();

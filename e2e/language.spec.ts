@@ -48,8 +48,16 @@ describe("Chinese", () => {
     await expect($("#home-title")).toHaveText("你的課程");
     await expect($("html")).toHaveAttribute("lang", "zh-Hant");
     await lookAt("traditional-home");
+    // A course that was just removed can still come back after the language has changed.
+    await $('[aria-label="刪除 till 的課程"]').click();
+    await $("#remove-course").click();
+    await expect($("#undo")).toHaveText(expect.stringContaining("已刪除 till"));
     await choose("#home-language", "zh-Hans");
     await expect($("#home-title")).toHaveText("你的课程");
+    await expect($("#undo")).toHaveText(expect.stringContaining("已删除 till"));
+    await $("#undo").$("button").click();
+    await expect($("#undo")).not.toBeDisplayed();
+    await expect($('[aria-label="删除 till 的课程"]')).toBeDisplayed();
   });
 
   it("leaves a course in its own language", async () => {

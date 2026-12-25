@@ -62,6 +62,12 @@ impl State {
         }
     }
 
+    /// The model in use. The wanted one while the agent hasn't said.
+    fn model_of(&self, kind: &AgentKind) -> Option<String> {
+        let told = self.options.get(&kind.id).and_then(|options| options.model.as_ref());
+        told.map(|model| model.current.clone()).or_else(|| self.wanted(kind).model)
+    }
+
     /// The model and the thinking level in use, to show. None when the agent hasn't said and nothing was chosen.
     pub fn in_use(&self, kind: &AgentKind) -> (Option<String>, Option<String>) {
         let Wanted { model, thinking } = self.wanted(kind);
@@ -95,22 +101,18 @@ impl Tutor {
 
     /// Lets this agent answer from now on. Without a model or thinking level, it keeps the one it had.
     pub async fn choose(&self, agent: &str, model: Option<&str>, thinking: Option<&str>) -> Result<()> {
-        if !self.shared.kinds.iter().any(|kind| kind.id == agent) {
-            return Err(Error::UnknownAgent);
-        }
-        let answers = || {
+        let kind = self.shared.kinds.iter().find(|kind| kind.id == agent).ok_or(Error::UnknownAgent)?;
+        let is_other = {
             let state = self.shared.state();
-            let kind = self.shared.kinds.iter().find(|kind| kind.id == state.saved.agent);
-            kind.map(|kind| (kind.id.clone(), state.in_use(kind).0))
+            state.saved.agent != agent || model.is_some_and(|model| state.model_of(kind).as_deref() != Some(model))
         };
-        let before = answers();
         let idle = |state: &State| if state.is_answering_learner() { Err(Error::AgentBusy) } else { Ok(()) };
         let changed = match self.shared.pause(idle).await {
             Ok(_pause) => self.shared.change(agent, model, thinking).await,
             Err(error) => Err(error),
         };
         // Another thinking level is no reason to pay for a check twice.
-        if changed.is_ok() && answers() != before {
+        if changed.is_ok() && is_other {
             self.shared.check_again();
         }
         self.shared.work_ahead(); // Also with the old choice, when the change failed.

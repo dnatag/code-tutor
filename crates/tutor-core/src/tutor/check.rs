@@ -513,7 +513,9 @@ fn accepted(answer: &str) -> Option<Vec<usize>> {
 }
 
 fn unquoted(text: &str) -> Option<&str> {
-    [('"', '"'), ('“', '”')].iter().find_map(|(open, close)| text.strip_prefix(*open)?.strip_suffix(*close))
+    [('"', '"'), ('“', '”'), ('「', '」')]
+        .iter()
+        .find_map(|(open, close)| text.strip_prefix(*open)?.strip_suffix(*close))
 }
 
 /// Puts the corrections into the lesson, except those that would break a diagram or link to nothing.
@@ -551,6 +553,14 @@ mod tests {
         assert_eq!(read("SAYS: a\nWRONG BECAUSE: b"), None, "nothing to put there");
         let found = read("SAYS: a\nWRONG BECAUSE: b\nINSTEAD: c\n\nI read every file.").unwrap();
         assert_eq!(found[0].instead, "c");
+    }
+
+    #[test]
+    fn reads_corrections_in_the_quotation_marks_of_traditional_chinese() {
+        let mut found =
+            read("SAYS: 「點**儲存**。」\nWRONG BECAUSE: 按鈕上寫的是「記一筆」。\nINSTEAD: 「點**記一筆**。」")
+                .unwrap();
+        assert_eq!(apply("先填金額，點**儲存**。", &mut found, |_| true), "先填金額，點**記一筆**。");
     }
 
     #[test]

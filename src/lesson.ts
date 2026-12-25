@@ -2,7 +2,7 @@
 // way stays as it is.
 import { make } from "./dom";
 import { drawJourney } from "./journey";
-import { languages, t } from "./text";
+import { language, languages, t } from "./text";
 
 /** `Lesson 2:` in any language, because a course can be in another one than the page. */
 const NUMBER = new RegExp(
@@ -16,8 +16,16 @@ export function layOut(lesson: HTMLElement, why: string, check: HTMLElement | nu
     const first = title.firstChild;
     // The bar above says which lesson it is.
     if (first instanceof Text) first.data = first.data.replace(NUMBER, "");
-    if (why) title.after(make("p", "why", t.whyThisLesson(why)));
+    if (why) {
+      const reason = make("span", "", why);
+      reason.lang = lesson.lang;
+      const line = make("p", "why", t.whyThisLesson);
+      line.lang = language;
+      line.append(reason);
+      title.after(line);
+    }
   }
+  if (check) check.lang = language;
   if (check) (title ? (lesson.querySelector(".why") ?? title) : lesson.lastElementChild)?.after(check);
   labelled(lesson, "lead")?.classList.add("lead");
   const remember = labelled(lesson, "remember");

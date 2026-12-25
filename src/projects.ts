@@ -5,7 +5,7 @@ import { ago } from "./change";
 import { $, make, report } from "./dom";
 import { pick } from "./picker";
 import { changeLanguage, connectLearner } from "./settings";
-import { fillLanguages, t } from "./text";
+import { fillLanguages, language, t } from "./text";
 
 const FOLDER = "";
 const COURSES = " ";
@@ -143,7 +143,8 @@ async function reload() {
 }
 
 /** The courses that can still come back, the last one removed at the end. */
-const removed: Course[] = [];
+const removed: Course[] = JSON.parse(sessionStorage.getItem("removed") ?? "[]");
+sessionStorage.removeItem("removed"); // Only for the reload after a change of language.
 
 function drawUndo() {
   const last = removed.at(-1);
@@ -190,7 +191,17 @@ export async function showHome() {
   $("find-course").oninput = draw;
   const menu = $<HTMLSelectElement>("home-language");
   fillLanguages(menu);
-  menu.onchange = () => changeLanguage(menu.value as Language).catch(report);
+  menu.onchange = async () => {
+    try {
+      sessionStorage.setItem("removed", JSON.stringify(removed));
+      await changeLanguage(menu.value as Language);
+    } catch (error) {
+      sessionStorage.removeItem("removed");
+      menu.value = language;
+      report(error);
+    }
+  };
+  drawUndo();
   $("undo").querySelector("button")!.onclick = () => undo().catch(report);
   await reload();
   const button = $<HTMLButtonElement>("home-background");

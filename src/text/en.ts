@@ -158,7 +158,8 @@ export const en = {
   chooseAnother: "Choose another lesson",
   courseReady: "Your course is ready.",
   lookItOver: "Look it over",
-  whyThisLesson: (why: string) => `Why this lesson: ${why}`,
+  /** The reason follows. */
+  whyThisLesson: "Why this lesson: ",
   /** How these parts of a lesson begin, in small letters. Agents are told the same names in `language.rs`. */
   lessonParts: { lead: "in one sentence", remember: "the part to remember" },
   showStep: (number: number) => `Show step ${number} in the code`,
@@ -171,6 +172,8 @@ export const en = {
   stop: "Stop",
   drawing: "Drawing a diagram",
   diagram: "Diagram",
+  /** The name of a drawing, and not what a button does. */
+  flowchart: "Diagram",
   sequenceDiagram: "Sequence diagram",
   leadsTo: (boxes: string[]) => `. Leads to ${boxes.join("; ")}`,
   fromTo: (from: string, to: string) => `${from} to ${to}`,
@@ -269,6 +272,8 @@ export const en = {
   thinking: "Thinking",
   /** How long an agent thinks. The names come from the agent, so there may be others. */
   thinkingLevel: (name: string) => name,
+  /** The same on its own, behind the name of a model. */
+  thinkingInUse: (level: string) => level,
   defaultModel: "Default model",
   ownModel: "Its own model",
   isFavorite: (name: string) => `${name} is a favorite`,

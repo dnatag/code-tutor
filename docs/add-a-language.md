@@ -9,11 +9,11 @@ Languages that are written from right to left, such as Arabic, also need a mirro
 In `crates/tutor-core/src/language.rs`:
 
 - Add the language to `enum Language`, with its tag: `#[serde(rename = "de")] German`.
-- Add the computer settings that mean it to `for_locale`.
+- Add the computer settings that mean it to `for_locale`, and one of them to the test `follows_the_computer`.
 - Write its paragraph for `rules`. The Chinese one is a good start. It says how to address the learner, that words the app reads stay in English, how long a lesson is in this language, and what the parts of a lesson are called.
 - Write its line for `reminder`.
 
-The compiler points out what is missing. `cargo test` then writes the new tag into `src/bindings/Language.ts`.
+The compiler points out what is missing, also in `crates/tutor-tests/tests/installed_agents.rs`, which needs a beginner's words in your language. `cargo test` then writes the new tag into `src/bindings/Language.ts`.
 
 ## 2. Translate the page
 
@@ -26,7 +26,7 @@ The compiler points out what is missing. `cargo test` then writes the new tag in
 
 Three kinds of text in the English file are also what the app saves, so the other languages have a table for them: `Doing`, `Reason` and `Action`. Messages from Git, the system or an agent are shown as they arrive.
 
-Also add the tag to `src-tauri/Info.plist`. macOS then uses the language in its own windows, such as the one for choosing a folder.
+Also add the language to the lists in `README.md` and at the top of this page, and the tag to `src-tauri/Info.plist`. macOS then uses the language in its own windows, such as the one for choosing a folder.
 
 ## 3. Look at it
 

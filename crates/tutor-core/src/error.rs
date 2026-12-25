@@ -26,7 +26,8 @@ macro_rules! phrases {
 pub(crate) use phrases;
 
 phrases! {
-    /// What a file operation was for. Stands after "Could not".
+    /// What a file operation was for. Stands after "Could not". Saved with a message that says what went wrong, so a
+    /// phrase can't be altered.
     pub enum Action {
         FindNotes = "find the course notes",
         MoveNotes = "move the course notes",
@@ -62,6 +63,7 @@ phrases! {
 
 /// Everything that can go wrong in normal use. The page says it in the learner's language, from the type and what
 /// it is about; the messages here are for agents and logs. What the system, Git or an agent said stays as it is.
+/// Saved with a message in a conversation, so a course with one that was renamed or removed could no longer be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize, TS)]
 #[serde(tag = "type", content = "about", rename_all = "camelCase")]
 #[ts(export, rename = "Problem")]

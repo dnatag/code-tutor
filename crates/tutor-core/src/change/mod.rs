@@ -181,7 +181,8 @@ impl Project {
         let Some(file) = change.file(&path).filter(|file| file.set_aside.is_none()) else { return Ok(None) };
         let old = format!("{DETAILS}/old/{}", file.moved_from.as_ref().unwrap_or(&file.path));
         let read = async |file: &str| match self.locate(file) {
-            Ok(found) => Ok(text_of(&tokio::fs::read(found).await.map_err(Error::unreadable(file))?)),
+            // The learner doesn't know where the old version is kept.
+            Ok(found) => Ok(text_of(&tokio::fs::read(found).await.map_err(Error::unreadable(path.as_str()))?)),
             Err(Error::NoFile(_)) => Ok(String::new()), // Such as an old link, which isn't saved.
             Err(error) => Err(error),
         };
