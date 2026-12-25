@@ -20,6 +20,8 @@ pub enum Language {
     English,
     #[serde(rename = "zh-Hans")]
     SimplifiedChinese,
+    #[serde(rename = "zh-Hant")]
+    TraditionalChinese,
 }
 
 /// The words that the app looks for stay in English, with the same signs around them.
@@ -42,11 +44,37 @@ const SIMPLIFIED_CHINESE: &str = "Write everything that the learner reads in Sim
     `WRONG BECAUSE:`, `INSTEAD:`, `ALL RIGHT`, `ACCEPT`, `REJECT`, and everything in Mermaid besides the text that is \
     shown. After `SAYS:`, copy the words as they stand.";
 
+/// The same for Traditional Chinese. Taiwan has its own words for software, so other characters alone aren't enough.
+const TRADITIONAL_CHINESE: &str = "Write everything that the learner reads in Traditional Chinese: lessons, answers, the questions \
+    and reasons in a `course` block, the ideas after `IDEA:`, the text in diagrams, and corrections. This holds also \
+    when they write in another language. These instructions and their examples are in English only for you. Don't \
+    translate English sentences: think about what to say, and say it as a friendly senior from Taiwan would explain it to \
+    a friend. Use short sentences, everyday words and 你, and full-width punctuation in Chinese text, with 「」 as \
+    quotation marks. Use the words for software that are usual in Taiwan, such as 程式碼, 專案, 檔案, 資料夾, 函式, 變數, 儲存 and 預設, and not the terms of \
+    the mainland in other characters.\n\n\
+    - Code, file names and the names of languages and tools stay as they are. Quote the words on buttons and in messages \
+    exactly as the project has them. For a technical idea, use the usual Chinese term, and when it is new to the learner, \
+    add the English word in brackets the first time, such as 交易 (transaction).\n\
+    - A limit in words counts Chinese characters at 5 for 3: 350 words are about 580 characters. A limit of a few words, \
+    such as in a diagram, is about twice as many characters.\n\
+    - A lesson's heading keeps its form, such as `# Lesson 2: 工人怎麼處理一張照片？`, because the app removes the \
+    beginning. The names of its parts are 開始之前, 現在的位置, 一句話概括, 整體圖, 跟著走一遍, 要記住的一點, \
+    你可能沒注意到的決定, 留到以後 and 想一想. In a lesson about a change, they are 一句話概括, 怎麼做到的, 以前和現在, \
+    替你做的決定, 萬一有錯, 審查前先看這裡 and 想一想.\n\
+    - The app reads some words, so write these exactly as you were told, in English and with the plain signs `|` and `:`: \
+    `course`, the angles such as `Main path` and `Hard to change`, `after`, `MORE:`, `IDEA:`, `SAYS:`, \
+    `WRONG BECAUSE:`, `INSTEAD:`, `ALL RIGHT`, `ACCEPT`, `REJECT`, and everything in Mermaid besides the text that is \
+    shown. After `SAYS:`, copy the words as they stand.";
+
 impl Language {
-    /// The language for a computer that is set to `locale`, such as `zh-Hans-CN` or `en_US.UTF-8`. Somebody who reads
-    /// Traditional Chinese gets Simplified, which is nearer than English.
+    /// The language for a computer that is set to `locale`, such as `zh-Hans-CN` or `en_US.UTF-8`. Chinese without a
+    /// script is Traditional where people write that.
     pub fn for_locale(locale: &str) -> Self {
-        match locale.split(['-', '_', '.']).next().unwrap_or_default().to_ascii_lowercase().as_str() {
+        let locale = locale.to_ascii_lowercase();
+        let parts: Vec<_> = locale.split(['-', '_', '.']).collect();
+        let has = |names: &[&str]| names.iter().any(|name| parts.contains(name));
+        match parts[0] {
+            "zh" if !has(&["hans"]) && has(&["hant", "tw", "hk", "mo"]) => Self::TraditionalChinese,
             "zh" => Self::SimplifiedChinese,
             _ => Self::English,
         }
@@ -72,6 +100,7 @@ impl Language {
         match self {
             Self::English => None,
             Self::SimplifiedChinese => Some(SIMPLIFIED_CHINESE),
+            Self::TraditionalChinese => Some(TRADITIONAL_CHINESE),
         }
     }
 
@@ -83,6 +112,10 @@ impl Language {
                 "- Everything that the learner reads is in natural Simplified Chinese, and the words that the app reads \
                  are in English.",
             ),
+            Self::TraditionalChinese => Some(
+                "- Everything that the learner reads is in natural Traditional Chinese with the words that are usual in \
+                 Taiwan, and the words that the app reads are in English.",
+            ),
         }
     }
 }
@@ -93,8 +126,11 @@ mod tests {
 
     #[test]
     fn follows_the_computer() {
-        for locale in ["zh-Hans-CN", "zh_CN.UTF-8", "zh-TW", "ZH"] {
+        for locale in ["zh-Hans-CN", "zh_CN.UTF-8", "zh-Hans-HK", "zh-SG", "ZH"] {
             assert_eq!(Language::for_locale(locale), Language::SimplifiedChinese, "{locale}");
+        }
+        for locale in ["zh-Hant-TW", "zh_TW.UTF-8", "zh-HK", "zh-MO", "zh-Hant"] {
+            assert_eq!(Language::for_locale(locale), Language::TraditionalChinese, "{locale}");
         }
         for locale in ["en-US", "de-DE", "C", "", "zha"] {
             assert_eq!(Language::for_locale(locale), Language::English, "{locale}");

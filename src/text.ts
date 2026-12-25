@@ -4,8 +4,9 @@ import type { Note } from "./bindings/Note";
 import type { Problem } from "./bindings/Problem";
 import { en, type Texts } from "./text/en";
 import { zhHans } from "./text/zh-Hans";
+import { zhHant } from "./text/zh-Hant";
 
-export const languages: Record<Language, Texts> = { en, "zh-Hans": zhHans };
+export const languages: Record<Language, Texts> = { en, "zh-Hans": zhHans, "zh-Hant": zhHant };
 
 export let language: Language = "en";
 /** The texts in this language. Read it when something is shown, and not while a module loads. */

@@ -43,6 +43,15 @@ describe("Chinese", () => {
     await lookAt("chinese-home");
   });
 
+  it("can be Traditional Chinese", async () => {
+    await choose("#home-language", "zh-Hant");
+    await expect($("#home-title")).toHaveText("你的課程");
+    await expect($("html")).toHaveAttribute("lang", "zh-Hant");
+    await lookAt("traditional-home");
+    await choose("#home-language", "zh-Hans");
+    await expect($("#home-title")).toHaveText("你的课程");
+  });
+
   it("leaves a course in its own language", async () => {
     await $("#course-list").$("button=shop").click();
     await expect($("#talk h1")).toHaveText("What does add do?");
@@ -136,5 +145,21 @@ describe("Chinese", () => {
     await $("#place").click();
     await expect($("#files")).toHaveText(expect.stringContaining("课里讲了"));
     await browser.saveScreenshot("e2e/output/chinese-files.png");
+  });
+
+  it("shows a whole project in Traditional Chinese", async () => {
+    await browser.execute(async () => {
+      const { invoke } = (window as unknown as { __TAURI__: { core: { invoke(name: string, about: object): Promise<void> } } }).__TAURI__.core;
+      await invoke("use_language", { language: "zh-Hant" });
+    });
+    await reload();
+    await expect($("html")).toHaveAttribute("lang", "zh-Hant");
+    await expect($("#talk h1")).toHaveText("What happens to a large sum?");
+    expect(await english("large-sums", "main", "What happens to a large sum?", ...NAMES)).toEqual([]);
+    await lookAt("traditional-change");
+    await $("#background").click();
+    await expect($("#about[open]")).toExist();
+    await expect($("#about-title")).toHaveText("你");
+    await lookAt("traditional-you");
   });
 });

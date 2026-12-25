@@ -43,7 +43,8 @@ async fn every_installed_agent_starts_and_lists_its_options() {
 
 /// Prints the course, two lessons and two guided replies about this repository. It uses the learner's own agent, so it costs a little:
 /// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents two_lessons -- --ignored --nocapture`
-/// With `CODE_TUTOR_LANGUAGE=zh`, it teaches somebody new to programming in Chinese.
+/// With `CODE_TUTOR_LANGUAGE=zh`, it teaches somebody new to programming in Simplified Chinese, and with `zh-TW` in
+/// Traditional Chinese.
 #[tokio::test]
 #[ignore = "asks a real model"]
 async fn teaches_two_lessons() {
@@ -71,19 +72,22 @@ async fn teaches_two_lessons() {
     let repository = std::env::var("CODE_TUTOR_PROJECT")
         .map_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), Into::into);
     let tutor = Tutor::open(Project::open(&repository).unwrap(), settings).await.unwrap();
-    let chinese = std::env::var("CODE_TUTOR_LANGUAGE").is_ok_and(|language| language == "zh");
-    let (learner, replies) = if chinese {
-        (
+    let language = Language::for_locale(&std::env::var("CODE_TUTOR_LANGUAGE").unwrap_or_default());
+    let (learner, replies) = match language {
+        Language::SimplifiedChinese => (
             "我是编程新手，没有系统学过任何编程语言。我会让 AI 帮我写小程序，想看懂 AI 写出来的代码。",
             ["这个问题先别告诉我答案，我想自己想一想。", "我不知道从哪里开始。", "能画一张图给我看吗？"],
-        )
-    } else {
-        (
+        ),
+        Language::TraditionalChinese => (
+            "我是程式新手，沒有系統地學過任何程式語言。我會請 AI 幫我寫小程式，想看懂 AI 寫出來的程式碼。",
+            ["這個問題先別告訴我答案，我想自己想一想。", "我不知道從哪裡開始。", "可以畫一張圖給我看嗎？"],
+        ),
+        Language::English => (
             "Python, some SQL",
             ["Let me work out the question myself.", "I don't know where to begin.", "Can you show it as a diagram?"],
-        )
+        ),
     };
-    tutor.use_language(if chinese { Language::SimplifiedChinese } else { Language::English });
+    tutor.use_language(language);
     tutor.use_profile(&Profile::parse(learner)).await.unwrap();
     tutor.start().await.unwrap();
     let started = std::time::Instant::now();

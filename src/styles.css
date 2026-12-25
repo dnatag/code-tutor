@@ -23,13 +23,17 @@
   --removed: light-dark(#fbe4df, #3a201c);
   --removed-ink: light-dark(#a03422, #ff9d8c);
   --warning: light-dark(#8a4b00, #f0b45c);
+  --gutter: 84px;
+  --lesson: 36vw;
+}
+/* A course can be in another language than the page, so every part with a language of its own chooses its fonts. */
+:root, [lang] {
   --chinese: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC";
   --serif: "Literata Variable", Charter, Cambria, Georgia, var(--chinese), serif;
   --sans: "Hanken Grotesk Variable", "Segoe UI", var(--chinese), system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Code", Menlo, var(--chinese), monospace;
-  --gutter: 84px;
-  --lesson: 36vw;
 }
+[lang="zh-Hant"] { --chinese: "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC"; }
 *, ::before, ::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {

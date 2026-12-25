@@ -1,6 +1,6 @@
 # Add a language
 
-code-tutor speaks English and Simplified Chinese. Another language is welcome as a pull request from somebody who speaks it well. It takes one file of texts, one paragraph for the agents, and a few lines that connect them. In these steps, the language is German, with the tag `de`.
+code-tutor speaks English, Simplified Chinese and Traditional Chinese. Another language is welcome as a pull request from somebody who speaks it well. It takes one file of texts, one paragraph for the agents, and a few lines that connect them. In these steps, the language is German, with the tag `de`.
 
 Languages that are written from right to left, such as Arabic, also need a mirrored page. Nobody has done that yet, so please open an issue first.
 
