@@ -19,7 +19,7 @@ const english = (...allowed: string[]) =>
     }
     return [...new Set(found)];
   }, allowed);
-const NAMES = ["scripted-agent", "My agent", "Small", "Large", "shop", "till", "README", "Python", "Haskell", "Integer overflow", "Scratch", "Rust", "TOML", "Markdown", "Cargo", "add", "AI", "Git"];
+const NAMES = ["scripted-agent", "My agent", "Small", "Large", "shop", "till", "README", "Python", "Haskell", "Integer overflow", "Scratch", "Rust", "TOML", "Markdown", "Cargo", "add", "AI", "Git", "code-tutor", "Alt", "Ctrl"];
 
 /** The driver sets a menu without telling the page. */
 const choose = (menu: string, language: string) =>
