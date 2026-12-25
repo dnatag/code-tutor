@@ -3,4 +3,4 @@
 /**
  * Saved and shown to the page by its usual tag, which is also what `lang` needs in HTML.
  */
-export type Language = "en" | "zh-Hans";
+export type Language = "en" | "zh-Hans" | "zh-Hant";

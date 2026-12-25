@@ -1234,6 +1234,17 @@ async fn a_course_stays_in_its_language_until_it_is_written_again() {
 }
 
 #[tokio::test]
+async fn a_course_can_be_in_traditional_chinese() {
+    let mut app = App::new("").await;
+    app.tutor.use_language(Language::TraditionalChinese);
+    app.start().await;
+    app.restart().await;
+    assert_eq!(app.tutor.overview().language, Language::TraditionalChinese);
+    let told = app.say("lesson", "echo").await;
+    assert!(told.contains("in Traditional Chinese") && !told.contains("Simplified"), "{told}");
+}
+
+#[tokio::test]
 async fn a_course_that_cannot_be_written_again_keeps_its_language() {
     let (mut app, _) = App::studied("").await;
     app.tutor.use_language(Language::SimplifiedChinese);

@@ -63,7 +63,7 @@ test("a lesson is laid out in its own language, whatever the page speaks", () =>
   followJourney("/x", () => {});
   for (const language of each) {
     speak(language);
-    for (const text of [LESSON, LESSON.replace("Lesson 2:", "第 2 课：")]) {
+    for (const text of [LESSON, LESSON.replace("Lesson 2:", "第 2 课："), LESSON.replace("Lesson 2:", "第 2 課：")]) {
       const lesson = tutorSaid(text);
       layOut(lesson, "", null);
       expect(lesson.querySelector("h1")!.textContent).toBe("总管是怎么知道的？");
@@ -72,6 +72,14 @@ test("a lesson is laid out in its own language, whatever the page speaks", () =>
       expect(waypointsIn("app.js")).toHaveLength(1);
     }
   }
+});
+
+test("the parts of a lesson in Traditional Chinese are found", () => {
+  const lesson = tutorSaid("# 第 3 課：誰先開始？\n\n**一句話概括：**「總管」先開始。\n\n**要記住的一點：**順序很重要。");
+  layOut(lesson, "", null);
+  expect(lesson.querySelector("h1")!.textContent).toBe("誰先開始？");
+  expect(lesson.querySelector(".lead")!.textContent).toBe("一句話概括：「總管」先開始。");
+  expect(lesson.querySelector(".remember")!.textContent).toContain("順序很重要。");
 });
 
 test("bold words stand next to Chinese ones without a space", () => {
