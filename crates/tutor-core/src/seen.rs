@@ -190,18 +190,19 @@ impl<'a> Moves<'a> {
         if self.same {
             return Some((place.start, true));
         }
-        let first = self.moved_to(place).unwrap_or(lines[0].0);
-        let same = self.new.get(first..first + lines.len()).is_some_and(|new| new == &self.old[place.start..place.end])
-            && (self.moved_to(place).is_some() || lines.iter().all(|(_, same)| *same));
+        let block = &self.old[place.start..place.end];
+        let moved = self.only(block).filter(|_| block.len() >= DISTINCT);
+        // Its first line says best where a changed block is.
+        let first = moved.or_else(|| self.only(&block[..1])).unwrap_or(lines[0].0);
+        let stands_there = self.new.get(first..first + block.len()).is_some_and(|new| new == block);
+        let same = stands_there && (moved.is_some() || lines.iter().all(|(_, same)| *same));
         let ends_there = || !is_block || end_of_block(self.new_lines, first) == first + lines.len();
         Some((first, same && ends_there()))
     }
 
-    /// Where the same lines are, if they were and are in the file only once. A diff can't tell that lines changed
-    /// places.
-    fn moved_to(&self, place: &Place) -> Option<usize> {
-        let block = &self.old[place.start..place.end];
-        if block.len() < DISTINCT || self.old.windows(block.len()).filter(|lines| *lines == block).count() != 1 {
+    /// Where some lines are, if they were and are in the file only once. A diff can't tell that lines changed places.
+    fn only(&self, block: &[&str]) -> Option<usize> {
+        if self.old.windows(block.len()).filter(|lines| *lines == block).count() != 1 {
             return None;
         }
         let mut places = self.new.windows(block.len()).enumerate().filter(|(_, lines)| *lines == block);
@@ -252,9 +253,6 @@ fn last_of(link: &str) -> Option<usize> {
 
 /// Words that begin a line at the same depth as the block that they belong to.
 const GOES_ON: [&str; 8] = ["where", "else", "elif", "except", "catch", "finally", "rescue", "ensure"];
-/// The same, but only with a colon in a block with braces, such as a `switch` in Go or a class in C++.
-const SECTIONS: [&str; 5] = ["case", "default", "public", "private", "protected"];
-
 /// Whether a line only says something about what comes after it, such as a comment or `@Test`.
 fn is_note(text: &str) -> bool {
     let about = |name: &str| {
@@ -269,12 +267,16 @@ fn is_note(text: &str) -> bool {
 fn end_of_block(lines: &[String], start: usize) -> usize {
     let depth = |line: &str| line.len() - line.trim_start().len();
     let first = lines[start].trim_start();
-    let has_braces = first.ends_with('{');
+    // With braces, the depth of what is between them doesn't matter, such as `case` in Go or a long text.
+    let rest = lines.iter().enumerate().skip(start + 1).filter(|_| first.ends_with('{'));
+    let mut closing =
+        rest.filter(|(_, line)| depth(line) == depth(&lines[start]) && line.trim_start().starts_with('}'));
+    let brace = closing.next().map_or(0, |(at, _)| at);
     let mut only_notes = is_note(first);
     // The bracket that closed the block, unless more of it follows.
     let mut closed = None;
     let mut end = start + 1;
-    for (at, line) in lines.iter().enumerate().skip(start + 1) {
+    for (at, line) in lines.iter().enumerate().skip(brace.max(start + 1)) {
         let text = line.trim_start();
         let outside = depth(line) <= depth(&lines[start]);
         let aside = text.starts_with("//") || text.starts_with('#') && !text.starts_with("#[");
@@ -295,8 +297,7 @@ fn end_of_block(lines: &[String], start: usize) -> usize {
             } else {
                 let word = text.split(|character: char| !character.is_alphanumeric()).next().unwrap_or_default();
                 let opens = text.starts_with('{') && closed != Some('}');
-                let is_section = has_braces && closed.is_none() && SECTIONS.contains(&word) && text.contains(':');
-                if !opens && !is_section && !GOES_ON.contains(&word) {
+                if !opens && !GOES_ON.contains(&word) {
                     break;
                 }
                 closed = None;
@@ -462,6 +463,7 @@ mod tests {
             ("#[test]\nfn a() {\n    b\n}\n\n#[test]\nfn c() {}", 4),
             ("    a + 1\n}\n\nfn b() {}", 1),
             ("switch a {\ncase 1:\n\tb()\ndefault:\n\tc()\n}\nd()", 6),
+            ("func a() {\n\tb := `\nselect 1\n`\nagain:\n\tc()\n}\nd()", 7),
             ("class A {\npublic:\n  int b;\n};\npublic: c", 4),
             ("/**\n * About a.\n */\nfunction a() {\n  b();\n}\n\nfunction c() {}", 6),
             ("# About a\ndef a():\n    b\n\ndef c():\n    d", 3),
@@ -489,6 +491,9 @@ mod tests {
         let (text, since) = compared(&format!("{a}{b}"), "[a](a.rs:1) [b](a.rs:7)", &format!("{c}{b}{a}"));
         assert_eq!(text, "[a](a.rs:13) [b](a.rs:7)");
         assert!(!since.is_outdated());
+        // Also when one of them is different now.
+        let (text, since) = compared(&format!("{a}{b}"), "[a](a.rs:1)", &format!("{b}{}", a.replace("y()", "z()")));
+        assert_eq!((text.as_str(), since.changed), ("[a](a.rs:7)", vec!["a.rs:7".to_owned()]));
         // The copy may be the one that the lesson is about, or not.
         let (_, since) = compared(&a, "[a](a.rs:1)", &format!("{a}{a}"));
         assert!(!since.is_outdated());

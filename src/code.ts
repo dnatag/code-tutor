@@ -24,6 +24,10 @@ let current: SourceFile | null = null;
 /** The marked rows, counted from 1. They are the lines of the file, unless it has removed lines between them. */
 let selected: { start: number; end: number } | null = null;
 let anchor = 0;
+/** The questions that they folded. */
+const folded = new Set<string>();
+/** Whether the file has changed but isn't shown again, because they are typing. */
+let behind = false;
 /** The name in the selection for which the buttons were shown. */
 let offered = "";
 
@@ -100,18 +104,25 @@ export async function refreshFile() {
   if (!old) return;
   const file = await api.readFile(old.path);
   // It takes a moment, in which they can open another file or begin to type.
-  const isInTheWay = () =>
-    current !== old || [...code.querySelectorAll("textarea")].some(({ value }) => value) || document.getElementById("asking") !== null;
-  if (isInTheWay() || file.lines.join("\n") === old.lines.join("\n")) return;
+  const isTyping = () =>
+    document.getElementById("asking") !== null ||
+    [...code.querySelectorAll("textarea")].some((input) => input.value || input === document.activeElement);
+  if (current !== old) return;
+  const isSame = file.lines.join("\n") === old.lines.join("\n");
+  // The steps know only the lines of the new version.
+  behind = !isSame && isTyping();
+  drawWaypoints();
+  if (isSame || behind) return;
+  const had = selected !== null;
   const { start, end } = selected ?? { start: 1, end: 1 };
   const found = findAgain(file.lines, { path: old.path, start, end, quote: quoteOf(old, start, end), diff: false, ...surroundings(old.lines, start, end) });
   const now = found ?? start;
   // What they are reading stays where it is when lines came above it.
   const heightOf = (line: number) => code.querySelector<HTMLElement>(`.row[data-line="${line}"]`)?.offsetTop ?? 0;
   const above = heightOf(start) - code.scrollTop;
-  if (!(await show(file, now, now + end - start, false, isInTheWay))) return;
+  if (!(await show(file, now, now + end - start, false, () => current !== old || isTyping()))) return;
   code.scrollTop = heightOf(now) - above;
-  if (found !== null) return;
+  if (had && found !== null) return;
   // Those lines are gone, and the ones that stand there now aren't what they looked at.
   selected = null;
   for (const row of code.querySelectorAll(".row.marked")) row.classList.remove("marked");
@@ -130,6 +141,7 @@ async function show(file: SourceFile, start: number, end: number, remember = tru
   questions = [];
   asked = [];
   current = file;
+  behind = false;
   offer.hidden = true;
   showName(file.path);
 
@@ -186,7 +198,7 @@ export function drawWaypoints() {
   const focused = document.activeElement?.closest<HTMLElement>("#code .waypoint")?.textContent;
   for (const old of code.querySelectorAll(".waypoint")) old.remove();
   const { path, numbers } = current;
-  for (const { number, place } of waypointsIn(path)) {
+  for (const { number, place } of behind ? [] : waypointsIn(path)) {
     const at = row(exactRowOf(place.line, numbers))?.querySelector("b");
     if (!at) continue; // The file is shorter than the link says.
     const button = make("button", "waypoint", String(number));
@@ -282,10 +294,15 @@ function showThread({ id, lines }: Thread) {
   bar.onclick = (event) => {
     if (!(event.target instanceof HTMLButtonElement)) mark(start, end);
   };
-  fold.onclick = () => {
-    talk.hidden = form.hidden = !talk.hidden;
+  const drawFold = () => {
+    talk.hidden = form.hidden = folded.has(id);
     fold.textContent = talk.hidden ? "Show" : "Fold";
   };
+  fold.onclick = () => {
+    if (!folded.delete(id)) folded.add(id);
+    drawFold();
+  };
+  drawFold();
   remove.onclick = async () => {
     try {
       await api.remove(id);

@@ -161,7 +161,7 @@ export async function reloadCourse() {
   change = overview?.change ?? null;
   draw();
   // A check that has just ended makes a lesson right again.
-  if (!contents.hidden && !change) api.outdatedLessons().then(showOutdated).catch(report);
+  if (!change) lookOver().catch(report);
 }
 
 /** Shows the lesson where the learner stopped. False when the course hasn't started. */
@@ -172,10 +172,19 @@ export async function continueCourse(): Promise<boolean> {
   return reading !== null;
 }
 
+let looks = 0;
+/** Marks the lessons in the open list whose code has changed. */
+async function lookOver() {
+  if (contents.hidden) return;
+  const turn = ++looks;
+  const outdated = await api.outdatedLessons();
+  if (turn === looks) showOutdated(outdated);
+}
+
 /** Agents change the code while the learner reads. This asks no model, so it costs nothing. */
 async function lookForChanges() {
   try {
-    if (!contents.hidden) showOutdated(await api.outdatedLessons());
+    await lookOver();
     await view?.look();
     await refreshFile().catch(() => {}); // They didn't ask for it, so a file that is gone is no problem to report.
   } catch (error) {

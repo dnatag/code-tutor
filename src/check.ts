@@ -20,7 +20,7 @@ export function newsOf(since: Since | null): { text: string; outdated: boolean }
   ].filter(Boolean);
   if (parts.length) return { text: `This lesson may be out of date. ${parts.join(" ")}`, outdated: true };
   return elsewhere.length
-    ? { text: `Since then, ${list(elsewhere.map(nameOf))} changed, but no line that this lesson links to.`, outdated: false }
+    ? { text: `Since then, ${list(elsewhere.map(nameOf))} changed, but it seems that no code changed that this lesson links to.`, outdated: false }
     : null;
 }
 

@@ -77,7 +77,8 @@ pub(super) struct BegunCheck {
 struct Current {
     /// With links that lead to where the code is now.
     text: String,
-    since: Since,
+    /// None when nobody knows.
+    since: Option<Since>,
     /// The code that the reviewers get to see.
     files: Files,
 }
@@ -94,11 +95,14 @@ impl BegunCheck {
     fn look(&self, project: &Project) -> Current {
         let mut files = Files::new(project);
         let (text, since) = match &self.seen {
-            Some(seen) => seen.compare(&mut files, &self.lesson),
+            Some(seen) => {
+                let (text, since) = seen.compare(&mut files, &self.lesson);
+                (text, Some(since))
+            }
             None => {
                 // Only to read the files now, because the reviewers may take minutes, and agents go on meanwhile.
                 Seen::now(&mut files, &self.lesson, None);
-                (self.lesson.clone(), Since::default())
+                (self.lesson.clone(), (self.is_new || project.change().is_some()).then(Since::default))
             }
         };
         Current { text, since, files }
@@ -258,7 +262,8 @@ impl State {
         if let Some(talk) = self.talk_mut(id) {
             if earlier_untold {
                 // One of the sessions hasn't heard about the earlier ones either.
-                corrections.splice(0..0, talk.corrections.take().unwrap_or_default());
+                let earlier = talk.corrections.take().unwrap_or_default();
+                corrections.splice(0..0, earlier.into_iter().filter(|correction| correction.applied));
             }
             talk.seen = seen;
             talk.messages[1].text = text;
@@ -333,7 +338,8 @@ impl Shared {
     ) -> std::result::Result<Vec<Correction>, String> {
         let lesson = &current.text;
         let change = self.project.change().is_some();
-        let request = prompt::check(self.project.root(), change, &self.state().learner(), lesson, &current.since);
+        let request =
+            prompt::check(self.project.root(), change, &self.state().learner(), lesson, current.since.as_ref());
         let mut found = self.ask_reviewer(begun, request, read).await?;
         if !found.is_empty() {
             // Reviewers misread code too, and a false correction is worse than none. So another one, who

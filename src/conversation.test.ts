@@ -55,7 +55,7 @@ test("a lesson says when its code has changed", () => {
   expect(outdated.querySelector(".right")).toBeNull();
   const elsewhere = factCheckOf("lesson", right, { ...same, elsewhere: ["src/a.rs"] });
   expect(elsewhere.querySelector(".right")).not.toBeNull();
-  expect(elsewhere.textContent).toContain("a.rs changed, but no line");
+  expect(elsewhere.textContent).toContain("a.rs changed, but it seems that no code");
   const failed = factCheckOf("lesson", { type: "done", corrections: [], problem: "It is offline" }, same);
   expect(failed.textContent).toContain("It is offline.");
   expect(failed.querySelector(".right")).not.toBeNull();

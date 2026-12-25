@@ -86,7 +86,7 @@ describe("a course", () => {
     const comeBack = () => browser.execute(() => void dispatchEvent(new Event("focus")));
     writeFileSync(file, `// New\n${before}`);
     await comeBack();
-    await expect($("#talk .checks")).toHaveText(expect.stringContaining("no line that this lesson links to"));
+    await expect($("#talk .checks")).toHaveText(expect.stringContaining("no code changed that this lesson links to"));
     await expect($("#talk .journey a.file")).toHaveText("lib.rs:3"); // The link follows its line.
     writeFileSync(file, `// New\n// Newer\n${before}`); // Each time that it moves.
     await comeBack();
@@ -295,6 +295,37 @@ describe("a course", () => {
     await browser.saveScreenshot("e2e/output/moved.png");
     writeFileSync(file, before);
     await reopen();
+  });
+
+  it("shows a changed file again, but not while they are typing", async () => {
+    const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
+    const before = readFileSync(file, "utf8");
+    const change = async (text: string) => {
+      writeFileSync(file, text);
+      await browser.execute(() => void dispatchEvent(new Event("focus")));
+    };
+    const shown = await $$("#code .waypoint").length;
+    expect(shown).toBeGreaterThan(0);
+    await $$(".thread")[0]!.$("button=Fold").click();
+    const draft = $$(".thread textarea")[1]!;
+    await draft.click();
+    await change(`// One\n${before}`);
+    await expect($$("#code .waypoint")).toBeElementsArrayOfSize(0); // They would stand beside other lines.
+    await expect(draft).toBeFocused();
+    await browser.execute(() => (document.activeElement as HTMLElement).blur());
+    await change(`// One\n// Two\n${before}`);
+    await expect($("#rows")).toHaveText(expect.stringContaining("// Two"));
+    await expect($$("#code .waypoint")).toBeElementsArrayOfSize(shown);
+    await $("#rows").$("button=Show").click(); // It is still folded.
+    // Nothing is marked once the marked line is gone, also after another change.
+    await $('[data-line="1"] b').click();
+    await change(before);
+    await expect($(".row.marked")).not.toExist();
+    await change(`// One\n${before}`);
+    await expect($("#rows")).toHaveText(expect.stringContaining("// One"));
+    await expect($(".row.marked")).not.toExist();
+    await change(before);
+    await expect($("#rows")).not.toHaveText(expect.stringContaining("// One"));
   });
 
   it("goes to a definition and back", async () => {

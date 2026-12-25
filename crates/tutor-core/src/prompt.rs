@@ -409,8 +409,8 @@ pub(crate) fn teach(number: usize, title: &str) -> String {
 }
 
 /// Asks a new session to check a lesson. It answers in a form that `tutor/check.rs` reads.
-/// `since` says what has happened to the code since the lesson was written or last checked.
-pub(crate) fn check(root: &Path, change: bool, background: &str, lesson: &str, since: &Since) -> String {
+/// `since` says what has happened to the code since the lesson was written or last checked. None when nobody knows.
+pub(crate) fn check(root: &Path, change: bool, background: &str, lesson: &str, since: Option<&Since>) -> String {
     let folder = if change { format!("{}\n\n", about_change(root)) } else { String::new() };
     let news = changed_since(since);
     format!(
@@ -438,7 +438,12 @@ pub(crate) fn check(root: &Path, change: bool, background: &str, lesson: &str, s
 }
 
 /// Where a reviewer should look first. Empty when the code is as it was.
-fn changed_since(since: &Since) -> String {
+fn changed_since(since: Option<&Since>) -> String {
+    let Some(since) = since else {
+        return "The code may have changed since the lesson was written, and nobody knows where. A link that leads to the \
+                wrong lines now is a mistake too.\n\n"
+            .to_owned();
+    };
     let lists = [
         ("These links led to code that has changed. Each now leads to about the same place", &since.changed),
         ("These links lead to files that are gone", &since.gone),
