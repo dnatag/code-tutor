@@ -1,5 +1,6 @@
 // The line under an answer that is still being written: what the agent does, and how long it has taken.
 import type { Answering } from "./bindings/Answering";
+import type { Overview } from "./api";
 import { make } from "./dom";
 import { t } from "./text";
 
@@ -8,7 +9,9 @@ const PATIENCE = 10;
 
 let agent = "";
 /** Says who answers, by name. */
-export const answeredBy = (name: string) => (agent = name);
+export function answeredBy(overview: Pick<Overview, "agents" | "agent">) {
+  agent = overview.agents.find(({ value }) => value === overview.agent)?.name ?? overview.agent;
+}
 
 /** Lets a spinner that is drawn anew go on from where the last one was. */
 export const keepTurning = (row: HTMLElement) => row.style.setProperty("--turned", `-${Math.round(performance.now())}ms`);
@@ -26,6 +29,7 @@ export class WaitingRow {
     this.began = performance.now() - seconds * 1000;
     const button = make("button", "quiet", t.stop);
     button.onclick = stop;
+    this.what.role = "status"; // Without the clock, which a screen reader would read out every second.
     this.node.append(this.what, this.clock, button);
   }
 

@@ -208,6 +208,11 @@ impl Project {
         if is_beside(Path::new(&path)) {
             return None;
         }
+        // The old version of a file that was moved has the old name.
+        let moved = self.change().filter(|change| change.file(&path).is_none());
+        let moved = moved.and_then(|change| change.files.iter().find(|it| it.moved_from.as_deref() == Some(&*path)));
+        let path = moved.map_or(path, |file| file.path.clone());
+        self.locate_in_change(&path).ok()?;
         // A line of a diff or of an old version is another one in the file itself.
         let line = line.filter(|_| !is_beside(file.strip_prefix(self.root()).unwrap_or(&file)));
         Some(Reading { path, line: line.unwrap_or(1).max(1) })

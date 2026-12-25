@@ -632,6 +632,9 @@ impl Tutor {
             state.saved.course[at].prepared = false;
             state.saved.reading = Some(id.to_owned());
             state.choosing = false;
+            if let Some(turn) = state.turns.get_mut(id) {
+                turn.began = Instant::now(); // It was written ahead, and nobody waited for it until now.
+            }
             state.talk(id).is_none().then(|| state.begin_lesson(at))
         };
         match request {
@@ -868,19 +871,16 @@ impl Shared {
                     turn.answer.add(message, &text);
                     turn.now_does(Doing::Writing, None);
                 }
-                Progress::ToolCall { writes, .. } => {
+                Progress::ToolCall { writes, place } => {
                     turn.answer.tool_ran();
-                    if writes {
-                        turn.now_does(Doing::SavingNotes, None);
-                    } else {
-                        // Claude Code names a file a moment after the call. Until then, the last one stays, or its link
-                        // would be gone before anybody can click it.
-                        let reading = reading.or(turn.reading.take());
-                        turn.now_does(Doing::Reading, reading);
-                    }
+                    // Claude Code names a file a moment after the call. Until then, the last one stays, or its link
+                    // would be gone before anybody can click it.
+                    let last = turn.reading.take().filter(|_| !writes && place.is_none());
+                    turn.now_does(if writes { Doing::SavingNotes } else { Doing::Reading }, reading.or(last));
                 }
                 // The notes have a place too, and news about a file can come after the agent has gone on.
-                Progress::Place(_) if turn.doing != Doing::Reading || reading.is_none() => return,
+                Progress::Place(_) if turn.doing != Doing::Reading => return,
+                // None for a place that isn't shown, such as a folder, because the last file would then be untrue.
                 Progress::Place(_) => turn.reading = reading,
             }
             let event = Event::Live { talk: id.clone(), live: turn.shown() };

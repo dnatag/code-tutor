@@ -157,6 +157,14 @@ async fn the_learner_sees_what_the_agent_does_before_it_answers() {
     assert_eq!((live.doing, live.reading), (Doing::Reading, Some(Reading { path: "src/lib.rs".into(), line: 2 })));
     app.tutor.stop("lesson").unwrap();
     app.answer("lesson").await;
+
+    // A folder can't be shown, and the last file would be untrue.
+    app.tutor.say("lesson", "look around").await.unwrap();
+    app.until("the name of the file", reading).await;
+    app.until("no file", |tutor| !reading(tutor)).await;
+    assert_eq!(app.tutor.conversation("lesson").live.unwrap().doing, Doing::Reading);
+    app.tutor.stop("lesson").unwrap();
+    app.answer("lesson").await;
 }
 
 #[tokio::test]
