@@ -97,7 +97,8 @@ document.addEventListener("click", (event) => {
   const href = link.getAttribute("href") ?? "";
   const place = placeOf(href);
   if (place) {
-    if (link.closest("#talk")) goTo(waypointOf(link));
+    // What the agent reads meanwhile is no step of the lesson, and leaves the current one as it is.
+    if (link.closest("#talk") && !link.closest(".working")) goTo(waypointOf(link));
     openFile(place).catch(report);
   }
   else if (/^https?:/.test(href)) openUrl(href).catch(report);

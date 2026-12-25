@@ -177,7 +177,9 @@ export const en = {
   sequenceDiagram: "Sequence diagram",
   leadsTo: (boxes: string[]) => `. Leads to ${boxes.join("; ")}`,
   fromTo: (from: string, to: string) => `${from} to ${to}`,
-  doing: (doing: Doing): string => doing,
+  doing: (doing: Doing, agent: string): string => (doing === "Starting" ? `Starting ${agent}`.trim() : doing),
+  readingFile: (file: string) => `Reading ${file}`,
+  seconds: (count: number) => `${count} s`,
   /** What the learner asked with a button. */
   asked: { summary: "Summarize these lines", lineByLine: "Explain these lines", diagram: "Show these lines as a diagram" },
   stopped: "*Stopped.*",

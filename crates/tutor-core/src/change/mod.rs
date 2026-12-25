@@ -23,7 +23,7 @@ use self::find::Repository;
 pub use self::find::{FoundChange, Source};
 use crate::error::{Action, phrases};
 use crate::project::with_slashes;
-use crate::{Error, Project, Result, Store};
+use crate::{Error, Project, Reading, Result, Store};
 
 /// The folder in a frozen copy with the old files, the diffs and a summary, for the agent.
 pub(crate) const DETAILS: &str = ".code-tutor";
@@ -197,6 +197,20 @@ impl Project {
         let Ok(line) = line.unwrap_or("1").parse::<usize>() else { return false };
         let Ok(file) = self.locate_in_change(&decoded(path)) else { return false };
         std::fs::read(file).is_ok_and(|text| (1..=String::from_utf8_lossy(&text).lines().count()).contains(&line))
+    }
+
+    /// The project file that an agent is looking at. None for a folder, for a file elsewhere, such as the notes, and for
+    /// what the app has put beside a change.
+    pub(crate) fn code_at(&self, path: &Path, line: Option<u32>) -> Option<Reading> {
+        let file = self.locate(path.to_str()?).ok().filter(|file| file.is_file())?;
+        let path = self.path_in_change(&with_slashes(&file));
+        let is_beside = |path: &Path| self.change().is_some() && path.starts_with(DETAILS);
+        if is_beside(Path::new(&path)) {
+            return None;
+        }
+        // A line of a diff or of an old version is another one in the file itself.
+        let line = line.filter(|_| !is_beside(file.strip_prefix(self.root()).unwrap_or(&file)));
+        Some(Reading { path, line: line.unwrap_or(1).max(1) })
     }
 
     /// The real path of a file, which is the old one when the change removed it.
@@ -539,6 +553,22 @@ mod tests {
         }
         assert_eq!(plain("file:///C:/shop/a.rs"), "C:/shop/a.rs");
         assert_eq!(plain("file:///shop/a.rs"), "/shop/a.rs");
+    }
+
+    #[test]
+    fn only_files_of_the_project_are_shown_as_being_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let shop = folder.path().join("shop");
+        std::fs::create_dir_all(shop.join("src")).unwrap();
+        std::fs::write(shop.join("src/a.rs"), "a").unwrap();
+        std::fs::write(folder.path().join("notes.md"), "n").unwrap();
+        let project = Project::open(&shop).unwrap();
+        let a = |line| Some(Reading { path: "src/a.rs".into(), line });
+        assert_eq!(project.code_at(&shop.join("src/a.rs"), Some(12)), a(12));
+        assert_eq!(project.code_at(Path::new("src/a.rs"), None), a(1));
+        for other in ["shop/src", "notes.md", "shop/none.rs"] {
+            assert_eq!(project.code_at(&folder.path().join(other), None), None, "{other}");
+        }
     }
 
     #[test]

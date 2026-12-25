@@ -10,6 +10,7 @@ const span = (first: number, last: number) => (first === last ? `第 ${first} �
 
 const doings: Record<Doing, string> = {
   Starting: "正在启动",
+  Thinking: "正在思考",
   "Reading the code": "正在读代码",
   Writing: "正在写",
   "Saving notes": "正在保存笔记",
@@ -226,7 +227,9 @@ export const zhHans: Texts = {
   sequenceDiagram: "时序图",
   leadsTo: (boxes) => `。通向：${boxes.join("；")}`,
   fromTo: (from, to) => `从${from}到${to}`,
-  doing: (doing) => doings[doing],
+  doing: (doing, agent) => (doing === "Starting" ? `${doings[doing]} ${agent}`.trim() : doings[doing]),
+  readingFile: (file) => `正在读 ${file}`,
+  seconds: (count) => `${count} 秒`,
   asked: { summary: "概括这几行", lineByLine: "解释这几行", diagram: "把这几行画成图" },
   stopped: "已停止。",
   failed: (problem) => `**没有成功。** ${problem}。`,

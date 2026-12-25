@@ -17,7 +17,7 @@ pub(crate) use rebuild::Replaced;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use agent_client_protocol::v1::schema::StopReason;
 use serde::Serialize;
@@ -54,6 +54,8 @@ phrases! {
     /// What the agent does while the learner waits.
     pub enum Doing {
         Starting = "Starting",
+        /// It has been asked, and nothing has come back yet.
+        Thinking = "Thinking",
         Reading = "Reading the code",
         Writing = "Writing",
         SavingNotes = "Saving notes",
@@ -73,7 +75,7 @@ pub enum Event {
     /// A lesson couldn't be written again, so everything is as it was before.
     Restored,
     /// An answer is growing.
-    Live { talk: String, text: String, doing: Doing },
+    Live { talk: String, live: Answering },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -93,6 +95,18 @@ pub struct Conversation {
 pub struct Answering {
     pub text: String,
     pub doing: Doing,
+    /// The code that it is reading, if the agent says so.
+    pub reading: Option<Reading>,
+    /// How long the learner has been waiting.
+    pub seconds: u32,
+}
+
+/// A line of a project file that an agent is looking at.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct Reading {
+    pub path: String,
+    pub line: u32,
 }
 
 /// A question about some lines, without its messages.
@@ -215,6 +229,8 @@ struct State {
 struct Turn {
     answer: Answer,
     doing: Doing,
+    reading: Option<Reading>,
+    began: Instant,
     /// Known once the agent is ready.
     session: Option<String>,
     /// The last course given in this answer.
@@ -230,6 +246,22 @@ struct Turn {
     redrawn: Option<Answer>,
     /// The answer after its diagrams were checked.
     checked: Option<String>,
+}
+
+impl Turn {
+    fn now_does(&mut self, doing: Doing, reading: Option<Reading>) {
+        (self.doing, self.reading) = (doing, reading);
+    }
+
+    /// What the page shows of it.
+    fn shown(&self) -> Answering {
+        Answering {
+            text: diagram::for_page(self.checked.as_ref().unwrap_or(&self.answer.text())),
+            doing: self.doing,
+            reading: self.reading.clone(),
+            seconds: self.began.elapsed().as_secs().try_into().unwrap_or(u32::MAX),
+        }
+    }
 }
 
 /// A session that is ready for a prompt.
@@ -361,6 +393,8 @@ impl State {
         let turn = Turn {
             answer: Answer::default(),
             doing: Doing::Starting,
+            reading: None,
+            began: Instant::now(),
             session: None,
             course: None,
             choices: self.choices,
@@ -533,10 +567,7 @@ impl Tutor {
         let frozen = state.one_lesson && state.lesson_text(id).is_some();
         let mut since = frozen.then(Since::default);
         let seen = state.lesson_text(id).and_then(|_| state.talk(id)?.seen.clone()).filter(|_| !frozen);
-        let live = state.turns.get(id).map(|turn| Answering {
-            text: diagram::for_page(turn.checked.as_ref().unwrap_or(&turn.answer.text())),
-            doing: turn.doing,
-        });
+        let live = state.turns.get(id).map(Turn::shown);
         let check = state.fact_check(id);
         drop(state); // Others must not wait for the disk.
         if let Some(seen) = seen {
@@ -805,12 +836,20 @@ impl Shared {
     }
 
     fn progress(&self, session: &str, progress: Progress) {
+        // Looked up first, because others must not wait for the disk.
+        let reading = match &progress {
+            Progress::ToolCall { writes: false, place: Some(place) } | Progress::Place(place) => {
+                self.project.code_at(&place.path, place.line)
+            }
+            _ => None,
+        };
         let (event, revised) = {
             let mut state = self.state();
             if let Some(answer) = state.check_in(session) {
                 match progress {
                     Progress::Text { message, text } => answer.add(message, &text),
                     Progress::ToolCall { .. } => answer.tool_ran(),
+                    Progress::Place(_) => {}
                 }
                 return;
             }
@@ -820,21 +859,31 @@ impl Shared {
                 match progress {
                     Progress::Text { message, text } => redrawn.add(message, &text),
                     Progress::ToolCall { .. } => redrawn.tool_ran(),
+                    Progress::Place(_) => {}
                 }
                 return;
             }
             match progress {
                 Progress::Text { message, text } => {
                     turn.answer.add(message, &text);
-                    turn.doing = Doing::Writing;
+                    turn.now_does(Doing::Writing, None);
                 }
-                Progress::ToolCall { writes } => {
+                Progress::ToolCall { writes, .. } => {
                     turn.answer.tool_ran();
-                    turn.doing = if writes { Doing::SavingNotes } else { Doing::Reading };
+                    if writes {
+                        turn.now_does(Doing::SavingNotes, None);
+                    } else {
+                        // Claude Code names a file a moment after the call. Until then, the last one stays, or its link
+                        // would be gone before anybody can click it.
+                        let reading = reading.or(turn.reading.take());
+                        turn.now_does(Doing::Reading, reading);
+                    }
                 }
+                // The notes have a place too, and news about a file can come after the agent has gone on.
+                Progress::Place(_) if turn.doing != Doing::Reading || reading.is_none() => return,
+                Progress::Place(_) => turn.reading = reading,
             }
-            let text = diagram::for_page(&turn.answer.text());
-            let event = Event::Live { talk: id.clone(), text, doing: turn.doing };
+            let event = Event::Live { talk: id.clone(), live: turn.shown() };
             let id = id.clone();
             // Nobody sees the others yet, and an agent may send a better list before it ends.
             (event, !state.is_ahead(&id) && state.take_course(&id))
@@ -983,6 +1032,7 @@ impl Shared {
                 return Ok(StopReason::Cancelled);
             }
             turn.session = Some(session.clone());
+            turn.now_does(Doing::Thinking, None);
             if !ahead::is_hidden(id) {
                 // The prompt has the course as it is now. That of a hidden conversation was made when it began.
                 (turn.choices, turn.titles) = (state.choices, course::titles(&state.saved.course));
@@ -1016,6 +1066,7 @@ impl Shared {
             // Also before it, because a check may end meanwhile and find something new.
             (prompt, background, std::mem::take(&mut talk.untold))
         };
+        (self.on_event)(Event::Changed { talk: id.to_owned() });
         let ended = agent.prompt(&session, prompt).await;
         if let Some(talk) = self.state().talk_mut(id) {
             match ended {

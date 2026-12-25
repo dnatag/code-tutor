@@ -8,6 +8,7 @@ import { $, make, report } from "./dom";
 import { firstWaypoint, forgetJourney, goTo } from "./journey";
 import { currentPath, openFile, refreshFile } from "./code";
 import { t } from "./text";
+import { answeredBy } from "./waiting";
 
 const contents = $("contents");
 const next = $<HTMLButtonElement>("next");
@@ -157,6 +158,7 @@ export async function reloadCourse() {
   const news = await api.overview();
   if (turn !== reloads) return; // A newer reload is on its way.
   overview = news;
+  if (news) answeredBy(news.agents.find(({ value }) => value === news.agent)?.name ?? news.agent);
   course = { lessons: overview?.course ?? [], planning: overview?.planning ?? false, planned: overview?.planned ?? false };
   change = overview?.change ?? null;
   draw();

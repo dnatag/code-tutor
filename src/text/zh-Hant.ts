@@ -10,6 +10,7 @@ const span = (first: number, last: number) => (first === last ? `第 ${first} �
 
 const doings: Record<Doing, string> = {
   Starting: "正在啟動",
+  Thinking: "正在思考",
   "Reading the code": "正在讀程式碼",
   Writing: "正在寫",
   "Saving notes": "正在儲存筆記",
@@ -226,7 +227,9 @@ export const zhHant: Texts = {
   sequenceDiagram: "循序圖",
   leadsTo: (boxes) => `。通向：${boxes.join("；")}`,
   fromTo: (from, to) => `從${from}到${to}`,
-  doing: (doing) => doings[doing],
+  doing: (doing, agent) => (doing === "Starting" ? `${doings[doing]} ${agent}`.trim() : doings[doing]),
+  readingFile: (file) => `正在讀 ${file}`,
+  seconds: (count) => `${count} 秒`,
   asked: { summary: "概括這幾行", lineByLine: "解釋這幾行", diagram: "把這幾行畫成圖" },
   stopped: "已停止。",
   failed: (problem) => `**沒有成功。** ${problem}。`,

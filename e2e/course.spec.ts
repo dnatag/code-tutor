@@ -142,6 +142,25 @@ describe("a course", () => {
     await expect($("#assistants")).not.toBeDisplayed();
   });
 
+  it("shows which file the agent reads while the learner waits", async () => {
+    await $("#reply").setValue("read on");
+    await $("#say .send").click();
+    await expect($("#talk .working a")).toHaveText("lib.rs");
+    await $("#talk .working a").click();
+    await expect($(".row.marked")).toHaveAttribute("data-line", "2");
+    await expect($("#talk .working small")).toBeDisplayed({ wait: 15_000 }); // Only a long wait has a clock.
+    const turns = () => document.getAnimations().some((it) => it instanceof CSSAnimation && it.animationName === "turn");
+    expect(await browser.execute(turns)).toBe(true);
+    await browser.saveScreenshot("e2e/output/waiting.png");
+    await lookAt("waiting");
+    await browser.setWindowSize(760, 600);
+    await $("#talk .working").scrollIntoView();
+    await browser.saveScreenshot("e2e/output/waiting-small.png");
+    await browser.setWindowSize(1360, 860);
+    await $("#talk .working button").click();
+    await expect($("#talk .working")).not.toExist();
+  });
+
   it("stops an answer", async () => {
     await $("#reply").setValue("wait");
     await $("#say .send").click();

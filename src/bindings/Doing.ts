@@ -3,4 +3,4 @@
 /**
  * What the agent does while the learner waits.
  */
-export type Doing = "Starting" | "Reading the code" | "Writing" | "Saving notes" | "Correcting the diagram";
+export type Doing = "Starting" | "Thinking" | "Reading the code" | "Writing" | "Saving notes" | "Correcting the diagram";

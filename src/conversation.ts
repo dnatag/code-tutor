@@ -2,7 +2,7 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { api, type Conversation, type Language } from "./api";
-import type { Doing } from "./bindings/Doing";
+import type { Answering } from "./bindings/Answering";
 import { factCheckOf, markOutdated } from "./check";
 import { drawingOf } from "./diagram";
 import { make, report, sendOnEnter } from "./dom";
@@ -10,6 +10,7 @@ import { arrangeFlowcharts } from "./flowchart";
 import { layOut } from "./lesson";
 import { placeOf } from "./links";
 import { language, noteText, t } from "./text";
+import { WaitingRow } from "./waiting";
 
 const shown = new Map<string, ConversationView>();
 
@@ -19,6 +20,9 @@ export const writtenIn = (language: Language) => (written = language);
 
 export class ConversationView {
   private refreshes = 0;
+  /** What came while the page was asking for the whole conversation, which may be older. */
+  private newest: Answering | null = null;
+  private waiting: WaitingRow | null = null;
   private now: Conversation = { messages: [], live: null, check: null, since: null };
 
   constructor(
@@ -39,12 +43,15 @@ export class ConversationView {
   close() {
     this.refreshes++;
     shown.delete(this.id);
+    this.wait(null);
   }
 
   async refresh() {
     const turn = ++this.refreshes;
+    this.newest = null;
     const next = await api.conversation(this.id);
     if (turn !== this.refreshes) return; // A newer refresh is on its way.
+    if (next.live && this.newest) next.live = this.newest;
     const asked = ({ messages }: Conversation) => messages.filter(({ from }) => from === "you").length;
     // What the learner has just said comes into view, wherever they were reading.
     const said = this.now.messages.length > 0 && asked(next) > asked(this.now);
@@ -62,10 +69,22 @@ export class ConversationView {
     if (turn === this.refreshes && shown(next) !== shown(this.now)) await this.refresh();
   }
 
-  grow(text: string, doing: Doing) {
+  grow(live: Answering) {
+    this.newest = live;
     if (!this.now.live) return; // Late news about an answer that is already complete.
-    this.now.live = { text, doing };
+    this.now.live = live;
     this.draw();
+  }
+
+  /** One row for as long as an answer takes, because a new one would start its spinner again and lose a click. */
+  private wait(live: Answering | null) {
+    if (!live) {
+      this.waiting?.end();
+      this.waiting = null;
+      return;
+    }
+    this.waiting ??= new WaitingRow(live.seconds, () => api.stop(this.id).catch(report));
+    this.waiting.show(live);
   }
 
   private draw(toEnd = false) {
@@ -84,20 +103,17 @@ export class ConversationView {
       }
       return node;
     });
-    if (now.live) {
-      if (now.live.text) nodes.push(tutorSaid(now.live.text));
-      const working = make("div", "working");
-      const stop = make("button", "quiet", t.stop);
-      stop.onclick = () => api.stop(this.id).catch(report);
-      working.append(make("span", "", t.doing(now.live.doing)), stop);
-      nodes.push(working);
-    }
+    if (now.live?.text) nodes.push(tutorSaid(now.live.text));
+    this.wait(now.live);
     const lesson = this.why && nodes.find((node) => node.classList.contains("tutor"));
     if (lesson) {
       layOut(lesson, this.why!(), now.check && factCheckOf(this.id, now.check, now.since));
       markOutdated(lesson, now.since);
     }
-    view.replaceChildren(...nodes);
+    const row = this.waiting?.node;
+    for (const child of [...view.children]) if (child !== row) child.remove();
+    view.prepend(...nodes);
+    if (row && row.parentElement !== view) view.append(row);
     arrangeFlowcharts(view); // Without their height, the view would be too short to keep its place.
     view.scrollTop = atEnd ? view.scrollHeight : place;
     this.onDraw();
@@ -160,7 +176,7 @@ export function followConversations(onCourse: () => Promise<void>) {
       return;
     }
     const view = shown.get(event.talk);
-    if (event.type === "live") view?.grow(event.text, event.doing);
+    if (event.type === "live") view?.grow(event.live);
     else view?.refresh().catch(report);
   });
 }

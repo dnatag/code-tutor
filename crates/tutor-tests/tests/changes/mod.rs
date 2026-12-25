@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use tutor_core::{Error, FileChange, Lines, Question, Reason, Source};
+use tutor_core::{Error, FileChange, Lines, Question, Reading, Reason, Source, Tutor};
 
 use crate::app::App;
 
@@ -100,6 +100,23 @@ async fn work_that_began_on_develop_is_compared_with_develop() {
     app.open_change(&id).await;
     let change = app.tutor.overview().change.unwrap();
     assert_eq!((change.base.as_deref(), change.commits, change.files.len()), (Some("main"), 2, 2));
+}
+
+#[tokio::test]
+async fn an_agent_that_reads_a_diff_is_shown_with_the_file() {
+    let mut app = repository("").await;
+    app.write("src/lib.rs", NEW);
+    let id = app.changes().freeze(&app.path("shop"), &folder(&app, "shop"), None).await.unwrap();
+    app.open_change(&id).await;
+    app.start().await;
+    for (asked, line) in [("read the diff", 1), ("read on", 2)] {
+        app.tutor.say("lesson", asked).await.unwrap();
+        let reading = |tutor: &Tutor| tutor.conversation("lesson").live.and_then(|live| live.reading);
+        app.until("the name of the file", |tutor| reading(tutor).is_some()).await;
+        assert_eq!(reading(&app.tutor), Some(Reading { path: "src/lib.rs".into(), line }), "{asked}");
+        app.tutor.stop("lesson").unwrap();
+        app.answer("lesson").await;
+    }
 }
 
 #[tokio::test]

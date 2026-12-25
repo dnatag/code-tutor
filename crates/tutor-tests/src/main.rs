@@ -13,6 +13,8 @@
 //! - `draw it` does too, if the message says how the app wants diagrams.
 //! - `echo` answers with the whole prompt, to show what an agent is told.
 //! - `wait` answers only when it is cancelled.
+//! - `think` says nothing at all until then, and `read on` says only that it reads a file,
+//!   or `read the diff` that file's diff in a change.
 //! - `stop halfway` begins a new list of lessons, and ends only when it is cancelled.
 //! - `forget the fence` leaves the list of lessons open.
 //! - `crash` ends the process.
@@ -98,6 +100,7 @@ fn main() -> io::Result<()> {
     println!("Welcome to the scripted agent"); // Some agents print notices between their messages.
 
     let mut sessions = 0;
+    let mut folder = String::new();
     let mut model = "small".to_owned();
     let mut effort = "high".to_owned();
     let broken = has("--broken-model");
@@ -122,6 +125,7 @@ fn main() -> io::Result<()> {
             }
             Some(method @ ("session/new" | "session/fork")) => {
                 sessions += 1;
+                folder = params["cwd"].as_str().unwrap_or_default().to_owned();
                 let name = format!("{method}-{sessions}-{}", std::process::id());
                 reply(id, json!({ "sessionId": name, "configOptions": offered(&model, &effort, broken) }))?;
             }
@@ -159,6 +163,30 @@ fn main() -> io::Result<()> {
                     _ if has("--tell-list") && list.is_some() => say(session, "Went through the list.")?,
                     "wait" => {
                         say(session, "Thinking about it")?;
+                        waiting = Some(id);
+                        continue;
+                    }
+                    "think" => {
+                        waiting = Some(id);
+                        continue;
+                    }
+                    "read on" | "read the diff" => {
+                        // Like Claude Code, which names the file a moment later.
+                        update(
+                            session,
+                            json!({ "sessionUpdate": "tool_call", "toolCallId": "1", "title": "Read File", "kind": "read" }),
+                        )?;
+                        let file = if last == "read on" { "src/lib.rs" } else { ".code-tutor/diff/src/lib.rs.diff" };
+                        let place = json!({ "path": format!("{folder}/{file}"), "line": 2 });
+                        update(
+                            session,
+                            json!({ "sessionUpdate": "tool_call_update", "toolCallId": "1", "locations": [place] }),
+                        )?;
+                        // The next call has no name yet.
+                        update(
+                            session,
+                            json!({ "sessionUpdate": "tool_call", "toolCallId": "2", "title": "Read File", "kind": "read" }),
+                        )?;
                         waiting = Some(id);
                         continue;
                     }
