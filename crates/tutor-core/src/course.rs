@@ -461,8 +461,9 @@ fn after_word<'a>(line: &'a str, words: &[&str]) -> Option<&'a str> {
 /// The title in a lesson's heading, without its number.
 pub(crate) fn title_in(lesson: &str) -> Option<String> {
     let heading = lesson.lines().find_map(|line| line.strip_prefix("# "))?;
-    let title = match heading.split_once(": ").or_else(|| heading.split_once('：')) {
-        Some((number, title)) if number.trim().starts_with("Lesson ") => title,
+    let colon = heading.find(": ").into_iter().chain(heading.find('：')).min();
+    let title = match colon.and_then(|at| heading.split_at_checked(at)) {
+        Some((number, title)) if number.trim().starts_with("Lesson ") => title.trim_start_matches([':', '：']),
         _ => heading,
     };
     Some(title.replace('`', "").trim().to_owned()).filter(|title| !title.is_empty())
@@ -656,6 +657,7 @@ mod tests {
         assert_eq!(outline.offers.unwrap()[0].title, "为什么用“分”记账？");
         assert_eq!(outline.ideas.unwrap()[0].name, "浏览器存储");
         assert_eq!(title_in("# Lesson 2: 数据存在哪里？").unwrap(), "数据存在哪里？");
+        assert_eq!(title_in("# Lesson 2：为什么写 a: b？").unwrap(), "为什么写 a: b？");
     }
 
     #[test]

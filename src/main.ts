@@ -11,7 +11,7 @@ import { pick } from "./picker";
 import { connectRebuild } from "./rebuild";
 import { connectSwitcher, showHome } from "./projects";
 import { LearnerForm } from "./learner";
-import { language, speak, t } from "./text";
+import { language, languages, speak, t } from "./text";
 import { aboutLearner, connectSettings, reloadSettings, saveLearner } from "./settings";
 
 const reply = $<HTMLTextAreaElement>("reply");
@@ -47,7 +47,9 @@ async function showCourse(project: Overview) {
   connectCode();
   connectReply($<HTMLFormElement>("say"), reply, openLesson);
   for (const button of document.querySelectorAll<HTMLButtonElement>(".ready-reply")) {
-    button.onclick = () => api.say(openLesson()!, button.textContent).catch(report);
+    // In the language of the course, or an agent that isn't told about languages would answer in another one.
+    const text = languages[project.language][button.dataset.t as "lost" | "workItOut"];
+    button.onclick = () => api.say(openLesson()!, text).catch(report);
   }
   connectCourse();
   connectChanges(project.change);

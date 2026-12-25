@@ -3,7 +3,7 @@
 import { graphlib, layout } from "@dagrejs/dagre";
 import type { Flowchart } from "./api";
 import { make } from "./dom";
-import { t } from "./text";
+import { language, t } from "./text";
 
 type Point = { x: number; y: number };
 const SVG = "http://www.w3.org/2000/svg";
@@ -61,7 +61,11 @@ function draw(kind: string, path: string) {
 function boxFor(diagram: Flowchart, { id, label, decision, state, link }: Flowchart["boxes"][number]) {
   const box = make(link ? "a" : "div", `part ${state} ${decision ? "decision" : ""}`);
   if (link) box.setAttribute("href", link);
-  if (tagOf(state)) box.append(make("small", "", tagOf(state)));
+  if (tagOf(state)) {
+    const tag = make("small", "", tagOf(state));
+    tag.lang = language;
+    box.append(tag);
+  }
   box.append(make("span", "", label));
   // What the arrows show, for somebody who can't see them.
   const name = (other: string) => diagram.boxes.find((box) => box.id === other)?.label ?? other;
@@ -75,7 +79,7 @@ function boxFor(diagram: Flowchart, { id, label, decision, state, link }: Flowch
 export function flowchartOf(diagram: Flowchart): HTMLElement {
   const figure = make("div", "diagram");
   figure.setAttribute("role", "group");
-  figure.setAttribute("aria-label", t.diagram);
+  figure.setAttribute("aria-label", t.flowchart);
   const canvas = make("div", "canvas");
   const lines = document.createElementNS(SVG, "svg");
   lines.setAttribute("aria-hidden", "true");

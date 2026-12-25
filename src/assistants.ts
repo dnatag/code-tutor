@@ -24,7 +24,7 @@ function levelName(name: string) {
 /** What the button says. The agent tells the names only after it has started, so these may be plain ids. */
 export function nameOf({ agents, agent, model, thinking }: Pick<Overview, "agents" | "agent" | "model" | "thinking">) {
   const name = agents.find(({ value }) => value === agent)?.name ?? agent;
-  const level = thinking && !/^default/i.test(thinking) && levelName(thinking);
+  const level = thinking && !/^default/i.test(thinking) && t.thinkingInUse(levelName(thinking));
   return [name, model ? parts(model).name : t.defaultModel, level].filter(Boolean).join(" · ");
 }
 

@@ -9,7 +9,7 @@ import { make, report, sendOnEnter } from "./dom";
 import { arrangeFlowcharts } from "./flowchart";
 import { layOut } from "./lesson";
 import { placeOf } from "./links";
-import { noteText, t } from "./text";
+import { language, noteText, t } from "./text";
 
 const shown = new Map<string, ConversationView>();
 
@@ -76,7 +76,13 @@ export class ConversationView {
       const said = note ? noteText(note) : "";
       // A question that was asked with a button has the same words in English.
       if (from === "you") return make("div", "you", said || text);
-      return tutorSaid([text, said].filter(Boolean).join("\n\n"));
+      const node = tutorSaid(text);
+      if (said) {
+        const own = [...tutorSaid(said).children] as HTMLElement[];
+        for (const part of own) part.lang = language;
+        node.append(...own);
+      }
+      return node;
     });
     if (now.live) {
       if (now.live.text) nodes.push(tutorSaid(now.live.text));
@@ -111,9 +117,11 @@ marked.use({
       level: "inline",
       start: (text) => text.indexOf("**"),
       tokenizer(text, before) {
-        const found = /^\*\*(?![\s*])((?:[^*\n`]|`[^`\n]*`)+?)(?<!\s)\*\*(?!\*)(.?)/u.exec(text);
+        const found = /^\*\*(?![\s*])((?:\\.|[^*\n`\\]|`[^`\n]*`|\*[^*\n]+\*(?!\*))+?)\*\*(?!\*)(.?)/u.exec(text);
         if (!found) return;
         const [all, words = "", next = ""] = found;
+        // Then the second `**` begins something, as in `f(**a) 和 g(**b)`. Not a lookbehind, which old WebKit can't read.
+        if (/[\s([{（【「“]$/.test(words)) return;
         if (!CHINESE.test((before.at(-1)?.raw.at(-1) ?? "") + words + next)) return;
         return { type: "strong", raw: all.slice(0, all.length - next.length), text: words, tokens: this.lexer.inlineTokens(words) };
       },

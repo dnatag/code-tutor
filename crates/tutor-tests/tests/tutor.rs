@@ -636,6 +636,8 @@ async fn a_check_under_way_begins_again_with_another_model_but_not_with_other_th
     let mut app = App::new("--slow-check").await;
     app.start().await;
     app.until("the plan", |tutor| !tutor.overview().planning).await;
+    app.restart().await; // Now the agent hasn't said what its models are called.
+    app.tutor.check_lesson("lesson").unwrap();
     let agent = app.tutor.overview().agent;
     app.tutor.choose(&agent, None, Some("low")).await.unwrap();
     app.tutor.choose(&agent, Some("small"), None).await.unwrap();

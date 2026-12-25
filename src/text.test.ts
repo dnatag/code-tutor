@@ -74,6 +74,16 @@ test("a lesson is laid out in its own language, whatever the page speaks", () =>
   }
 });
 
+test("the app's own words around a lesson are marked as the language of the page", () => {
+  const lesson = tutorSaid("# Lesson 1: Who?\n\nText.");
+  speak("zh-Hant");
+  layOut(lesson, "It matters.", document.createElement("div"));
+  const why = lesson.querySelector<HTMLElement>(".why")!;
+  expect([lesson.lang, why.lang, why.querySelector("span")!.lang]).toEqual(["en", "zh-Hant", "en"]);
+  expect(why.textContent).toBe("為什麼學這一課：It matters.");
+  expect((why.nextElementSibling as HTMLElement).lang).toBe("zh-Hant");
+});
+
 test("the parts of a lesson in Traditional Chinese are found", () => {
   const lesson = tutorSaid("# 第 3 課：誰先開始？\n\n**一句話概括：**「總管」先開始。\n\n**要記住的一點：**順序很重要。");
   layOut(lesson, "", null);
@@ -87,6 +97,9 @@ test("bold words stand next to Chinese ones without a space", () => {
   expect(html("**要点：**先看")).toBe("<strong>要点：</strong>先看");
   expect(html("这是**“总管”**的活")).toBe("这是<strong>“总管”</strong>的活");
   expect(html("**用 `a**b` 算**，再**存**")).toBe("<strong>用 <code>a**b</code> 算</strong>，再<strong>存</strong>");
+  expect(html("调用 f(**a) 和 g(**b)，再看")).toBe("调用 f(**a) 和 g(**b)，再看");
+  expect(html("**用 *重点* 的话：**然后")).toBe("<strong>用 <em>重点</em> 的话：</strong>然后");
+  expect(html("**指针 \\*p：**看")).toBe("<strong>指针 *p：</strong>看");
   expect(html("看**“add”**")).toBe("看<strong>“add”</strong>");
   expect(html("看**(x)** here")).toBe("看<strong>(x)</strong> here");
   expect(html("`**中**` 和 2 ** 3 ** 4")).toBe("<code>**中**</code> 和 2 ** 3 ** 4");
