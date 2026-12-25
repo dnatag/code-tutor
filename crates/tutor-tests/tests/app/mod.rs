@@ -13,7 +13,7 @@ use tutor_core::{
 /// A project, its saved state, and an app that has it open.
 pub struct App {
     folder: TempDir,
-    options: &'static str,
+    pub options: &'static str,
     pub tutor: Tutor,
     events: UnboundedReceiver<Event>,
 }

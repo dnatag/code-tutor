@@ -202,7 +202,7 @@ async fn lessons(
         }
         until(events, || tutor.conversation(&id).check != Some(FactCheck::Running)).await?;
         let corrected = match tutor.conversation(&id).check {
-            Some(FactCheck::Done { corrections }) => Some(corrections.iter().filter(|found| found.applied).count()),
+            Some(FactCheck::Done { corrections, .. }) => Some(corrections.iter().filter(|found| found.applied).count()),
             _ => None,
         };
         // Again, because the check may have corrected it.

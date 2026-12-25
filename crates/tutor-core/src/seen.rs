@@ -10,23 +10,26 @@ use serde::{Deserialize, Serialize};
 use similar::{Algorithm, DiffTag, capture_diff_slices_deadline};
 use ts_rs::TS;
 
-use crate::Project;
 use crate::change::{links_of, split_link};
 use crate::project::MAX_BYTES;
+use crate::{Error, Project};
 
 /// Characters for each line in [`Seen::files`].
 const HASH: usize = 8;
 /// After this a comparison is only rough, and more lines count as changed.
 const LIMIT: Duration = Duration::from_millis(200);
 /// How many lines a link to a single line can stand for.
-const MAX_BLOCK: usize = 60;
+const MAX_BLOCK: usize = 200;
+/// Fewer lines than this can be the same by chance, such as `return None`.
+const DISTINCT: usize = 3;
 
 /// The code that a lesson links to, as it was.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Seen {
     /// The hashes of all lines, one after the other, by path.
     files: BTreeMap<String, String>,
-    /// The lines that each link of the lesson is about.
+    /// The lines that each link of the lesson is about, by its path in the project and its lines, such as `a.rs:3`. The
+    /// whole link would name the folder of the project, which can move.
     links: BTreeMap<String, Place>,
 }
 
@@ -57,58 +60,72 @@ impl Since {
     }
 }
 
+/// The files that lessons link to, as they are now. Each is read once, so that everything is about the same version.
+pub(crate) struct Files {
+    project: Project,
+    found: BTreeMap<String, Found>,
+}
+
+enum Found {
+    Lines(Vec<String>),
+    Gone,
+    /// It is too large now, or can't be read.
+    Unknown,
+}
+
+impl Files {
+    pub(crate) fn new(project: &Project) -> Self {
+        Self { project: project.clone(), found: BTreeMap::new() }
+    }
+
+    fn load(&mut self, path: &str) -> &Found {
+        let project = &self.project;
+        self.found.entry(path.to_owned()).or_insert_with(|| read(project, path))
+    }
+}
+
 impl Seen {
     /// Looks at the code that a text links to. What can't be found now is taken from `earlier`, so that a file that is
     /// gone isn't forgotten.
-    pub(crate) fn now(project: &Project, text: &str, earlier: Option<&Self>) -> Self {
+    pub(crate) fn now(files: &mut Files, text: &str, earlier: Option<&Self>) -> Self {
         let mut seen = Self::default();
-        let mut texts = BTreeMap::new();
         for link in links_of(text) {
-            let path = project.path_in_change(split_link(link).0);
-            let lines = texts.entry(path.clone()).or_insert_with(|| read(project, &path));
-            if let Some(lines) = lines {
+            let (path, key) = key_of(&files.project, link);
+            if let Found::Lines(lines) = files.load(&path) {
                 let Some((start, end)) = lines_in(link, lines) else { continue };
                 seen.files.entry(path.clone()).or_insert_with(|| lines.iter().map(|line| hash(line)).collect());
-                seen.links.insert(link.to_owned(), Place { path, start, end });
-            } else if let Some((earlier, place)) = earlier.and_then(|it| Some((it, it.links.get(link)?)))
+                seen.links.insert(key, Place { path, start, end });
+            } else if let Some((earlier, place)) = earlier.and_then(|it| Some((it, it.links.get(&key)?)))
                 && let Some(file) = earlier.files.get(&place.path)
             {
                 seen.files.insert(place.path.clone(), file.clone());
-                seen.links.insert(link.to_owned(), place.clone());
+                seen.links.insert(key, place.clone());
             }
         }
         seen
     }
 
-    /// Adds what a later version of the text links to, and forgets the rest.
-    pub(crate) fn with_links_of(self, project: &Project, text: &str) -> Self {
-        let mut now = Self::now(project, text, Some(&self));
-        // What was there before counts as it was then, because that is what was checked.
-        for (path, file) in self.files {
-            now.files.entry(path).and_modify(|own| *own = file);
-        }
-        for (link, place) in self.links {
-            now.links.entry(link).and_modify(|own| *own = place);
-        }
-        now
-    }
-
     /// Compares with the code as it is now. Also returns the text with links that follow lines that only moved.
-    pub(crate) fn compare(&self, project: &Project, text: &str) -> (String, Since) {
+    pub(crate) fn compare(&self, files: &mut Files, text: &str) -> (String, Since) {
+        for path in self.files.keys() {
+            files.load(path);
+        }
         let mut since = Since::default();
-        let mut now = BTreeMap::new();
+        let mut moves = BTreeMap::new();
         for (path, old) in &self.files {
-            let new = read(project, path).map(|lines| lines.iter().map(|line| hash(line)).collect::<String>());
-            now.insert(path.as_str(), new.map(|new| Moves::between(old, &new)));
+            if let Some(Found::Lines(new)) = files.found.get(path) {
+                moves.insert(path.as_str(), Moves::between(old, new));
+            }
         }
         let mut changed_files = Vec::new();
         let text = map_links(text, |link| {
-            let place = self.links.get(link)?;
-            let Some(moves) = now.get(place.path.as_str())? else {
-                since.gone.push(link.to_owned());
+            let place = self.links.get(&key_of(&files.project, link).1)?;
+            let Some(moves) = moves.get(place.path.as_str()) else {
+                let gone = matches!(files.found.get(&place.path), Some(Found::Gone));
+                if gone { &mut since.gone } else { &mut since.changed }.push(link.to_owned());
                 return None;
             };
-            let (start, same) = moves.follow(place)?;
+            let (start, same) = moves.follow(place, last_of(link).is_none())?;
             let link_now = with_line(link, start + 1);
             if !same {
                 changed_files.push(place.path.as_str());
@@ -120,61 +137,93 @@ impl Seen {
             links.sort();
             links.dedup();
         }
-        let differs = now.iter().filter(|(_, moves)| moves.as_ref().is_some_and(|moves| !moves.same));
-        since.elsewhere =
-            differs.map(|(path, _)| *path).filter(|path| !changed_files.contains(path)).map(str::to_owned).collect();
+        let differs = moves.iter().filter(|(path, moves)| !moves.same && !changed_files.contains(path));
+        since.elsewhere = differs.map(|(path, _)| (*path).to_owned()).collect();
         (text, since)
     }
 }
 
+/// The path of a link in the project, and what [`Seen::links`] calls the link.
+fn key_of(project: &Project, link: &str) -> (String, String) {
+    let path = project.path_in_link(link);
+    let key = format!("{path}{}", &link[split_link(link).0.len()..]);
+    (path, key)
+}
+
 /// Where the lines of a file are in its new version.
-struct Moves {
+struct Moves<'a> {
     /// Whether nothing has changed at all.
     same: bool,
+    old: Vec<&'a str>,
+    new: Vec<String>,
+    new_lines: &'a [String],
     /// For each old line its new number, or the nearest one when it is gone.
     lines: Vec<(usize, bool)>,
 }
 
-impl Moves {
-    fn between(old: &str, new: &str) -> Self {
-        let (old_lines, new_lines) = (hashes(old), hashes(new));
+impl<'a> Moves<'a> {
+    fn between(old: &'a str, new_lines: &'a [String]) -> Self {
+        let old: Vec<&str> = (0..old.len()).step_by(HASH).filter_map(|at| old.get(at..at + HASH)).collect();
+        let new: Vec<String> = new_lines.iter().map(|line| hash(line)).collect();
         if old == new {
-            return Self { same: true, lines: (0..old_lines.len()).map(|at| (at, true)).collect() };
+            let lines = (0..old.len()).map(|at| (at, true)).collect();
+            return Self { same: true, old, new, new_lines, lines };
         }
         let deadline = Instant::now().checked_add(LIMIT);
-        let mut lines = Vec::with_capacity(old_lines.len());
-        for part in capture_diff_slices_deadline(Algorithm::Myers, &old_lines, &new_lines, deadline) {
+        let mut lines = Vec::with_capacity(old.len());
+        let last = new.len().saturating_sub(1);
+        let now: Vec<&str> = new.iter().map(String::as_str).collect();
+        // Patience begins with the lines that are there once. Others, such as `}`, would match across functions.
+        for part in capture_diff_slices_deadline(Algorithm::Patience, &old, &now, deadline) {
             let now = part.new_range();
             let same = part.tag() == DiffTag::Equal;
-            let last = new_lines.len().saturating_sub(1);
             lines.extend(part.old_range().enumerate().map(|(at, _)| {
-                (
-                    if same { now.start + at } else { (now.start + at).min(now.end.max(now.start + 1) - 1).min(last) },
-                    same,
-                )
+                let nearest = (now.start + at).min(now.end.max(now.start + 1) - 1).min(last);
+                (if same { now.start + at } else { nearest }, same)
             }));
         }
-        Self { same: false, lines }
+        Self { same: false, old, new, new_lines, lines }
     }
 
-    /// The first line of a place now, and whether all of its lines are the same and still stand together.
-    fn follow(&self, place: &Place) -> Option<(usize, bool)> {
+    /// The first line of a place now, and whether its lines are the same and still stand together. A block must also
+    /// still end there, because something can come after its last line.
+    fn follow(&self, place: &Place, is_block: bool) -> Option<(usize, bool)> {
         let lines = self.lines.get(place.start..place.end).filter(|lines| !lines.is_empty())?;
-        let first = lines[0].0;
-        let same = lines.iter().enumerate().all(|(at, (now, same))| *same && *now == first + at);
-        Some((first, same))
+        if self.same {
+            return Some((place.start, true));
+        }
+        let first = self.moved_to(place).unwrap_or(lines[0].0);
+        let same = self.new.get(first..first + lines.len()).is_some_and(|new| new == &self.old[place.start..place.end])
+            && (self.moved_to(place).is_some() || lines.iter().all(|(_, same)| *same));
+        let ends_there = || !is_block || end_of_block(self.new_lines, first) == first + lines.len();
+        Some((first, same && ends_there()))
+    }
+
+    /// Where the same lines are, if they were and are in the file only once. A diff can't tell that lines changed
+    /// places.
+    fn moved_to(&self, place: &Place) -> Option<usize> {
+        let block = &self.old[place.start..place.end];
+        if block.len() < DISTINCT || self.old.windows(block.len()).filter(|lines| *lines == block).count() != 1 {
+            return None;
+        }
+        let mut places = self.new.windows(block.len()).enumerate().filter(|(_, lines)| *lines == block);
+        places.next().map(|(at, _)| at).filter(|_| places.next().is_none())
     }
 }
 
-/// None for anything that isn't a text file of the project.
-fn read(project: &Project, path: &str) -> Option<Vec<String>> {
-    let file = project.locate(path).ok()?;
-    let info = std::fs::metadata(&file).ok()?;
-    if !info.is_file() || info.len() > MAX_BYTES {
-        return None;
+fn read(project: &Project, path: &str) -> Found {
+    let file = match project.locate(path) {
+        Ok(file) => file,
+        Err(Error::NoFile(_)) => return Found::Gone,
+        Err(_) => return Found::Unknown,
+    };
+    let is_code = std::fs::metadata(&file).is_ok_and(|info| info.is_file() && info.len() <= MAX_BYTES);
+    match std::fs::read(file) {
+        Ok(bytes) if is_code => {
+            Found::Lines(String::from_utf8_lossy(&bytes).lines().map(|line| line.trim_end().to_owned()).collect())
+        }
+        _ => Found::Unknown,
     }
-    let bytes = std::fs::read(file).ok()?;
-    Some(String::from_utf8_lossy(&bytes).lines().map(|line| line.trim_end().to_owned()).collect())
 }
 
 /// FNV-1a, which gives the same result with every version of Rust, unlike the hasher of the standard library.
@@ -185,37 +234,59 @@ fn hash(line: &str) -> String {
     format!("{:08x}", (long >> 32) ^ (long & 0xffff_ffff))
 }
 
-fn hashes(file: &str) -> Vec<&[u8]> {
-    file.as_bytes().chunks(HASH).collect()
-}
-
 /// The lines that a link is about, counted from 0. A link to one line is about the block that begins there, such as a
 /// function, because the lesson says what it does and not only what it is called. None when there is no such line.
 fn lines_in(link: &str, lines: &[String]) -> Option<(usize, usize)> {
-    let (path, Some(first)) = split_link(link) else { return Some((0, 0)) };
+    // `README.md#setup` names no line either.
+    let Some(first) = split_link(link).1.filter(|first| !first.is_empty()) else { return Some((0, 0)) };
     let start = first.parse::<usize>().ok()?.checked_sub(1).filter(|start| *start < lines.len())?;
-    let last = link[path.len()..].rsplit_once('-').and_then(|(_, last)| last.trim_start_matches('L').parse().ok());
-    let end = last.map_or_else(|| end_of_block(lines, start), |last: usize| last.clamp(start + 1, lines.len()));
+    let end = last_of(link).map_or_else(|| end_of_block(lines, start), |last| last.clamp(start + 1, lines.len()));
     Some((start, end))
 }
+
+/// The last line that a link names, if it names more than one.
+fn last_of(link: &str) -> Option<usize> {
+    let lines = &link[split_link(link).0.len()..];
+    lines.rsplit_once('-')?.1.trim_start_matches('L').parse().ok()
+}
+
+/// Words that begin a line at the same depth as the block that they belong to.
+const GOES_ON: [&str; 6] = ["where", "else", "elif", "except", "catch", "finally"];
 
 /// Where the block that begins with a line ends, by the indentation of the lines after it.
 fn end_of_block(lines: &[String], start: usize) -> usize {
     let depth = |line: &str| line.len() - line.trim_start().len();
+    // They belong to what comes after them.
+    let is_note = |text: &str| ["@", "#[", "///"].iter().any(|mark| text.starts_with(mark));
+    let first = lines[start].trim_start();
+    let mut only_notes = is_note(first) && !first.ends_with(['{', ';']);
+    // The bracket that closed the block, unless more of it follows.
+    let mut closed = None;
     let mut end = start + 1;
     for (at, line) in lines.iter().enumerate().skip(start + 1).take(MAX_BLOCK - 1) {
-        if line.is_empty() {
-            continue; // It belongs to the block only if more of the block follows.
+        let text = line.trim_start();
+        let outside = depth(line) <= depth(&lines[start]);
+        // An empty line, a comment or `#ifdef` belongs to the block only if more of the block follows.
+        if text.is_empty() || outside && !is_note(text) && (text.starts_with('#') || text.starts_with("//")) {
+            continue;
         }
-        if depth(line) <= depth(&lines[start]) {
-            let text = line.trim_start();
-            if !text.starts_with(['}', ')', ']', '{']) {
-                break;
-            }
-            end = at + 1;
-            // Such as `) -> Sum {` or `} else {`, after which it goes on.
-            if !text.ends_with(['{', '(', '[', ':']) {
-                break;
+        if depth(line) < depth(&lines[start]) {
+            break;
+        }
+        if outside {
+            let closes = text.starts_with(['}', ')', ']']);
+            if only_notes {
+                only_notes = closes || is_note(text);
+            } else if closes && closed.is_none() {
+                // Such as `) -> Sum {` or `} else {`, after which it goes on.
+                closed = text.chars().next().filter(|_| !text.ends_with(['{', '(', '[', ':']));
+            } else {
+                let word = text.split(|character: char| !character.is_alphanumeric()).next().unwrap_or_default();
+                let opens = text.starts_with('{') && closed != Some('}');
+                if !opens && !GOES_ON.contains(&word) {
+                    break;
+                }
+                closed = None;
             }
         }
         end = at + 1;
@@ -229,11 +300,10 @@ fn with_line(link: &str, line: usize) -> String {
     let Some(first) = first.and_then(|first| first.parse::<usize>().ok()).filter(|first| *first != line) else {
         return link.to_owned();
     };
-    let last = link[path.len()..].rsplit_once('-').and_then(|(_, last)| last.trim_start_matches('L').parse().ok());
     let mark = if link[path.len()..].starts_with('#') { "L" } else { "" };
     let sign = if mark.is_empty() { ':' } else { '#' };
-    match last {
-        Some(last) => format!("{path}{sign}{mark}{line}-{mark}{}", line + usize::saturating_sub(last, first)),
+    match last_of(link) {
+        Some(last) => format!("{path}{sign}{mark}{line}-{mark}{}", line + last.saturating_sub(first)),
         None => format!("{path}{sign}{mark}{line}"),
     }
 }
@@ -266,7 +336,10 @@ fn map_links(text: &str, mut change: impl FnMut(&str) -> Option<String>) -> Stri
 
 /// Corrects the line in the words of a link, such as `[a.rs:3](`, which the text ends with.
 fn rename(text: &mut String, old: &str, new: &str) {
-    let Some(words) = text.strip_suffix("](").map(|words| words.trim_end_matches('`').len()) else { return };
+    let Some(words) = text.trim_end_matches('<').strip_suffix("](").map(|words| words.trim_end_matches('`').len())
+    else {
+        return;
+    };
     let lines = |link: &str| link[split_link(link).0.len()..].replace("#L", ":").replace("-L", "-");
     let first = |link: &str| split_link(link).1.map(|line| format!(":{line}")).unwrap_or_default();
     let names = [(lines(old), lines(new)), (first(old), first(new))];
@@ -291,12 +364,17 @@ mod tests {
         (folder, project)
     }
 
-    /// What a lesson about [`CODE`] says after the file has changed.
+    /// What a lesson says after the file has changed.
+    fn compared(old: &str, lesson: &str, new: &str) -> (String, Since) {
+        let (folder, project) = project(old);
+        let seen = Seen::now(&mut Files::new(&project), lesson, None);
+        fs::write(folder.path().join("a.rs"), new).unwrap();
+        seen.compare(&mut Files::new(&project), lesson)
+    }
+
+    /// The same for a lesson about [`CODE`].
     fn after(code: &str) -> (String, Since) {
-        let (folder, project) = project(CODE);
-        let seen = Seen::now(&project, LESSON, None);
-        fs::write(folder.path().join("a.rs"), code).unwrap();
-        seen.compare(&project, LESSON)
+        compared(CODE, LESSON, code)
     }
 
     #[test]
@@ -334,23 +412,23 @@ mod tests {
     #[test]
     fn a_file_that_is_gone_is_remembered() {
         let (folder, project) = project(CODE);
-        let seen = Seen::now(&project, LESSON, None);
+        let seen = Seen::now(&mut Files::new(&project), LESSON, None);
         fs::remove_file(folder.path().join("a.rs")).unwrap();
-        for seen in [&seen, &Seen::now(&project, LESSON, Some(&seen))] {
-            let (text, since) = seen.compare(&project, LESSON);
+        for seen in [&seen, &Seen::now(&mut Files::new(&project), LESSON, Some(&seen))] {
+            let (text, since) = seen.compare(&mut Files::new(&project), LESSON);
             assert_eq!(text, LESSON);
             assert_eq!(since.gone, ["a.rs#L9-L11", "a.rs:3"]);
         }
-        assert_eq!(Seen::now(&project, LESSON, None), Seen::default());
+        assert_eq!(Seen::now(&mut Files::new(&project), LESSON, None), Seen::default());
     }
 
     #[test]
     fn a_link_to_a_whole_file_only_says_that_it_changed() {
         let (folder, project) = project(CODE);
         let lesson = "See [it](a.rs) and [nothing](a.rs:900).";
-        let seen = Seen::now(&project, lesson, None);
+        let seen = Seen::now(&mut Files::new(&project), lesson, None);
         fs::write(folder.path().join("a.rs"), "").unwrap();
-        let (text, since) = seen.compare(&project, lesson);
+        let (text, since) = seen.compare(&mut Files::new(&project), lesson);
         assert_eq!(text, lesson);
         assert_eq!(since, Since { elsewhere: vec!["a.rs".to_owned()], ..Since::default() });
     }
@@ -363,10 +441,64 @@ mod tests {
             ("void add()\n{\n  b;\n}\nd", 4),
             ("let a = 1;\nlet b = 2;", 1),
             ("last", 1),
+            ("fn a<T>(\n    b: T,\n) -> u8\nwhere\n    T: C,\n{\n    1\n}\n\nfn b() {}", 8),
+            ("fn a<T>(b: T) -> u8\nwhere\n    T: C,\n{\n    1\n}\nfn b() {}", 6),
+            ("if (a)\n{\n  b\n}\nelse\n{\n  c\n}\nd", 8),
+            ("try:\n    a\nexcept B:\n    c\nd", 4),
+            ("@app.route(\n    '/'\n)\n@login\ndef a():\n    b\n\ndef c():\n    d", 6),
+            ("#[test]\nfn a() {\n    b\n}\n\n#[test]\nfn c() {}", 4),
+            ("    a + 1\n}\n\nfn b() {}", 1),
+            ("void a() {\n  b;\n#ifdef C\n  c;\n#endif\n}\n// About d\nd", 6),
         ] {
             let lines: Vec<String> = code.lines().map(str::to_owned).collect();
             assert_eq!(end_of_block(&lines, 0), end, "{code}");
         }
+    }
+
+    #[test]
+    fn a_statement_at_the_end_of_a_function_changes_it() {
+        let old = "def f():\n    a()\n\ndef g():\n    c()\n";
+        let (_, since) = compared(old, "[f](a.rs:1) [g](a.rs:4)", &old.replace("a()", "a()\n    b()"));
+        assert_eq!(since.changed, ["a.rs:1"]);
+    }
+
+    #[test]
+    fn functions_that_change_places_are_the_same() {
+        let function = |name: &str| format!("fn {name}() {{\n    if x {{\n        y();\n    }}\n}}\n\n");
+        let [a, b, c] = ["a", "b", "c"].map(function);
+        let (text, since) = compared(&format!("{a}{b}"), "[a](a.rs:1) [b](a.rs:7)", &format!("{c}{b}{a}"));
+        assert_eq!(text, "[a](a.rs:13) [b](a.rs:7)");
+        assert!(!since.is_outdated());
+        // The copy may be the one that the lesson is about, or not.
+        let (_, since) = compared(&a, "[a](a.rs:1)", &format!("{a}{a}"));
+        assert!(!since.is_outdated());
+    }
+
+    #[test]
+    fn follows_links_as_agents_write_them() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("my shop/(app)/a.rs");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, CODE).unwrap();
+        let project = Project::open(&folder.path().join("my shop")).unwrap();
+        let root = crate::project::with_slashes(project.root());
+        let lesson = |line: usize| {
+            let escaped = root.replace(' ', "%20");
+            format!("[f]({escaped}/(app)/a.rs:{line}) [g](<{root}/(app)/a.rs:{line}>) [h]((app)/a.rs#intro).")
+        };
+        let seen = Seen::now(&mut Files::new(&project), &lesson(3), None);
+        fs::write(&file, format!("//\n{CODE}")).unwrap();
+        assert_eq!(seen.compare(&mut Files::new(&project), &lesson(3)).0, lesson(4));
+        fs::write(&file, CODE.replace("a + 1", "a")).unwrap();
+        assert_eq!(seen.compare(&mut Files::new(&project), &lesson(3)).1.changed.len(), 2);
+    }
+
+    #[test]
+    fn a_file_that_became_too_large_is_not_gone() {
+        let large = "x\n".repeat(usize::try_from(MAX_BYTES).unwrap());
+        let (_, since) = after(&large);
+        assert!(since.gone.is_empty());
+        assert_eq!(since.changed.len(), 2);
     }
 
     #[test]

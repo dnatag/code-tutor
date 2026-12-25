@@ -583,7 +583,7 @@ async fn a_lesson_is_checked_and_corrected() {
     app.settled().await;
     let lesson = app.tutor.conversation("lesson");
     assert!(lesson.messages[1].text.contains("it adds two small numbers."), "{}", lesson.messages[1].text);
-    let Some(FactCheck::Done { corrections }) = lesson.check else { panic!("{:?}", lesson.check) };
+    let Some(FactCheck::Done { corrections, .. }) = lesson.check else { panic!("{:?}", lesson.check) };
     assert_eq!(corrections.iter().map(|found| found.applied).collect::<Vec<_>>(), [true, false]);
 
     // The sessions that know the old text hear about it once.
@@ -632,7 +632,7 @@ async fn a_lesson_written_again_gets_its_own_check() {
     app.tutor.rebuild_lesson("lesson").await.unwrap();
     app.answer("lesson").await;
     app.settled().await;
-    assert_eq!(app.tutor.conversation("lesson").check, Some(FactCheck::Done { corrections: vec![] }));
+    assert_eq!(app.tutor.conversation("lesson").check, Some(FactCheck::Done { corrections: vec![], problem: None }));
     assert_eq!(app.progress(), [Progress::Started, Progress::Ready]);
 }
 
@@ -660,7 +660,7 @@ async fn a_check_of_a_lesson_that_is_gone_ends_with_it() {
     app.tutor.rebuild_lesson("lesson").await.unwrap();
     app.answer("lesson").await;
     app.settled().await;
-    assert_eq!(app.tutor.conversation(&second).check, Some(FactCheck::Done { corrections: vec![] }));
+    assert_eq!(app.tutor.conversation(&second).check, Some(FactCheck::Done { corrections: vec![], problem: None }));
 }
 
 #[tokio::test]
@@ -1156,4 +1156,52 @@ async fn a_lesson_whose_check_failed_still_notices_changes() {
     app.settled().await;
     app.write("src/lib.rs", "// Rewritten\n");
     assert_eq!(app.tutor.outdated_lessons().len(), 2, "known although the first check failed");
+}
+
+#[tokio::test]
+async fn a_failed_check_of_an_old_lesson_says_nothing_about_its_code() {
+    let mut app = App::new("--wrong").await;
+    app.start().await;
+    app.settled().await;
+    // As an earlier version of the app would have left it.
+    app.tutor.close().await.unwrap();
+    let file = fs::read_dir(app.state_folder()).unwrap().next().unwrap().unwrap().path();
+    let mut saved: serde_json::Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    for talk in saved["talks"].as_array_mut().unwrap() {
+        talk.as_object_mut().unwrap().remove("seen");
+    }
+    fs::write(&file, saved.to_string()).unwrap();
+    app.options = "--no-check";
+    app.reopen().await;
+    assert_eq!(app.tutor.conversation("lesson").since, None);
+    app.tutor.check_lesson("lesson").unwrap();
+    app.settled().await;
+    let lesson = app.tutor.conversation("lesson");
+    assert_eq!(lesson.since, None, "nobody knows whether the code had changed before");
+    let Some(FactCheck::Done { corrections, problem: Some(_) }) = lesson.check else { panic!("{:?}", lesson.check) };
+    assert_eq!(corrections.len(), 2, "the earlier check still counts");
+    app.tutor.check_lesson("lesson").unwrap();
+    app.settled().await;
+    assert_eq!(app.tutor.conversation("lesson").since, Some(Since::default()));
+}
+
+#[tokio::test]
+async fn a_course_that_moved_still_notices_changes() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    app.tutor.close().await.unwrap();
+    let file = fs::read_dir(app.state_folder()).unwrap().next().unwrap().unwrap().path();
+    // Agents write whole paths.
+    let root = app.tutor.project().root().to_string_lossy().replace('\\', "/");
+    let saved = fs::read_to_string(&file).unwrap().replace("](src/lib.rs", &format!("]({root}/src/lib.rs"));
+    assert!(saved.contains(&root));
+    fs::write(&file, saved).unwrap();
+    fs::rename(app.path("shop"), app.path("market")).unwrap();
+    library::library(&app).move_course(&app.path("shop"), &app.path("market")).await.unwrap();
+    app.reopen_at("market").await;
+    assert_eq!(app.tutor.conversation("lesson").since, Some(Since::default()));
+    let code = fs::read_to_string(app.path("market/src/lib.rs")).unwrap();
+    fs::write(app.path("market/src/lib.rs"), code.replace("a + b", "a - b")).unwrap();
+    assert_eq!(app.tutor.outdated_lessons().len(), 2);
 }

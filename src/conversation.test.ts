@@ -40,14 +40,14 @@ const same = { changed: [], gone: [], elsewhere: [] };
 test("a correction that isn't in the lesson is shown at once", () => {
   const found = { says: "Click Go", because: "It says Start.", instead: "Click Start", applied: true };
   const drawn = (applied: boolean) =>
-    factCheckOf("lesson", { type: "done", corrections: [{ ...found, applied }] }, same) as HTMLDetailsElement;
+    factCheckOf("lesson", { type: "done", problem: null, corrections: [{ ...found, applied }] }, same) as HTMLDetailsElement;
   expect(drawn(true).open).toBe(false);
   expect(drawn(false).open).toBe(true);
   expect(drawn(true).textContent).toContain("1 correction");
 });
 
 test("a lesson says when its code has changed", () => {
-  const right: FactCheck = { type: "done", corrections: [] };
+  const right: FactCheck = { type: "done", corrections: [], problem: null };
   expect(factCheckOf("lesson", right, same).querySelector("button")).toBeNull();
   const outdated = factCheckOf("lesson", right, { ...same, changed: ["/x/src/a.rs:3", "/x/src/a.rs:9"], gone: ["/x/b.rs:1"] });
   expect(outdated.textContent).toContain("in a.rs has changed since. b.rs is gone.");
@@ -55,7 +55,11 @@ test("a lesson says when its code has changed", () => {
   expect(outdated.querySelector(".right")).toBeNull();
   const elsewhere = factCheckOf("lesson", right, { ...same, elsewhere: ["src/a.rs"] });
   expect(elsewhere.querySelector(".right")).not.toBeNull();
-  expect(elsewhere.textContent).toContain("a.rs changed, but not the lines");
+  expect(elsewhere.textContent).toContain("a.rs changed, but no line");
+  const failed = factCheckOf("lesson", { type: "done", corrections: [], problem: "It is offline" }, same);
+  expect(failed.textContent).toContain("It is offline.");
+  expect(failed.querySelector(".right")).not.toBeNull();
+  expect(failed.querySelectorAll("button").length).toBe(1);
   const unchecked = factCheckOf("lesson", { type: "missing", problem: null }, { ...same, changed: ["a.rs:1"] });
   expect(unchecked.querySelectorAll("button").length).toBe(1);
 });

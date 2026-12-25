@@ -7,7 +7,7 @@ use tutor_core::{Error, Library, Profile, Store};
 
 use crate::app::App;
 
-fn library(app: &App) -> Library {
+pub fn library(app: &App) -> Library {
     Library::new(Store::new(app.state_folder()), app.path("notes"))
 }
 

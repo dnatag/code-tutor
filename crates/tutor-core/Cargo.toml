@@ -12,6 +12,7 @@ publish = false
 agent-client-protocol = { version = "5.10", features = ["process", "unstable_session_fork"] }
 dunce = "1"
 ignore = "0.4"
+percent-encoding = "2"
 regex = "1"
 serde.workspace = true
 serde_json.workspace = true

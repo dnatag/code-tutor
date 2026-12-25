@@ -50,8 +50,10 @@ export class ConversationView {
   async look() {
     const turn = this.refreshes;
     if (this.now.live) return;
-    const { since } = await api.conversation(this.id);
-    if (turn === this.refreshes && JSON.stringify(since) !== JSON.stringify(this.now.since)) await this.refresh();
+    const next = await api.conversation(this.id);
+    // Also the text, because its links follow the code each time it moves.
+    const shown = ({ messages, since }: Conversation) => JSON.stringify([messages, since]);
+    if (turn === this.refreshes && shown(next) !== shown(this.now)) await this.refresh();
   }
 
   grow(text: string, doing: string) {

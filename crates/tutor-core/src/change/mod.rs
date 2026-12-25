@@ -7,11 +7,13 @@ mod find;
 mod freeze;
 mod git;
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 use similar::{ChangeTag, TextDiff};
 use ts_rs::TS;
@@ -174,7 +176,7 @@ impl Project {
     pub(crate) fn has_code(&self, link: &str) -> bool {
         let (path, line) = split_link(link);
         let Ok(line) = line.unwrap_or("1").parse::<usize>() else { return false };
-        let Ok(file) = self.locate_in_change(path) else { return false };
+        let Ok(file) = self.locate_in_change(&decoded(path)) else { return false };
         std::fs::read(file).is_ok_and(|text| (1..=String::from_utf8_lossy(&text).lines().count()).contains(&line))
     }
 
@@ -186,6 +188,11 @@ impl Project {
             return self.locate(&format!("{DETAILS}/old/{path}"));
         }
         self.locate(&path)
+    }
+
+    /// The path of the project file that a link leads to.
+    pub(crate) fn path_in_link(&self, link: &str) -> String {
+        self.path_in_change(&decoded(split_link(link).0))
     }
 
     /// The path of a project file, also for a link to its diff or its old version, which agents sometimes make.
@@ -394,7 +401,7 @@ pub struct ChangeInfo {
 impl ChangeInfo {
     /// `said` is everything the tutor said in the lesson.
     pub(crate) fn new(project: &Project, change: &Change, said: &str) -> Self {
-        let linked: HashSet<String> = links_of(said).map(|link| project.path_in_change(split_link(link).0)).collect();
+        let linked: HashSet<String> = links_of(said).map(|link| project.path_in_link(link)).collect();
         let files = change.files.iter().map(|file| FileInChange {
             path: file.path.clone(),
             moved_from: file.moved_from.clone(),
@@ -422,8 +429,32 @@ impl ChangeInfo {
 
 /// The targets of Markdown links and of the boxes in diagrams.
 pub(crate) fn links_of(text: &str) -> impl Iterator<Item = &str> {
-    let links = text.split("](").skip(1).filter_map(|rest| rest.split(')').next());
+    let links = text.split("](").skip(1).filter_map(target);
     links.chain(text.lines().filter_map(|line| line.trim().strip_prefix("click ")?.split('"').nth(1)))
+}
+
+/// The target of a link, at the start of `rest`. It can have parentheses of its own, such as `app/(shop)/page.tsx`, and
+/// spaces when it stands in `<>`.
+fn target(rest: &str) -> Option<&str> {
+    if let Some(rest) = rest.strip_prefix('<') {
+        return rest.split(['>', '\n']).next();
+    }
+    let mut open = 0;
+    let end = rest.lines().next()?.find(|character| {
+        open += match character {
+            '(' => 1,
+            ')' => -1,
+            _ => 0,
+        };
+        open < 0
+    });
+    end.or_else(|| rest.find(')')).map(|end| &rest[..end])
+}
+
+/// A path without `%20` and the like, as the page reads it.
+fn decoded(path: &str) -> Cow<'_, str> {
+    // A stray % is part of the file name.
+    percent_decode_str(path).decode_utf8().unwrap_or(Cow::Borrowed(path))
 }
 
 /// A path with slashes, without `file://`, `./` or the slash before `C:/`.

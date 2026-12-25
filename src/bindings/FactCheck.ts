@@ -4,4 +4,8 @@ import type { Correction } from "./Correction";
 /**
  * How far the check of a lesson is.
  */
-export type FactCheck = { "type": "missing", problem: string | null, } | { "type": "running" } | { "type": "done", corrections: Array<Correction>, };
+export type FactCheck = { "type": "missing", problem: string | null, } | { "type": "running" } | { "type": "done", corrections: Array<Correction>, 
+/**
+ * Why a later check failed, or why this one isn't saved.
+ */
+problem: string | null, };

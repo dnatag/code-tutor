@@ -103,9 +103,11 @@ export async function refreshFile() {
   if (current !== old || typing || file.lines.join("\n") === old.lines.join("\n")) return;
   const { start, end } = selected ?? { start: 1, end: 1 };
   const now = findAgain(file.lines, { path: old.path, start, end, quote: quoteOf(old, start, end), diff: false, ...surroundings(old.lines, start, end) }) ?? start;
-  const top = code.scrollTop;
+  // What they are reading stays where it is when lines came above it.
+  const heightOf = (line: number) => code.querySelector<HTMLElement>(`.row[data-line="${line}"]`)?.offsetTop ?? 0;
+  const above = heightOf(start) - code.scrollTop;
   await show(file, now, now + end - start, false);
-  code.scrollTop = top;
+  code.scrollTop = heightOf(now) - above;
 }
 
 async function show(file: SourceFile, start: number, end: number, remember = true) {

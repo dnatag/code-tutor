@@ -86,10 +86,13 @@ describe("a course", () => {
     const comeBack = () => browser.execute(() => void dispatchEvent(new Event("focus")));
     writeFileSync(file, `// New\n${before}`);
     await comeBack();
-    await expect($("#talk .checks")).toHaveText(expect.stringContaining("not the lines that this lesson links to"));
+    await expect($("#talk .checks")).toHaveText(expect.stringContaining("no line that this lesson links to"));
     await expect($("#talk .journey a.file")).toHaveText("lib.rs:3"); // The link follows its line.
+    writeFileSync(file, `// New\n// Newer\n${before}`); // Each time that it moves.
+    await comeBack();
+    await expect($("#talk .journey a.file")).toHaveText("lib.rs:4");
     await $("#talk .journey a.file").click();
-    await expect($(".row.marked")).toHaveAttribute("data-line", "3");
+    await expect($(".row.marked")).toHaveAttribute("data-line", "4");
     writeFileSync(file, before.replace("a + b", "a - b"));
     await comeBack();
     await expect($("#talk .check.outdated")).toHaveText(expect.stringContaining("may be out of date"));

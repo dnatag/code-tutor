@@ -17,7 +17,7 @@ use super::{FAILED, STOPPED, Shared, State, Tutor};
 use crate::acp::Agent;
 use crate::answer::Answer;
 use crate::change::links_of;
-use crate::seen::{Seen, Since};
+use crate::seen::{Files, Seen, Since};
 use crate::store::{Saved, Speaker, Talk};
 use crate::{Error, Event, Project, Result, diagram, prompt};
 
@@ -45,6 +45,8 @@ pub enum FactCheck {
     Running,
     Done {
         corrections: Vec<Correction>,
+        /// Why a later check failed, or why this one isn't saved.
+        problem: Option<String>,
     },
 }
 
@@ -65,6 +67,8 @@ pub(super) struct BegunCheck {
     check: Uuid,
     id: String,
     lesson: String,
+    /// Whether the lesson was written just now, so that it is about the code as it is.
+    is_new: bool,
     /// The code behind the lesson when it was written or last checked.
     seen: Option<Seen>,
 }
@@ -74,15 +78,38 @@ struct Current {
     /// With links that lead to where the code is now.
     text: String,
     since: Since,
-    seen: Seen,
+    /// The code that the reviewers get to see.
+    files: Files,
+}
+
+/// A lesson after its check.
+struct Checked {
+    text: String,
+    corrections: Vec<Correction>,
+    /// None for a lesson about a change, whose code never changes.
+    seen: Option<Seen>,
 }
 
 impl BegunCheck {
     fn look(&self, project: &Project) -> Current {
-        let unchanged = || (self.lesson.clone(), Since::default());
-        let (text, since) = self.seen.as_ref().map_or_else(unchanged, |seen| seen.compare(project, &self.lesson));
-        let seen = Seen::now(project, &text, self.seen.as_ref());
-        Current { text, since, seen }
+        let mut files = Files::new(project);
+        let (text, since) = match &self.seen {
+            Some(seen) => seen.compare(&mut files, &self.lesson),
+            None => (self.lesson.clone(), Since::default()),
+        };
+        Current { text, since, files }
+    }
+
+    /// What to remember about the code that a text links to.
+    fn see(&self, project: &Project, files: &mut Files, text: &str) -> Option<Seen> {
+        project.change().is_none().then(|| Seen::now(files, text, self.seen.as_ref()))
+    }
+
+    /// Puts what the reviewers found into the lesson. A correction can lead to code that no link led to before.
+    fn finish(&self, project: &Project, mut current: Current, mut corrections: Vec<Correction>) -> Checked {
+        let text = apply(&current.text, &mut corrections, |link| project.has_code(link));
+        let seen = self.see(project, &mut current.files, &text);
+        Checked { text, corrections, seen }
     }
 }
 
@@ -109,19 +136,27 @@ impl State {
         self.lesson_text(id)?;
         Some(match (self.checks.get(id), &self.talk(id)?.corrections) {
             (Some(Checking::Running { .. }), _) => FactCheck::Running,
-            // Also when it was checked before, because the learner has just asked for it.
-            (Some(Checking::Failed(problem)), _) => FactCheck::Missing { problem: Some(problem.clone()) },
-            (None, Some(corrections)) => FactCheck::Done { corrections: corrections.clone() },
-            (None, None) => FactCheck::Missing { problem: None },
+            (check, corrections) => {
+                let problem = match check {
+                    Some(Checking::Failed(problem)) => Some(problem.clone()),
+                    _ => None,
+                };
+                match corrections {
+                    Some(corrections) => FactCheck::Done { corrections: corrections.clone(), problem },
+                    None => FactCheck::Missing { problem },
+                }
+            }
         })
     }
 
     /// Begins to check a lesson, unless that is done or under way.
     pub fn begin_check(&mut self, id: &str) -> Option<BegunCheck> {
-        if self.talk(id)?.corrections.is_some() {
+        let talk = self.talk(id)?;
+        if talk.corrections.is_some() {
             return None;
         }
-        self.begin_check_again(id)
+        let is_new = talk.messages.len() == 2; // Otherwise this is after a reply, perhaps in an old lesson.
+        Some(BegunCheck { is_new, ..self.begin_check_again(id)? })
     }
 
     /// The same, also for a lesson that was checked before. Only the learner asks for that, because it costs money.
@@ -133,7 +168,7 @@ impl State {
         let lesson = self.lesson_text(id)?.to_owned();
         let check = Uuid::new_v4();
         self.checks.insert(id.to_owned(), Checking::Running { check, session: None, answer: Answer::default() });
-        Some(BegunCheck { check, id: id.to_owned(), lesson, seen })
+        Some(BegunCheck { check, id: id.to_owned(), lesson, is_new: false, seen })
     }
 
     /// Whether this check still counts. It doesn't when the lesson is being written again or the project is closed.
@@ -170,25 +205,18 @@ impl State {
             .collect()
     }
 
-    fn end_check(
-        &mut self,
-        BegunCheck { id, lesson, .. }: &BegunCheck,
-        current: Current,
-        checked: std::result::Result<Vec<Correction>, String>,
-        project: &Project,
-    ) {
+    fn end_check(&mut self, BegunCheck { id, lesson, .. }: &BegunCheck, checked: std::result::Result<Checked, String>) {
         self.checks.remove(id);
         if self.lesson_text(id) != Some(lesson) {
             return; // It was replaced, which should have ended the check.
         }
-        let mut corrections = match checked {
-            Ok(corrections) => corrections,
+        let Checked { text, mut corrections, seen } = match checked {
+            Ok(checked) => checked,
             Err(problem) => {
                 self.checks.insert(id.to_owned(), Checking::Failed(problem));
                 return;
             }
         };
-        let text = apply(&current.text, &mut corrections, |link| project.has_code(link));
         if let Some(planned) = self.saved.course.iter_mut().find(|planned| planned.id == *id) {
             let old = planned.title.clone();
             for correction in corrections.iter().filter(|correction| correction.applied) {
@@ -211,6 +239,7 @@ impl State {
                 }
             }
         }
+        let earlier_untold = self.talk(id).is_some_and(|talk| talk.untold);
         if corrections.iter().any(|correction| correction.applied) {
             // Also the sessions about some lines, which know the lesson from before.
             let knows = |talk: &Talk| {
@@ -223,12 +252,11 @@ impl State {
             }
         }
         if let Some(talk) = self.talk_mut(id) {
-            if talk.untold {
+            if earlier_untold {
                 // The session hasn't heard about the earlier ones either.
                 corrections.splice(0..0, talk.corrections.take().unwrap_or_default());
             }
-            // A correction can lead to code that no link led to before.
-            talk.seen = Some(current.seen.with_links_of(project, &text));
+            talk.seen = seen;
             talk.messages[1].text = text;
             talk.corrections = Some(corrections);
         }
@@ -253,25 +281,31 @@ impl Shared {
         let shared = Arc::clone(self);
         tokio::spawn(async move {
             (shared.on_event)(Event::Changed { talk: begun.id.clone() });
-            let current = begun.look(&shared.project);
-            {
-                let mut state = shared.state();
-                if !state.is_under_way(&begun) {
-                    return;
+            let mut current = begun.look(&shared.project);
+            if begun.is_new {
+                // Before the check, because that takes a while, and it can fail. Not for an old lesson: its code may
+                // have changed already, and only a check can tell.
+                let seen = begun.see(&shared.project, &mut current.files, &current.text);
+                {
+                    let mut state = shared.state();
+                    if !state.is_under_way(&begun) {
+                        return;
+                    }
+                    if let Some(talk) = state.talk_mut(&begun.id) {
+                        talk.seen = seen;
+                    }
                 }
-                if let Some(talk) = state.talk_mut(&begun.id).filter(|_| begun.seen.is_none()) {
-                    // Before the check, because that takes a while, and it can fail.
-                    talk.seen = Some(current.seen.clone());
-                }
+                shared.save().await.ok(); // The check ends with another one, which says what is wrong.
             }
             let checked = shared.check(&begun, &current).await;
+            let checked = checked.map(|corrections| begun.finish(&shared.project, current, corrections));
             // The next lesson builds on this one, so it waited. Under the same lock, as at the end of a turn.
             let (next, lesson) = {
                 let mut state = shared.state();
                 if !state.is_under_way(&begun) {
                     return;
                 }
-                state.end_check(&begun, current, checked, &shared.project);
+                state.end_check(&begun, checked);
                 (state.begin_ahead(), state.lesson_text(&begun.id).map(str::to_owned))
             };
             shared.launch_ahead(next);
@@ -279,9 +313,6 @@ impl Shared {
                 let mut state = shared.state();
                 // Unless the lesson is being written or checked again meanwhile.
                 if state.lesson_text(&begun.id) == lesson.as_deref() && !state.is_checking(&begun.id) {
-                    if let Some(talk) = state.talk_mut(&begun.id) {
-                        talk.corrections = None; // It can be done again.
-                    }
                     state.checks.insert(begun.id.clone(), Checking::Failed(error.to_string()));
                 }
             }

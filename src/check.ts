@@ -19,7 +19,7 @@ export function newsOf(since: Since | null): { text: string; outdated: boolean }
   ].filter(Boolean);
   if (parts.length) return { text: `This lesson may be out of date. ${parts.join(" ")}`, outdated: true };
   return elsewhere.length
-    ? { text: `Since then, ${list(elsewhere.map(nameOf))} changed, but not the lines that this lesson links to.`, outdated: false }
+    ? { text: `Since then, ${list(elsewhere.map(nameOf))} changed, but no line that this lesson links to.`, outdated: false }
     : null;
 }
 
@@ -42,7 +42,7 @@ export function factCheckOf(lesson: string, check: FactCheck, since: Since | nul
     return row;
   }
   const news = newsOf(since);
-  const result = resultOf(lesson, check, news?.outdated ?? false);
+  const result = resultOf(lesson, check, news);
   if (!news) return result;
   const all = make("div", "checks");
   const row = make("div", `check ${news.outdated ? "outdated" : ""}`);
@@ -53,14 +53,24 @@ export function factCheckOf(lesson: string, check: FactCheck, since: Since | nul
   return all;
 }
 
-function resultOf(lesson: string, check: Exclude<FactCheck, { type: "running" }>, outdated: boolean): HTMLElement {
+function resultOf(lesson: string, check: Exclude<FactCheck, { type: "running" }>, news: ReturnType<typeof newsOf>): HTMLElement {
   if (check.type === "missing") {
     const row = make("div", "check");
     const text = check.problem ? `The facts weren’t checked. ${check.problem}.` : "The facts weren’t checked.";
     row.append(make("span", "", text), checker(lesson, "Check the facts"));
     return row;
   }
-  const { corrections } = check;
+  const { corrections, problem } = check;
+  if (problem) {
+    const both = make("div", "checks");
+    const row = make("div", "check");
+    row.append(make("span", "", `The last check went wrong. ${problem}.`));
+    // With changed code, there is a button already.
+    if (!news) row.append(checker(lesson, "Check again"));
+    both.append(row, resultOf(lesson, { ...check, problem: null }, news));
+    return both;
+  }
+  const outdated = news?.outdated ?? false;
   const checked = outdated ? "Checked against the code as it was" : "Checked against the code";
   if (!corrections.length) {
     // Green means that it is right, and nobody knows that now.
