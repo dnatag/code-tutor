@@ -149,8 +149,11 @@ describe("a course", () => {
     await $("#talk .working a").click();
     await expect($(".row.marked")).toHaveAttribute("data-line", "2");
     await expect($("#talk .working small")).toBeDisplayed({ wait: 15_000 }); // Only a long wait has a clock.
-    const turns = () => document.getAnimations().some((it) => it instanceof CSSAnimation && it.animationName === "turn");
-    expect(await browser.execute(turns)).toBe(true);
+    const [turns, still] = await browser.execute(() => [
+      document.getAnimations().some((it) => it instanceof CSSAnimation && it.animationName === "turn"),
+      matchMedia("(prefers-reduced-motion: reduce)").matches,
+    ]);
+    expect(turns).toBe(!still); // Some computers ask for no motion, such as those that run the checks on GitHub.
     await browser.saveScreenshot("e2e/output/waiting.png");
     await lookAt("waiting");
     await browser.setWindowSize(760, 600);
