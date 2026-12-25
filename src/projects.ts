@@ -1,17 +1,17 @@
 // The page with every course, and the way from one project to another.
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, type Course } from "./api";
+import { api, type Course, type Language } from "./api";
 import { ago } from "./change";
 import { $, make, report } from "./dom";
 import { pick } from "./picker";
-import { connectLearner } from "./settings";
+import { changeLanguage, connectLearner } from "./settings";
+import { fillLanguages, t } from "./text";
 
 const FOLDER = "";
 const COURSES = " ";
-const FIRST_LOOK = "A first look at the project";
 
 let courses: Course[] = [];
-let kind: Kind = "All";
+let kind: Kind = "all";
 
 /** Does something that opens or closes a project. The page then starts clean. */
 async function leaveFor(change: Promise<void>) {
@@ -27,12 +27,12 @@ const use = (path: string) => leaveFor(api.openProject(path));
 const askForFolder = (title: string) => open({ directory: true, title });
 
 async function chooseFolder() {
-  const path = await askForFolder("Choose a project");
+  const path = await askForFolder(t.chooseProject);
   if (path) await use(path);
 }
 
 async function findAgain({ name, root }: Course) {
-  const path = await askForFolder(`Where is ${name} now?`);
+  const path = await askForFolder(t.whereIsNow(name));
   if (!path) return;
   await leaveFor(api.moveCourse(root, path));
   await reload(); // It may have moved although it couldn't be opened.
@@ -41,9 +41,9 @@ async function findAgain({ name, root }: Course) {
 export const isFinished = ({ lessons }: Course) => lessons.length > 0 && lessons.every(({ done }) => done);
 
 const kinds = {
-  All: () => true,
-  "In progress": (course: Course) => !isFinished(course),
-  Finished: isFinished,
+  all: () => true,
+  open: (course: Course) => !isFinished(course),
+  finished: isFinished,
 };
 type Kind = keyof typeof kinds;
 
@@ -55,11 +55,11 @@ export function placeIn({ lessons, reading }: Course): number {
 /** Where the learner is, in a few words. */
 export function stateOf(course: Course): string {
   const { lessons, missing } = course;
-  if (missing) return "Folder not found. Choose where it is now.";
-  if (!lessons.length) return "Not started";
-  if (isFinished(course)) return `Finished, ${lessons.length === 1 ? "1 lesson" : `${lessons.length} lessons`}`;
+  if (missing) return t.folderMissing;
+  if (!lessons.length) return t.notStarted;
+  if (isFinished(course)) return t.finishedLessons(lessons.length);
   const at = placeIn(course);
-  return `Lesson ${at + 1}: ${lessons[at]!.title || FIRST_LOOK}`;
+  return t.lessonTitle(at + 1, lessons[at]!.title || t.firstLook);
 }
 
 /** The courses that have every word in their name, folder or lessons. */
@@ -88,7 +88,7 @@ function rowOf(course: Course) {
   state.append(make("span", "", stateOf(course)), steps);
   const remove = make("button", "quiet icon");
   remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M19 6l-1 14H6L5 6M8 6V4h8v2M10 11v5M14 11v5" /></svg>';
-  remove.title = `Remove the course on ${course.name}`;
+  remove.title = t.removeCourseOn(course.name);
   remove.setAttribute("aria-label", remove.title);
   remove.onclick = () => askToRemove(course);
   row.append(name, state, make("time", "", ago(course.used_at)), remove);
@@ -100,13 +100,13 @@ function drawLatest(course: Course | undefined) {
   if (!course) return;
   const at = placeIn(course);
   const lesson = course.lessons[at]!;
-  $("latest-where").textContent = `${course.name}, lesson ${at + 1} of ${course.lessons.length}`;
-  $("latest-title").textContent = lesson.title || FIRST_LOOK;
+  $("latest-where").textContent = t.lessonIn(course.name, at + 1, course.lessons.length);
+  $("latest-title").textContent = lesson.title || t.firstLook;
   $("latest-why").textContent = lesson.why;
-  $("continue").textContent = `Continue lesson ${at + 1}`;
+  $("continue").textContent = t.continueLesson(at + 1);
   $("continue").onclick = () => use(course.root);
   const progress = progressOf(course);
-  $("latest-lessons").replaceChildren(...course.lessons.map(({ title }, index) => make("li", progress[index], title || FIRST_LOOK)));
+  $("latest-lessons").replaceChildren(...course.lessons.map(({ title }, index) => make("li", progress[index], title || t.firstLook)));
 }
 
 function draw() {
@@ -115,14 +115,14 @@ function draw() {
   $("first-time").hidden = some;
   $("shelf").classList.toggle("empty", !some);
   $("courses").hidden = !some;
-  $("home-title").textContent = some ? "Your courses" : "Learn a codebase";
+  $("home-title").textContent = some ? t.yourCourses : t.learnCodebase;
   $("open-folder").classList.toggle("primary", !some);
   const shown = matching(courses, text).filter(kinds[kind]);
   const started = courses.find((course) => !course.missing && course.lessons.length > 0 && !isFinished(course));
-  drawLatest(text.trim() || kind !== "All" ? undefined : started);
+  drawLatest(text.trim() || kind !== "all" ? undefined : started);
   $("kinds").replaceChildren(
     ...(Object.keys(kinds) as Kind[]).map((name) => {
-      const button = make("button", "quiet", `${name} ${courses.filter(kinds[name]).length}`);
+      const button = make("button", "quiet", `${t.courseKinds[name]} ${courses.filter(kinds[name]).length}`);
       button.setAttribute("aria-pressed", String(name === kind));
       button.onclick = () => {
         kind = name;
@@ -148,7 +148,7 @@ const removed: Course[] = [];
 function drawUndo() {
   const last = removed.at(-1);
   $("undo").hidden = !last;
-  if (last) $("undo").querySelector("span")!.textContent = `Removed ${last.name}`;
+  if (last) $("undo").querySelector("span")!.textContent = t.removed(last.name);
 }
 
 async function undo() {
@@ -168,7 +168,7 @@ async function undo() {
 
 function askToRemove(course: Course) {
   const dialog = $<HTMLDialogElement>("removing");
-  $("removing-title").textContent = `Remove the course on ${course.name}?`;
+  $("removing-title").textContent = t.removeCourseOnAsk(course.name);
   $("keep-course").onclick = () => dialog.close();
   $("remove-course").onclick = async () => {
     dialog.close();
@@ -188,6 +188,9 @@ export async function showHome() {
   $("home").hidden = false;
   $("open-folder").onclick = () => chooseFolder().catch(report);
   $("find-course").oninput = draw;
+  const menu = $<HTMLSelectElement>("home-language");
+  fillLanguages(menu);
+  menu.onchange = () => changeLanguage(menu.value as Language).catch(report);
   $("undo").querySelector("button")!.onclick = () => undo().catch(report);
   await reload();
   const button = $<HTMLButtonElement>("home-background");
@@ -195,8 +198,9 @@ export async function showHome() {
   let profile = await api.profile();
   button.disabled = false;
   const drawProfile = () => {
-    const known = profile.skills.filter(({ level }) => level === "well").map(({ name }) => name).join(", ") || profile.about;
-    button.textContent = known ? `You know: ${known}` : "What do you know well?";
+    const known = profile.skills.filter(({ level }) => level === "well").map(({ name }) => name);
+    const what = known.length ? t.list(known) : profile.about;
+    button.textContent = what ? t.youKnow(what) : t.whatDoYouKnowWell;
   };
   drawProfile();
   connectLearner(button, async () => ({ profile, stack: [], ideas: [], project: null, aim: null }), async (said) => {
@@ -212,10 +216,10 @@ export function connectSwitcher(name: string) {
   const load = async () => {
     const here = (await api.courses()).filter(({ missing }) => !missing);
     const choices = here.map(({ name, root }) => ({ value: root, name: `${name} — ${root}` }));
-    return { current: null, choices: [...choices, { value: COURSES, name: "All courses" }, { value: FOLDER, name: "Open a folder…" }] };
+    return { current: null, choices: [...choices, { value: COURSES, name: t.allCourses }, { value: FOLDER, name: t.openFolder }] };
   };
   button.onclick = () =>
-    pick(button, "Switch project", load, (path) => {
+    pick(button, t.switchProject, load, (path) => {
       if (path === COURSES) void leaveFor(api.closeProject());
       else if (path === FOLDER) chooseFolder().catch(report);
       else void use(path);

@@ -2,25 +2,20 @@
 import { api, type FactCheck, type Since } from "./api";
 import { make, report } from "./dom";
 import { placeOf } from "./links";
+import { explain, t } from "./text";
 
 const nameOf = (path: string) => path.split(/[\\/]/).at(-1)!;
-const list = (names: string[]) =>
-  names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} other files` : names.join(names.length === 2 ? " and " : ", ");
 const fileOf = (link: string) => nameOf(placeOf(link)?.path ?? link);
-const filesOf = (links: string[]) => list([...new Set(links.map(fileOf))]);
+const filesOf = (links: string[]) => [...new Set(links.map(fileOf))];
 
 /** What the learner should know about the code behind a lesson. Null when none of its files has changed. */
 export function newsOf(since: Since | null): { text: string; outdated: boolean } | null {
   // It was written before the app kept what the code was like.
-  if (!since) return { text: "The app doesn’t know whether the code has changed since this lesson was written.", outdated: false };
+  if (!since) return { text: t.sinceUnknown, outdated: false };
   const { changed, gone, elsewhere } = since;
-  const parts = [
-    changed.length ? `The code it links to in ${filesOf(changed)} has changed since.` : "",
-    gone.length ? `${filesOf(gone)} ${new Set(gone.map(fileOf)).size === 1 ? "is" : "are"} gone.` : "",
-  ].filter(Boolean);
-  if (parts.length) return { text: `This lesson may be out of date. ${parts.join(" ")}`, outdated: true };
+  if (changed.length || gone.length) return { text: t.outdated(filesOf(changed), filesOf(gone)), outdated: true };
   return elsewhere.length
-    ? { text: `Since then, ${list(elsewhere.map(nameOf))} changed, but it seems that no code changed that this lesson links to.`, outdated: false }
+    ? { text: t.changedElsewhere(elsewhere.map(nameOf)), outdated: false }
     : null;
 }
 
@@ -39,7 +34,7 @@ function checker(lesson: string, name: string, look = "quiet") {
 export function factCheckOf(lesson: string, check: FactCheck, since: Since | null): HTMLElement {
   if (check.type === "running") {
     const row = make("div", "check working");
-    row.append(make("span", "", "Checking the facts against the code"));
+    row.append(make("span", "", t.checkingFacts));
     return row;
   }
   const news = newsOf(since);
@@ -49,7 +44,7 @@ export function factCheckOf(lesson: string, check: FactCheck, since: Since | nul
   const row = make("div", `check ${news.outdated ? "outdated" : ""}`);
   row.append(make("span", "", news.text));
   // An unchecked lesson has a button already.
-  if (check.type === "done") row.append(checker(lesson, "Check again", news.outdated ? "" : "quiet"));
+  if (check.type === "done") row.append(checker(lesson, t.checkAgain, news.outdated ? "" : "quiet"));
   all.append(...(news.outdated ? [row, result] : [result, row]));
   return all;
 }
@@ -57,22 +52,22 @@ export function factCheckOf(lesson: string, check: FactCheck, since: Since | nul
 function resultOf(lesson: string, check: Exclude<FactCheck, { type: "running" }>, news: ReturnType<typeof newsOf>): HTMLElement {
   if (check.type === "missing") {
     const row = make("div", "check");
-    const text = check.problem ? `The facts weren’t checked. ${check.problem}.` : "The facts weren’t checked.";
-    row.append(make("span", "", text), checker(lesson, "Check the facts"));
+    const text = check.problem ? t.notCheckedBecause(explain(check.problem)) : t.notChecked;
+    row.append(make("span", "", text), checker(lesson, t.checkFacts));
     return row;
   }
   const { corrections, problem } = check;
   if (problem) {
     const both = make("div", "checks");
     const row = make("div", "check");
-    row.append(make("span", "", `The last check went wrong. ${problem}.`));
+    row.append(make("span", "", t.lastCheckFailed(explain(problem))));
     // With changed code, there is a button already.
-    if (!news) row.append(checker(lesson, "Check again"));
+    if (!news) row.append(checker(lesson, t.checkAgain));
     both.append(row, resultOf(lesson, { ...check, problem: null }, news));
     return both;
   }
   const outdated = news?.outdated ?? false;
-  const checked = outdated ? "Checked against the code as it was" : "Checked against the code";
+  const checked = outdated ? t.checkedAsItWas : t.checked;
   if (!corrections.length) {
     // Green means that it is right, and nobody knows that now.
     if (outdated) return make("div", "check", checked);
@@ -82,13 +77,12 @@ function resultOf(lesson: string, check: Exclude<FactCheck, { type: "running" }>
     return right;
   }
   const all = make("details", "check");
-  const many = corrections.length === 1 ? "1 correction" : `${corrections.length} corrections`;
-  all.append(make("summary", "", `${checked}, with ${many}`));
+  all.append(make("summary", "", t.withCorrections(checked, corrections.length)));
   const list = make("ul");
   for (const { says, because, instead, applied } of corrections) {
     const item = make("li");
     item.append(make("del", "", says), make("ins", "", instead), make("p", "", because));
-    if (!applied) item.append(make("p", "unapplied", "This one couldn’t be put into the lesson, so the lesson still has the old words."));
+    if (!applied) item.append(make("p", "unapplied", t.notApplied));
     list.append(item);
   }
   all.append(list);
@@ -101,8 +95,8 @@ function resultOf(lesson: string, check: Exclude<FactCheck, { type: "running" }>
 export function markOutdated(lesson: HTMLElement, since: Since | null) {
   const key = (link: string) => JSON.stringify(placeOf(link));
   const marks = [
-    [since?.gone, "This file is gone"],
-    [since?.changed, "This code has changed since the lesson was written or checked"],
+    [since?.gone, t.fileGone],
+    [since?.changed, t.linkOutdated],
   ] as const;
   for (const [links, title] of marks) {
     const those = new Set(links?.map(key));

@@ -13,7 +13,7 @@ use tokio::time::timeout;
 use ts_rs::TS;
 use uuid::Uuid;
 
-use super::{FAILED, STOPPED, Shared, State, Tutor};
+use super::{Shared, State, Tutor};
 use crate::acp::Agent;
 use crate::answer::Answer;
 use crate::change::links_of;
@@ -40,13 +40,13 @@ pub struct Correction {
 pub enum FactCheck {
     /// Not checked, and why if that failed.
     Missing {
-        problem: Option<String>,
+        problem: Option<Error>,
     },
     Running,
     Done {
         corrections: Vec<Correction>,
         /// Why a later check failed, or why this one isn't saved.
-        problem: Option<String>,
+        problem: Option<Error>,
     },
 }
 
@@ -59,7 +59,7 @@ pub(super) enum Checking {
         session: Option<String>,
         answer: Answer,
     },
-    Failed(String),
+    Failed(Error),
 }
 
 /// A check that has begun, and what it is about.
@@ -121,6 +121,10 @@ impl BegunCheck {
     }
 }
 
+/// How a message ended when its answer wasn't complete, before [`crate::store::Note`].
+const STOPPED: &str = "*Stopped.*";
+const FAILED: &str = "**That didn't work.**";
+
 /// How long a reviewer may take. The next lesson waits for it.
 const LIMIT: Duration = Duration::from_secs(10 * 60);
 
@@ -131,7 +135,8 @@ impl State {
             return None;
         }
         let lesson = self.talk(id)?.messages.get(1).filter(|message| message.from == Speaker::Tutor)?;
-        let complete = !lesson.text.contains(FAILED) && !lesson.text.ends_with(STOPPED);
+        // Older versions wrote it into the text.
+        let complete = lesson.note.is_none() && !lesson.text.contains(FAILED) && !lesson.text.ends_with(STOPPED);
         complete.then_some(lesson.text.as_str())
     }
 
@@ -213,7 +218,7 @@ impl State {
             .collect()
     }
 
-    fn end_check(&mut self, BegunCheck { id, lesson, .. }: &BegunCheck, checked: std::result::Result<Checked, String>) {
+    fn end_check(&mut self, BegunCheck { id, lesson, .. }: &BegunCheck, checked: Result<Checked>) {
         self.checks.remove(id);
         if self.lesson_text(id) != Some(lesson) {
             return; // It was replaced, which should have ended the check.
@@ -322,7 +327,7 @@ impl Shared {
                 let mut state = shared.state();
                 // Unless the lesson is being written or checked again meanwhile.
                 if state.lesson_text(&begun.id) == lesson.as_deref() && !state.is_checking(&begun.id) {
-                    state.checks.insert(begun.id.clone(), Checking::Failed(error.to_string()));
+                    state.checks.insert(begun.id.clone(), Checking::Failed(error));
                 }
             }
             (shared.on_event)(Event::Changed { talk: begun.id });
@@ -330,16 +335,15 @@ impl Shared {
         });
     }
 
-    /// The error is for the learner.
-    async fn check(
-        self: &Arc<Self>,
-        begun: &BegunCheck,
-        current: &Current,
-    ) -> std::result::Result<Vec<Correction>, String> {
+    async fn check(self: &Arc<Self>, begun: &BegunCheck, current: &Current) -> Result<Vec<Correction>> {
         let lesson = &current.text;
         let change = self.project.change().is_some();
-        let request =
-            prompt::check(self.project.root(), change, &self.state().learner(), lesson, current.since.as_ref());
+        let (learner, language) = {
+            let state = self.state();
+            (state.learner(), state.saved.language)
+        };
+        let since = current.since.as_ref();
+        let request = prompt::check(self.project.root(), change, &learner, language, lesson, since);
         let mut found = self.ask_reviewer(begun, request, read).await?;
         if !found.is_empty() {
             // Reviewers misread code too, and a false correction is worse than none. So another one, who
@@ -361,7 +365,7 @@ impl Shared {
         begun: &BegunCheck,
         request: String,
         read: impl Fn(&str) -> Option<T>,
-    ) -> std::result::Result<T, String> {
+    ) -> Result<T> {
         let said = async {
             let agent = self.current_agent().await?;
             let made = agent.create().await?;
@@ -389,7 +393,7 @@ impl Shared {
             }
             let mut state = self.state();
             state.open.remove(&session);
-            let ended = ended.map_err(|_| Error::AgentTimeout { name: agent.kind().name.clone() })??;
+            let ended = ended.map_err(|_| Error::AgentTimeout(agent.kind().name.clone()))??;
             if !state.is_under_way(begun) {
                 return Ok(None);
             }
@@ -398,14 +402,20 @@ impl Shared {
                 _ => None,
             })
         };
-        let said = said.await.map_err(|error| error.to_string())?;
-        said.as_deref().and_then(read).ok_or_else(|| "The agent didn't finish the check".to_owned())
+        said.await?.as_deref().and_then(read).ok_or(Error::CheckUnfinished)
     }
 }
 
 const SAYS: &str = "SAYS:";
 const BECAUSE: &str = "WRONG BECAUSE:";
 const INSTEAD: &str = "INSTEAD:";
+
+/// What stands after a marker. Agents that write Chinese may use its wide colon.
+fn after_marker<'a>(line: &'a str, marker: &str) -> Option<&'a str> {
+    let rest = line.strip_prefix(marker.trim_end_matches(':'))?;
+    let rest = rest.strip_prefix(':').or_else(|| rest.strip_prefix('：'))?;
+    Some(rest.trim_start_matches("**"))
+}
 
 /// Reads what the checker found. None when it says neither that something is wrong nor that all is right.
 fn read(answer: &str) -> Option<Vec<Correction>> {
@@ -417,7 +427,7 @@ fn read(answer: &str) -> Option<Vec<Correction>> {
         let marker = [SAYS, BECAUSE, INSTEAD]
             .iter()
             .enumerate()
-            .find_map(|(index, marker)| Some((index, plain.strip_prefix(marker)?.trim_start_matches("**"))));
+            .find_map(|(index, marker)| Some((index, after_marker(plain, marker)?)));
         let line = match marker {
             Some((index, rest)) => {
                 if index == 0 {
@@ -439,7 +449,7 @@ fn read(answer: &str) -> Option<Vec<Correction>> {
         }
     }
     if found.is_empty() {
-        let line = |line: &str| line.trim_end_matches(['*', '.', ' ']).to_lowercase();
+        let line = |line: &str| line.trim_end_matches(['*', '.', '。', '！', ' ']).to_lowercase();
         let all_right =
             answer.lines().map(line).any(|line| line.ends_with("all right") && !line.ends_with("not all right"));
         return all_right.then(Vec::new);
@@ -515,6 +525,13 @@ mod tests {
         assert_eq!(read("SAYS: a\nWRONG BECAUSE: b"), None, "nothing to put there");
         let found = read("SAYS: a\nWRONG BECAUSE: b\nINSTEAD: c\n\nI read every file.").unwrap();
         assert_eq!(found[0].instead, "c");
+    }
+
+    #[test]
+    fn reads_chinese_corrections() {
+        let mut found =
+            read("SAYS: 点**保存**。\nWRONG BECAUSE: 按钮上写的是“记一笔”。\nINSTEAD: 点**记一笔**。").unwrap();
+        assert_eq!(apply("先填金额，点**保存**。", &mut found, |_| true), "先填金额，点**记一笔**。");
     }
 
     #[test]

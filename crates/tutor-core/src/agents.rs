@@ -127,7 +127,7 @@ impl AgentConfig {
         let text = match tokio::fs::read_to_string(file).await {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Self::default()),
-            Err(error) => return Err(Error::io(format!("read {}", file.display()))(error)),
+            Err(error) => return Err(Error::unreadable(file.display().to_string())(error)),
         };
         Self::parse(&text).map_err(|reason| Error::BrokenAgents { path: file.display().to_string(), reason })
     }

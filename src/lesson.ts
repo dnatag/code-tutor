@@ -2,18 +2,25 @@
 // way stays as it is.
 import { make } from "./dom";
 import { drawJourney } from "./journey";
+import { languages, t } from "./text";
+
+/** `Lesson 2:` in any language, because a course can be in another one than the page. */
+const NUMBER = new RegExp(
+  `^\\s*(?:${Object.values(languages).map(({ lessonNumber }) => lessonNumber(1).replace("1", "\\d+").replaceAll(" ", "\\s*")).join("|")})\\s*[:：.–—-]\\s*`,
+  "i",
+);
 
 export function layOut(lesson: HTMLElement, why: string, check: HTMLElement | null) {
   const title = lesson.querySelector("h1");
   if (title) {
     const first = title.firstChild;
     // The bar above says which lesson it is.
-    if (first instanceof Text) first.data = first.data.replace(/^\s*Lesson \d+\s*[:.–—-]\s*/i, "");
-    if (why) title.after(make("p", "why", `Why this lesson: ${why}`));
+    if (first instanceof Text) first.data = first.data.replace(NUMBER, "");
+    if (why) title.after(make("p", "why", t.whyThisLesson(why)));
   }
   if (check) (title ? (lesson.querySelector(".why") ?? title) : lesson.lastElementChild)?.after(check);
-  labelled(lesson, "in one sentence")?.classList.add("lead");
-  const remember = labelled(lesson, "the part to remember");
+  labelled(lesson, "lead")?.classList.add("lead");
+  const remember = labelled(lesson, "remember");
   if (remember) {
     const box = make("div", "remember");
     const parts: Element[] = [remember];
@@ -22,6 +29,7 @@ export function layOut(lesson: HTMLElement, why: string, check: HTMLElement | nu
     remember.before(box);
     box.append(...parts);
   }
+  for (const part of lesson.children) part.classList.toggle("later", isLater(part));
   drawJourney(lesson);
 }
 
@@ -30,14 +38,19 @@ function labelOf(part: Element): string | null {
   const first = part.localName === "p" ? [...part.childNodes].find((node) => node.textContent?.trim()) : null;
   if (!(first instanceof HTMLElement) || first.localName !== "strong") return null;
   const text = first.textContent.trim();
-  const colon = text.endsWith(":") || first.nextSibling?.textContent?.trimStart().startsWith(":");
-  return colon ? text.replace(/:$/, "").toLowerCase() : null;
+  const colon = /[:：]$/.test(text) || /^\s*[:：]/.test(first.nextSibling?.textContent ?? "");
+  return colon ? text.replace(/\s*[:：]$/, "").toLowerCase() : null;
 }
 
-const labelled = (lesson: Element, label: string) => [...lesson.children].find((part) => labelOf(part) === label);
+function labelled(lesson: Element, part: "lead" | "remember") {
+  const labels = Object.values(languages).map(({ lessonParts }) => lessonParts[part]);
+  return [...lesson.children].find((one) => labels.includes(labelOf(one) ?? ""));
+}
 
-/** Also what the lesson leaves for later, which stands in italics on its own. */
+/** What the lesson leaves for later stands in italics on its own. */
+const isLater = (part: Element) => part.localName === "p" && part.childNodes.length === 1 && part.firstElementChild?.localName === "em";
+
 const beginsPart = (part: Element) =>
   labelOf(part) !== null ||
   /^(h[1-6]|hr|ol)$/.test(part.localName) ||
-  (part.localName === "p" && part.childNodes.length === 1 && part.firstElementChild?.localName === "em");
+  isLater(part);

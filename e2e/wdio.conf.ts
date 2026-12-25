@@ -47,12 +47,13 @@ export const config: WebdriverIO.Config = {
           CODE_TUTOR_AGENT: built("scripted-agent"),
           CODE_TUTOR_STATE: join(run, "state"),
           CODE_TUTOR_NOTES: join(run, "notes"),
+          CODE_TUTOR_LANGUAGE: "en", // Whatever the computer is set to.
         },
       },
     ],
   ],
   // In this order: the second one continues the course that the first one started.
-  capabilities: [app("course", join(run, "shop")), app("home"), app("change", join(run, "till"))],
+  capabilities: [app("course", join(run, "shop")), app("home"), app("change", join(run, "till")), app("language")],
   logLevel: "error",
   outputDir: join(output, "logs"),
   waitforTimeout: 15_000,

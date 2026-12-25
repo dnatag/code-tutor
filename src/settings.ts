@@ -1,9 +1,10 @@
 // What the learner can choose: who answers, what they know, and how the page is divided.
-import { api, type Overview } from "./api";
+import { api, type Language, type Overview } from "./api";
 import { reloadCourse } from "./course";
 import { $, report } from "./dom";
 import { connectAssistants, nameOf } from "./assistants";
 import { LearnerForm, type About } from "./learner";
+import { explain, fillLanguages, language } from "./text";
 
 let overview: Overview;
 
@@ -40,6 +41,12 @@ export function connectSettings(project: Overview) {
   connectLayout();
 }
 
+/** Loads the page again, because everything on it is in the old language. */
+export async function changeLanguage(chosen: Language) {
+  await api.useLanguage(chosen);
+  location.reload();
+}
+
 /** Lets a button open what the app knows about the learner, to change it. */
 export function connectLearner(
   button: HTMLElement,
@@ -47,17 +54,20 @@ export function connectLearner(
   save: (said: ReturnType<LearnerForm["read"]>) => Promise<void>,
 ) {
   const dialog = $<HTMLDialogElement>("about");
+  const menu = $("about-language").querySelector("select")!;
   const problem = $("about-problem"); // In the dialog, which covers the usual place for problems.
   button.onclick = async () => {
     try {
       const form = new LearnerForm($("known"), await load(), true);
+      fillLanguages(menu);
       $<HTMLFormElement>("change").onsubmit = async (event) => {
         event.preventDefault();
         try {
           await save(form.read());
+          if (menu.value !== language) await changeLanguage(menu.value as Language);
           dialog.close();
         } catch (error) {
-          problem.textContent = String(error); // The dialog stays open, so that nothing they wrote is lost.
+          problem.textContent = explain(error); // The dialog stays open, so that nothing they wrote is lost.
         }
       };
       problem.textContent = "";

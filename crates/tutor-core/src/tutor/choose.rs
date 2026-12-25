@@ -9,7 +9,7 @@ use super::ahead::{Begun, SEARCH};
 use super::{State, Tutor};
 use crate::course::{Offer, Planned, Refusal};
 use crate::store::Talk;
-use crate::{Error, Result, prompt};
+use crate::{Error, Message, Result, Speaker, prompt};
 
 /// Whether the agent is looking for more lessons.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -21,7 +21,7 @@ pub enum Search {
     /// The last one found no lesson.
     Nothing,
     /// The last one didn't work, for this reason.
-    Failed(String),
+    Failed(Error),
 }
 
 impl State {
@@ -79,7 +79,7 @@ impl State {
             return Err(Error::StillAnswering);
         }
         self.saved.talks.push(Talk { id: SEARCH.to_owned(), ..Talk::default() });
-        self.begin(SEARCH, String::new())?;
+        self.begin(SEARCH, Message::new(Speaker::You, ""))?;
         self.search = Search::Idle;
         Ok(Begun { id: SEARCH.to_owned(), prompt: prompt::search(&self.saved.course, &self.saved.offers, wish) })
     }

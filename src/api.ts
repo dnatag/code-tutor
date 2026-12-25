@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Aim } from "./bindings/Aim";
 import type { Angle } from "./bindings/Angle";
+import type { Language } from "./bindings/Language";
 import type { Idea } from "./bindings/Idea";
 import type { Offer } from "./bindings/Offer";
 import type { Refusal } from "./bindings/Refusal";
@@ -37,11 +38,15 @@ import type { SourceFile } from "./bindings/SourceFile";
 import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
-export type { Aim, Angle, Idea, Offer, Refusal, Familiarity, Level, Profile, Skill, Technology };
+export type { Language, Aim, Angle, Idea, Offer, Refusal, Familiarity, Level, Profile, Skill, Technology };
 export type { AgentOptions, ChangeInfo, ChangeLesson, Diagram, FactCheck, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Since, Source };
 export type { Conversation, Course, Definition, Lesson, Lines, Overview, Progress, Question, SourceFile, Thread };
 
 export const api = {
+  /** The language of the app. */
+  language: () => invoke<Language>("language"),
+  /** Changes it, also for new courses. */
+  useLanguage: (language: Language) => invoke<void>("use_language", { language }),
   /** The open project, or null when there is none. */
   overview: () => invoke<Overview | null>("overview"),
   /** Every course on this computer, last used first. */

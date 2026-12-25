@@ -10,6 +10,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::error::Action;
 use crate::{Error, Result};
 
 const FILE: &str = "background.txt";
@@ -162,7 +163,7 @@ pub(crate) async fn read(notes: &Path) -> Result<Profile> {
     match tokio::fs::read_to_string(notes.join(FILE)).await {
         Ok(text) => Ok(Profile::parse(&text.chars().take(MAX_CHARACTERS).collect::<String>())),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(Profile::default()),
-        Err(error) => Err(Error::io("read your profile")(error)),
+        Err(error) => Err(Error::io(Action::ReadProfile)(error)),
     }
 }
 
@@ -173,7 +174,7 @@ pub(crate) async fn write(notes: &Path, profile: &Profile) -> Result<Profile> {
     if text.chars().count() > MAX_CHARACTERS {
         return Err(Error::ProfileTooLong(MAX_CHARACTERS));
     }
-    let action = "save your profile";
+    let action = Action::SaveProfile;
     tokio::fs::create_dir_all(notes).await.map_err(Error::io(action))?;
     tokio::fs::write(notes.join(FILE), text).await.map_err(Error::io(action))?;
     Ok(profile)

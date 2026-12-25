@@ -3,6 +3,7 @@
 import { graphlib, layout } from "@dagrejs/dagre";
 import type { Flowchart } from "./api";
 import { make } from "./dom";
+import { t } from "./text";
 
 type Point = { x: number; y: number };
 const SVG = "http://www.w3.org/2000/svg";
@@ -11,7 +12,8 @@ const WIDTHS = [[200, 110], [160, 110], [132, 110], [112, 90], [96, 90]] as cons
 /** One that doesn't fit even then is drawn smaller. Below this it would be hard to read, so it can be scrolled instead. */
 const SMALLEST = 0.5;
 const arrangers = new WeakMap<Element, () => void>();
-const tags = { same: "", new: "New", changed: "Changed", removed: "Removed" };
+const tagOf = (state: "same" | "new" | "changed" | "removed") =>
+  state === "same" ? "" : t.fileChanges[state === "new" ? "added" : state];
 
 /** Finds places for boxes and labels of these sizes, from top to bottom. */
 function arrange(diagram: Flowchart, sizeOf: (node: HTMLElement) => { width: number; height: number }, parts: Parts) {
@@ -59,13 +61,13 @@ function draw(kind: string, path: string) {
 function boxFor(diagram: Flowchart, { id, label, decision, state, link }: Flowchart["boxes"][number]) {
   const box = make(link ? "a" : "div", `part ${state} ${decision ? "decision" : ""}`);
   if (link) box.setAttribute("href", link);
-  if (tags[state]) box.append(make("small", "", tags[state]));
+  if (tagOf(state)) box.append(make("small", "", tagOf(state)));
   box.append(make("span", "", label));
   // What the arrows show, for somebody who can't see them.
   const name = (other: string) => diagram.boxes.find((box) => box.id === other)?.label ?? other;
   const next = diagram.arrows.filter((arrow) => arrow.from === id);
-  const leads = next.map((arrow) => (arrow.label ? `${arrow.label}: ${name(arrow.to)}` : name(arrow.to))).join("; ");
-  if (leads) box.append(make("span", "unseen", `. Leads to ${leads}`));
+  const leads = next.map((arrow) => (arrow.label ? `${arrow.label}: ${name(arrow.to)}` : name(arrow.to)));
+  if (leads.length) box.append(make("span", "unseen", t.leadsTo(leads)));
   return box;
 }
 
@@ -73,7 +75,7 @@ function boxFor(diagram: Flowchart, { id, label, decision, state, link }: Flowch
 export function flowchartOf(diagram: Flowchart): HTMLElement {
   const figure = make("div", "diagram");
   figure.setAttribute("role", "group");
-  figure.setAttribute("aria-label", "Diagram");
+  figure.setAttribute("aria-label", t.diagram);
   const canvas = make("div", "canvas");
   const lines = document.createElementNS(SVG, "svg");
   lines.setAttribute("aria-hidden", "true");

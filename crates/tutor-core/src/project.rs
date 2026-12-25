@@ -8,6 +8,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::change::{Change, DETAILS, FileChange, Numbers, compare};
+use crate::error::Action;
 use crate::{Error, Result};
 
 pub(crate) const MAX_BYTES: u64 = 1_500_000;
@@ -50,8 +51,8 @@ impl Project {
 
     /// Opens the only folder in `copy`, which is named after the project.
     pub(crate) fn frozen(copy: &Path, change: Change) -> Result<Self> {
-        let mut folders = std::fs::read_dir(copy).map_err(Error::io("open the copy"))?;
-        let folder = folders.next().ok_or(Error::NoChange)?.map_err(Error::io("open the copy"))?;
+        let mut folders = std::fs::read_dir(copy).map_err(Error::io(Action::OpenCopy))?;
+        let folder = folders.next().ok_or(Error::NoChange)?.map_err(Error::io(Action::OpenCopy))?;
         Ok(Self { change: Some(Arc::new(change)), ..Self::open(&folder.path())? })
     }
 
@@ -88,15 +89,14 @@ impl Project {
             return Ok(SourceFile { path, lines, numbers: Some(numbers) });
         }
         let file = self.locate_in_change(path)?;
-        let action = || format!("read {path}");
-        let info = tokio::fs::metadata(&file).await.map_err(Error::io(action()))?;
+        let info = tokio::fs::metadata(&file).await.map_err(Error::unreadable(path))?;
         if !info.is_file() {
             return Err(Error::NotAFile(path.to_owned()));
         }
         if info.len() > MAX_BYTES {
             return Err(Error::TooLarge(path.to_owned()));
         }
-        let bytes = tokio::fs::read(&file).await.map_err(Error::io(action()))?;
+        let bytes = tokio::fs::read(&file).await.map_err(Error::unreadable(path))?;
         if bytes.contains(&0) {
             return Err(Error::NotText(path.to_owned()));
         }

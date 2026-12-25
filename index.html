@@ -7,15 +7,16 @@
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <section id="home" aria-label="Your courses" hidden>
+    <section id="home" data-t-label="yourCourses" hidden>
       <div id="shelf">
         <header>
-          <h1 id="home-title">Your courses</h1>
+          <h1 id="home-title" data-t="yourCourses"></h1>
           <button id="home-background" type="button"></button>
-          <button id="open-folder" class="strong" type="button">Learn a new project</button>
+          <select id="home-language" data-t-label="language"></select>
+          <button id="open-folder" class="strong" type="button" data-t="learnNewProject"></button>
         </header>
-        <p id="first-time" hidden>Pick a project folder. An agent on this computer teaches it to you, beside the code.</p>
-        <section id="latest" aria-label="Continue" hidden>
+        <p id="first-time" hidden data-t="firstTime"></p>
+        <section id="latest" data-t-label="continue" hidden>
           <div>
             <p id="latest-where"></p>
             <h2 id="latest-title"></h2>
@@ -24,42 +25,42 @@
           </div>
           <ol id="latest-lessons"></ol>
         </section>
-        <section id="courses" aria-label="All courses" hidden>
+        <section id="courses" data-t-label="allCourses" hidden>
           <div id="narrow">
             <label id="find">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.3-4.3M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z" /></svg>
-              <input id="find-course" type="search" autocomplete="off" spellcheck="false" aria-label="Find a course" placeholder="Find by project, folder or lesson" />
+              <input id="find-course" type="search" autocomplete="off" spellcheck="false" data-t-label="findCourse" data-t-placeholder="findCourseBy" />
             </label>
-            <div id="kinds" role="group" aria-label="Show"></div>
+            <div id="kinds" role="group" data-t-label="show"></div>
           </div>
           <ul id="course-list"></ul>
-          <p id="no-course" class="note" hidden>No course matches. Try part of the folder name, or show all courses.</p>
+          <p id="no-course" class="note" hidden data-t="noCourse"></p>
         </section>
       </div>
-      <div id="undo" role="status" hidden><span></span><button type="button">Undo</button></div>
+      <div id="undo" role="status" hidden><span></span><button type="button" data-t="undo"></button></div>
     </section>
-    <nav id="rail" aria-label="Main" hidden>
-      <button id="to-courses" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" /></svg>Courses</button>
-      <button id="to-lessons" type="button" aria-expanded="false" aria-controls="contents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></svg><span>Lessons</span></button>
-      <button id="changed" type="button" title="Learn what a coding agent changed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8v8M18 8v3a4 4 0 0 1-4 4H9M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" /></svg>Changes</button>
-      <button id="background" type="button" title="What you already know"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c1-4 4-5 7-5s6 1 7 5" /></svg>You</button>
+    <nav id="rail" data-t-label="main" hidden>
+      <button id="to-courses" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" /></svg><span data-t="courses"></span></button>
+      <button id="to-lessons" type="button" aria-expanded="false" aria-controls="contents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></svg><span data-t="lessons"></span></button>
+      <button id="changed" type="button" data-t-title="changesNote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8v8M18 8v3a4 4 0 0 1-4 4H9M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" /></svg><span data-t="changes"></span></button>
+      <button id="background" type="button" data-t-title="youNote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c1-4 4-5 7-5s6 1 7 5" /></svg><span data-t="you"></span></button>
     </nav>
-    <section id="lesson" aria-label="Lesson" hidden>
+    <section id="lesson" data-t-label="lesson" hidden>
       <header>
-        <button id="project" class="quiet" type="button" title="Switch project"></button>
-        <button id="to-project" class="quiet" type="button" hidden>Back to project</button>
-        <button id="rebuild" class="quiet icon" type="button" title="Write this lesson or the course again" aria-label="Write this lesson or the course again" hidden>
+        <button id="project" class="quiet" type="button" data-t-title="switchProject"></button>
+        <button id="to-project" class="quiet" type="button" hidden data-t="backToProject"></button>
+        <button id="rebuild" class="quiet icon" type="button" data-t-title="writeAgainNote" data-t-label="writeAgainNote" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6.3M20 5v6h-6" /></svg>
         </button>
       </header>
       <div id="welcome" hidden>
-        <h1 id="welcome-title">Learn <span id="subject"></span></h1>
-        <p id="welcome-text">Short lessons, one idea at a time. The code opens beside them.</p>
+        <h1 id="welcome-title"></h1>
+        <p id="welcome-text" data-t="welcome"></p>
         <form id="begin">
           <div id="knows" class="learner"></div>
-          <span class="note">Lessons skip what you know well and explain what is new. Leave anything open, or change it later under You.</span>
-          <p id="unprotected" class="note" hidden>On this system, code-tutor can’t block the agent from changing your project. The agent is told not to, but commit or back up your work first.</p>
-          <button id="start" class="primary" type="submit">Start lesson 1</button>
+          <span class="note" data-t="welcomeNote"></span>
+          <p id="unprotected" class="note" hidden data-t="unprotected"></p>
+          <button id="start" class="primary" type="submit" data-t="startLesson1"></button>
         </form>
       </div>
       <button id="place" type="button" aria-expanded="false" aria-controls="contents" hidden>
@@ -68,124 +69,125 @@
         <span id="steps" aria-hidden="true"></span>
       </button>
       <div id="moved-on" role="status" hidden>
-        <span>This work has changed since the lesson was written.</span>
-        <button id="again" type="button">Teach the new version</button>
+        <span data-t="movedOn"></span>
+        <button id="again" type="button" data-t="teachNewVersion"></button>
       </div>
-      <nav id="contents" aria-label="Contents" hidden>
+      <nav id="contents" data-t-label="contents" hidden>
         <div id="change-only">
-          <h1>What changed</h1>
+          <h1 data-t="whatChanged"></h1>
           <p id="copied"></p>
           <div id="files"></div>
         </div>
         <div class="course-only">
           <header>
             <div>
-              <h1 id="contents-title" tabindex="-1">Choose your lessons</h1>
+              <h1 id="contents-title" tabindex="-1" data-t="chooseLessons"></h1>
               <p id="progress"></p>
             </div>
-            <button id="done-choosing" type="button">Back to the lesson</button>
+            <button id="done-choosing" type="button" data-t="backToLesson"></button>
           </header>
           <form id="find-form">
-            <input id="wish" maxlength="300" autocomplete="off" aria-label="What else do you want to understand?" placeholder="What else do you want to understand? For example: what happens when two answers arrive at once" />
-            <button id="find-lessons" class="primary" type="submit">Find lessons</button>
+            <input id="wish" maxlength="300" autocomplete="off" data-t-label="wish" data-t-placeholder="wishExample" />
+            <button id="find-lessons" class="primary" type="submit" data-t="findLessons"></button>
           </form>
           <p id="search-news" role="status"></p>
-          <p id="ideas" hidden><span>This project relies on some ideas. Which do you know? <b id="idea-names"></b></span><button id="say-ideas" type="button">Say what you know</button></p>
+          <p id="ideas" hidden><span><span data-t="ideasNote"></span> <b id="idea-names"></b></span><button id="say-ideas" type="button" data-t="sayIdeas"></button></p>
           <div class="columns">
             <section aria-labelledby="course-title">
-              <h2 id="course-title">Your course</h2>
+              <h2 id="course-title" data-t="yourCourse"></h2>
               <ol id="lessons"></ol>
             </section>
             <section aria-labelledby="more-title">
-              <header><h2 id="more-title">More to choose from</h2><button id="more-lessons" class="quiet" type="button">Suggest more</button></header>
-              <div id="angles" role="group" aria-label="Show only"></div>
+              <header><h2 id="more-title" data-t="moreLessons"></h2><button id="more-lessons" class="quiet" type="button" data-t="suggestMore"></button></header>
+              <div id="angles" role="group" data-t-label="showOnly"></div>
               <ul id="offers"></ul>
             </section>
           </div>
         </div>
       </nav>
       <div id="talk" class="talk"></div>
-      <p id="look-over" hidden>Your course is ready. <button type="button">Look it over</button></p>
+      <p id="look-over" hidden><span data-t="courseReady"></span> <button type="button" data-t="lookItOver"></button></p>
       <button id="next" type="button" hidden></button>
       <form id="say" class="composer">
-        <textarea id="reply" rows="2" aria-label="Your reply" placeholder="Answer, or ask anything about this lesson"></textarea>
+        <textarea id="reply" rows="2" data-t-label="yourReply" data-t-placeholder="replyExample"></textarea>
         <div class="tools">
-          <button class="ready-reply" type="button">I’m lost</button>
-          <button class="ready-reply" type="button">Let me work it out</button>
-          <button id="assistant" class="quiet" type="button" title="Choose who answers" aria-haspopup="dialog"></button>
-          <button class="send" type="submit" aria-label="Send">
+          <button class="ready-reply" type="button" data-t="lost"></button>
+          <button class="ready-reply" type="button" data-t="workItOut"></button>
+          <button id="assistant" class="quiet" type="button" data-t-title="chooseAssistant" aria-haspopup="dialog"></button>
+          <button class="send" type="submit" data-t-label="send">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 19V5" /></svg>
           </button>
         </div>
       </form>
     </section>
-    <div id="divider" role="separator" aria-orientation="vertical" aria-label="Resize lesson" tabindex="0" hidden></div>
-    <section id="source" aria-label="Code" hidden>
+    <div id="divider" role="separator" aria-orientation="vertical" data-t-label="resizeLesson" tabindex="0" hidden></div>
+    <section id="source" data-t-label="code" hidden>
       <header>
-        <button id="back" class="quiet icon" type="button" title="Back to where you were" aria-label="Back to the previous place" disabled>
+        <button id="back" class="quiet icon" type="button" data-t-title="back" data-t-label="backLabel" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5" /></svg>
         </button>
         <button id="trail" class="quiet" type="button" hidden></button>
         <span id="path"></span>
-        <button id="hop" class="quiet" type="button" title="Go to the next changed lines" hidden></button>
-        <label><input id="wrap" type="checkbox" /> Wrap lines</label>
-        <button id="open" type="button">Find a file <kbd id="find-key"></kbd></button>
+        <button id="hop" class="quiet" type="button" data-t-title="nextChange" hidden></button>
+        <label><input id="wrap" type="checkbox" /> <span data-t="wrapLines"></span></label>
+        <button id="open" type="button"><span data-t="findFile"></span> <kbd id="find-key"></kbd></button>
       </header>
       <div id="pane">
-        <div id="code" tabindex="0"><p class="hint">Click a file link in the lesson to open it here.<br />Then select lines and right-click to ask about them.</p></div>
-        <nav id="map" aria-label="Steps and questions in this file" hidden>
+        <div id="code" tabindex="0"><p class="hint"><span data-t="codeHint"></span><br /><span data-t="codeHintAsk"></span></p></div>
+        <nav id="map" data-t-label="codeMap" hidden>
           <div id="map-shape" aria-hidden="true"><svg preserveAspectRatio="none"></svg><div id="map-view"></div></div>
           <div id="map-marks"></div>
         </nav>
       </div>
-      <footer id="keys"><span><kbd>Select lines</kbd> to ask about them</span><span><kbd id="jump-key"></kbd> a name to go to its definition</span><span><kbd id="back-key"></kbd> to go back</span></footer>
+      <footer id="keys"><span><kbd data-t="selectLines"></kbd> <span data-t="selectLinesNote"></span></span><span><kbd id="jump-key"></kbd> <span data-t="definitionNote"></span></span><span><kbd id="back-key"></kbd> <span data-t="goBackNote"></span></span></footer>
     </section>
     <div id="offer" hidden>
-      <button id="explain" class="primary" type="button">Explain</button>
-      <button id="define" type="button">Go to definition</button>
+      <button id="explain" class="primary" type="button" data-t="explain"></button>
+      <button id="define" type="button" data-t="goToDefinition"></button>
     </div>
     <dialog id="picker"><input id="search" autocomplete="off" spellcheck="false" /><div id="choices"></div></dialog>
-    <dialog id="assistants" aria-label="Who answers">
-      <div id="agents" role="group" aria-label="Agent"></div>
-      <div id="found-models"><input id="find-model" role="combobox" aria-expanded="true" aria-controls="models" autocomplete="off" spellcheck="false" /><div id="models" role="listbox" aria-label="Model"></div></div>
-      <div id="levels" role="group" aria-label="Thinking"></div>
+    <dialog id="assistants" data-t-label="whoAnswers">
+      <div id="agents" role="group" data-t-label="agent"></div>
+      <div id="found-models"><input id="find-model" role="combobox" aria-expanded="true" aria-controls="models" autocomplete="off" spellcheck="false" /><div id="models" role="listbox" data-t-label="model"></div></div>
+      <div id="levels" role="group" data-t-label="thinking"></div>
     </dialog>
     <dialog id="changes" aria-labelledby="changes-title">
       <header>
-        <h1 id="changes-title">Teach me what changed</h1>
-        <button id="close-changes" class="quiet" type="button">Close</button>
+        <h1 id="changes-title" data-t="teachWhatChanged"></h1>
+        <button id="close-changes" class="quiet" type="button" data-t="close"></button>
       </header>
       <p id="looking" role="status"></p>
       <ul id="found" class="changes"></ul>
-      <h2 id="taught-title" hidden>Lessons so far</h2>
+      <h2 id="taught-title" hidden data-t="lessonsSoFar"></h2>
       <ul id="taught" class="changes"></ul>
     </dialog>
     <dialog id="removing" aria-labelledby="removing-title">
       <h1 id="removing-title"></h1>
-      <p>This removes its lessons, chats, notes and your questions about the code. The project folder stays as it is, and so do lessons about changes.</p>
+      <p data-t="removeCourseNote"></p>
       <div class="actions">
-        <button id="keep-course" type="button">Keep it</button>
-        <button id="remove-course" class="danger" type="button">Remove course</button>
+        <button id="keep-course" type="button" data-t="keepIt"></button>
+        <button id="remove-course" class="danger" type="button" data-t="removeCourse"></button>
       </div>
     </dialog>
     <dialog id="rebuilding" aria-labelledby="rebuilding-title">
-      <h1 id="rebuilding-title">Write it again</h1>
-      <p>From the code as it is now. If this fails or you stop it, you keep what you have.</p>
+      <h1 id="rebuilding-title" data-t="writeAgain"></h1>
+      <p data-t="writeAgainPromise"></p>
       <ul class="changes">
         <li><button id="rebuild-lesson" class="change" type="button"><b></b><small></small></button></li>
-        <li class="course-only"><button id="rebuild-course" class="change" type="button"><b>The whole course</b><small>Starts at lesson 1. Removes every lesson, chat, question about the code and course note. Your background stays, and so does what you skipped or know.</small></button></li>
+        <li class="course-only"><button id="rebuild-course" class="change" type="button"><b data-t="wholeCourse"></b><small data-t="wholeCourseNote"></small></button></li>
       </ul>
-      <div class="actions"><button id="keep" type="button">Cancel</button></div>
+      <div class="actions"><button id="keep" type="button" data-t="cancel"></button></div>
     </dialog>
     <dialog id="about" aria-labelledby="about-title">
       <form id="change">
-        <h1 id="about-title">You</h1>
-        <p class="note">Lessons skip what you know well, compare with it, and explain what is new. What you know holds for every project, from your next message on.</p>
+        <h1 id="about-title" data-t="you"></h1>
+        <p class="note" data-t="aboutNote"></p>
         <div id="known" class="learner"></div>
+        <label id="about-language" class="field"><span data-t="language"></span><select></select><small data-t="languageNote"></small></label>
         <p id="about-problem" class="note" role="alert"></p>
         <div class="actions">
-          <button id="cancel" type="button">Cancel</button>
-          <button class="primary" type="submit">Save</button>
+          <button id="cancel" type="button" data-t="cancel"></button>
+          <button class="primary" type="submit" data-t="save"></button>
         </div>
       </form>
     </dialog>

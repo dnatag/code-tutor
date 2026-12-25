@@ -1,11 +1,12 @@
 // Draws the sequence diagrams that Rust has read and checked. The steps are links to their code, in an ordinary list.
 import type { Sequence } from "./api";
 import { make } from "./dom";
+import { t } from "./text";
 
 export function sequenceOf({ parts, steps }: Sequence): HTMLElement {
   const figure = make("div", "diagram");
   figure.setAttribute("role", "group");
-  figure.setAttribute("aria-label", "Sequence diagram");
+  figure.setAttribute("aria-label", t.sequenceDiagram);
   const canvas = make("div", "sequence");
   canvas.style.setProperty("--parts", String(parts.length));
   const names = make("div", "names");
@@ -42,7 +43,7 @@ function stepFor(parts: Sequence["parts"], { from, to, label, reply, link }: Seq
   else step.style.gridColumn = last ? `${middle(start) - 2} / ${middle(start)}` : `${middle(start)} / ${reach}`;
 
   const text = make("span");
-  const who = start === end ? parts[start]!.label : `${parts[start]!.label} to ${parts[end]!.label}`;
+  const who = start === end ? parts[start]!.label : t.fromTo(parts[start]!.label, parts[end]!.label);
   text.append(make("b", "", `${number} `), make("span", "unseen", `${who}: `), label);
   const line = make("i");
   step.append(...(start === end ? [line, text] : [text, line]));

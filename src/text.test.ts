@@ -1,0 +1,86 @@
+// @vitest-environment jsdom
+import { afterEach, expect, test } from "vitest";
+import page from "../index.html?raw";
+import type { Language } from "./api";
+import { tutorSaid } from "./conversation";
+import { followJourney, waypointsIn } from "./journey";
+import { layOut } from "./lesson";
+import { explain, languages, noteText, speak, t } from "./text";
+
+const each = Object.keys(languages) as Language[];
+afterEach(() => speak("en"));
+
+test("index.html has no words of its own, and its texts exist in every language", () => {
+  document.body.innerHTML = page.slice(page.indexOf("<body>"), page.indexOf("</body>"));
+  const words = /\p{L}{2}/u;
+  expect([...document.querySelectorAll("*")].flatMap(({ childNodes }) => [...childNodes]).filter((node) => node instanceof Text && words.test(node.data))).toEqual([]);
+  for (const name of ["title", "aria-label", "placeholder"]) expect(document.querySelectorAll(`[${name}]`)).toHaveLength(0);
+  for (const language of each) {
+    speak(language);
+    expect(document.documentElement.lang).toBe(language);
+    expect(document.getElementById("changes-title")!.textContent).toBe(t.teachWhatChanged);
+    expect(document.getElementById("reply")!.getAttribute("placeholder")).toBe(t.replyExample);
+  }
+});
+
+test("no language misses an entry inside a group", () => {
+  const shape = (value: unknown): unknown =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, inner]) => [key, shape(inner)]))
+      : typeof value;
+  for (const language of each) expect(shape(languages[language])).toEqual(shape(languages.en));
+});
+
+test("problems from Rust are put into words, and other errors stay as they are", () => {
+  expect(explain({ type: "noGit" })).toBe("Install Git first, to see what changed");
+  expect(explain({ type: "io", about: { action: "save your lessons", reason: "disk full." } })).toBe("Could not save your lessons: disk full");
+  expect(explain(new Error("Odd."))).toBe("Odd.");
+  expect(explain("plain")).toBe("plain");
+  speak("zh-Hans");
+  expect(explain({ type: "io", about: { action: "save your lessons", reason: "disk full." } })).toBe("没能保存课程：disk full");
+  expect(noteText({ type: "failed", about: { type: "agentTimeout", about: "Pi" } })).toBe("**没有成功。** Pi 没有及时回答。");
+});
+
+const LESSON = `# Lesson 2: 总管是怎么知道的？
+
+**开始之前：** 想一想。
+
+**一句话概括：**总管提前留了话。
+
+**跟着走一遍：** 你点了“记一笔”。
+
+1. **留话。** 总管告诉浏览器。[app.js:41](/x/app.js:41)
+
+**要记住的一点：** 写在前面的代码，不一定先运行。
+
+\`\`\`js
+later
+\`\`\`
+
+**想一想：** 会发生什么？`;
+
+test("a lesson is laid out in its own language, whatever the page speaks", () => {
+  followJourney("/x", () => {});
+  for (const language of each) {
+    speak(language);
+    for (const text of [LESSON, LESSON.replace("Lesson 2:", "第 2 课：")]) {
+      const lesson = tutorSaid(text);
+      layOut(lesson, "", null);
+      expect(lesson.querySelector("h1")!.textContent).toBe("总管是怎么知道的？");
+      expect(lesson.querySelector(".lead")!.textContent).toBe("一句话概括：总管提前留了话。");
+      expect([...lesson.querySelector(".remember")!.children].map(({ localName }) => localName)).toEqual(["p", "pre"]);
+      expect(waypointsIn("app.js")).toHaveLength(1);
+    }
+  }
+});
+
+test("bold words stand next to Chinese ones without a space", () => {
+  const html = (text: string) => tutorSaid(text).querySelector("p")!.innerHTML;
+  expect(html("**要点：**先看")).toBe("<strong>要点：</strong>先看");
+  expect(html("这是**“总管”**的活")).toBe("这是<strong>“总管”</strong>的活");
+  expect(html("**用 `a**b` 算**，再**存**")).toBe("<strong>用 <code>a**b</code> 算</strong>，再<strong>存</strong>");
+  expect(html("看**“add”**")).toBe("看<strong>“add”</strong>");
+  expect(html("看**(x)** here")).toBe("看<strong>(x)</strong> here");
+  expect(html("`**中**` 和 2 ** 3 ** 4")).toBe("<code>**中**</code> 和 2 ** 3 ** 4");
+  expect(html("**bold** and a**b**c")).toBe("<strong>bold</strong> and a<strong>b</strong>c");
+});

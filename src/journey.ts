@@ -1,6 +1,7 @@
 // The numbered steps of a lesson. They stand in the text and beside the code that they are about.
 import { make } from "./dom";
 import { type Place, placeOf } from "./links";
+import { t } from "./text";
 
 export type Waypoint = { number: number; place: Place };
 
@@ -67,7 +68,7 @@ export function drawJourney(lesson: HTMLElement) {
 
 function buttonTo(number: number, item: Element) {
   const button = make("button", "waypoint", String(number));
-  button.setAttribute("aria-label", `Show step ${number} in the code`);
+  button.setAttribute("aria-label", t.showStep(number));
   button.onclick = () => item.querySelector<HTMLElement>("a.file")?.click();
   return button;
 }

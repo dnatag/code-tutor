@@ -12,7 +12,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tutor_core::{
-    AgentConfig, Event, FactCheck, Frontier, Lines, Profile, Project, Question, Settings, Store, Tutor,
+    AgentConfig, Event, FactCheck, Frontier, Lines, Message, Note, Profile, Project, Question, Settings, Store, Tutor,
     installed_agents, shell_path,
 };
 
@@ -206,7 +206,7 @@ async fn lessons(
             _ => None,
         };
         // Again, because the check may have corrected it.
-        let text = tutor.conversation(&id).messages.last().map_or(text, |message| message.text.clone());
+        let text = tutor.conversation(&id).messages.last().map_or(text, Message::whole);
         let title = tutor.overview().course.iter().find(|lesson| lesson.id == id).map(|lesson| lesson.title.clone());
         record.lessons.push(Written { title: title.unwrap_or_default(), text, corrected });
         if number == 1 {
@@ -239,11 +239,11 @@ async fn lessons(
 /// Waits for the end of an answer.
 async fn answer(tutor: &Tutor, events: &mut UnboundedReceiver<Event>, id: &str) -> Result<String> {
     until(events, || tutor.conversation(id).live.is_none()).await?;
-    let text = tutor.conversation(id).messages.last().context("there is no answer")?.text.clone();
-    if text.contains("**That didn't work.**") {
-        bail!("{text}");
+    let answer = tutor.conversation(id).messages.pop().context("there is no answer")?;
+    if matches!(answer.note, Some(Note::Failed(_) | Note::Restored(_))) {
+        bail!("{}", answer.whole());
     }
-    Ok(text)
+    Ok(answer.whole())
 }
 
 async fn until(events: &mut UnboundedReceiver<Event>, done: impl Fn() -> bool) -> Result<()> {

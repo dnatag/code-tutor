@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{FIRST_CHANGE_MESSAGE, FIRST_MESSAGE, State, Tutor};
 use crate::course::{FIRST_LESSON, Idea, Offer, Planned};
+use crate::language::Language;
 use crate::store::{Saved, Talk};
-use crate::{Error, Result, prompt};
+use crate::{Error, Message, Result, Speaker, prompt};
 
 /// What a rebuild replaces.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -26,6 +27,9 @@ pub(crate) struct Replaced {
     ideas: Vec<Idea>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     planned: Option<bool>,
+    /// The language before, when the new one may be another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    language: Option<Language>,
     /// The lesson that was open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reading: Option<String>,
@@ -47,7 +51,8 @@ impl Saved {
     /// Brings back what a rebuild was replacing. Questions asked meanwhile stay.
     pub(crate) fn restore(&mut self) {
         let Some(replaced) = self.replaced.take() else { return };
-        let Replaced { lesson, course, offers, ideas, planned, reading, talks, at, .. } = replaced;
+        let Replaced { lesson, course, offers, ideas, planned, language, reading, talks, at, .. } = replaced;
+        self.language = language.unwrap_or(self.language);
         let whole = course.is_some();
         self.talks.retain(|talk| talk.lines.is_some() || (!whole && talk.id != lesson.id));
         let at = at.min(self.talks.len());
@@ -92,15 +97,27 @@ impl State {
         };
         let at = if whole { 0 } else { at };
         let reading = self.saved.reading.take();
-        self.saved.replaced =
-            Some(Replaced { lesson, course, offers, left_out: Vec::new(), ideas, planned, reading, talks, at: first });
+        // Everything that the learner has is written again, so it can be in the language that they use now.
+        let language = (whole || self.one_lesson).then(|| std::mem::replace(&mut self.saved.language, self.language));
+        self.saved.replaced = Some(Replaced {
+            lesson,
+            course,
+            offers,
+            left_out: Vec::new(),
+            ideas,
+            planned,
+            language,
+            reading,
+            talks,
+            at: first,
+        });
         let lesson = &mut self.saved.course[at];
         (lesson.done, lesson.prepared) = (false, false);
         self.saved.reading = Some(id.to_owned());
         if self.one_lesson || lesson.title.is_empty() {
             let request = if self.one_lesson { FIRST_CHANGE_MESSAGE } else { FIRST_MESSAGE }.to_owned();
             self.saved.talks.push(Talk { id: id.to_owned(), ..Talk::default() });
-            self.begin(id, request.clone())?;
+            self.begin(id, Message::new(Speaker::You, &request))?;
             return Ok(request);
         }
         Ok(prompt::again(&self.begin_lesson(at)))

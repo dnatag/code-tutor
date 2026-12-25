@@ -249,7 +249,7 @@ fn numbers_after(text: &str) -> Option<Vec<usize>> {
     }
     let numbers = numbers.to_lowercase();
     let mut read = Vec::new();
-    for word in numbers.split([',', ' ', '.', '#']) {
+    for word in numbers.split([',', ' ', '.', '#', '，', '、']) {
         if ["", "and", "lesson", "lessons", "none", "nothing"].contains(&word) {
             continue;
         }
@@ -297,7 +297,7 @@ enum Below {
 }
 
 fn is_nothing(part: &str) -> bool {
-    NOTHING.iter().any(|nothing| same(part.trim_end_matches('.'), nothing))
+    NOTHING.iter().any(|nothing| same(part.trim_end_matches(['.', '。']), nothing))
 }
 
 /// Separates what the learner reads from what is in a `course` block.
@@ -451,15 +451,17 @@ fn offered(line: &str) -> Option<&str> {
 /// The rest of a line that begins with one of these words.
 fn after_word<'a>(line: &'a str, words: &[&str]) -> Option<&'a str> {
     words.iter().find_map(|word| {
-        let (start, rest) = line.split_at_checked(word.len())?;
-        start.eq_ignore_ascii_case(word).then(|| rest.trim())
+        // Agents that write Chinese may use its wide colon.
+        let (start, rest) = line.split_at_checked(word.len() - 1)?;
+        let rest = rest.strip_prefix(':').or_else(|| rest.strip_prefix('：'))?;
+        start.eq_ignore_ascii_case(&word[..word.len() - 1]).then(|| rest.trim())
     })
 }
 
 /// The title in a lesson's heading, without its number.
 pub(crate) fn title_in(lesson: &str) -> Option<String> {
     let heading = lesson.lines().find_map(|line| line.strip_prefix("# "))?;
-    let title = match heading.split_once(": ") {
+    let title = match heading.split_once(": ").or_else(|| heading.split_once('：')) {
         Some((number, title)) if number.trim().starts_with("Lesson ") => title,
         _ => heading,
     };
@@ -637,6 +639,23 @@ mod tests {
         assert_eq!(text, "Hello.\n# Lesson 1");
         assert_eq!(outline, list(&["What is it?", "3 ways in"]));
         assert_eq!(split_all("```rust\nfn main() {}\n```"), ("```rust\nfn main() {}\n```".into(), None));
+    }
+
+    #[test]
+    fn reads_a_chinese_course() {
+        let (_, outline) = split_all(
+            "```course\n1. 记一笔账会经过哪里？ | Main path | 它带你认识每个部分。\n2. 数据存在哪里？ | Risk | 清空浏览器，账就没了。 | after 1\n\n\
+             MORE: 为什么用“分”记账？ | Surprise | 小数会算错。\nIDEA: 浏览器存储 | 账目保存在这里。\n```\n# Lesson 1: 记一笔账会经过哪里？",
+        );
+        let outline = outline.unwrap();
+        let read: Vec<_> = outline.lessons.iter().map(|one| (&*one.title, one.angle, &*one.after)).collect();
+        assert_eq!(
+            read,
+            [("记一笔账会经过哪里？", Some(Angle::Path), &[][..]), ("数据存在哪里？", Some(Angle::Risk), &[1])]
+        );
+        assert_eq!(outline.offers.unwrap()[0].title, "为什么用“分”记账？");
+        assert_eq!(outline.ideas.unwrap()[0].name, "浏览器存储");
+        assert_eq!(title_in("# Lesson 2: 数据存在哪里？").unwrap(), "数据存在哪里？");
     }
 
     #[test]

@@ -35,9 +35,11 @@ use crate::answer::Answer;
 use crate::change::Change;
 use crate::course::{self, FIRST_LESSON, Outline, Planned};
 use crate::definitions::Definition;
+use crate::error::{Action, phrases};
+use crate::language::Language;
 use crate::project::with_slashes;
 use crate::seen::{Files, Seen, Since};
-use crate::store::{SaveFile, Saved, Talk};
+use crate::store::{Note, SaveFile, Saved, Talk};
 use crate::{
     AgentKind, Aim, ChangeInfo, Error, Idea, Lesson, Lines, Message, Offer, Profile, Project, Question, Result,
     SourceFile, Speaker, Store, Technology, can_sandbox, diagram, notes, profile, prompt,
@@ -45,11 +47,19 @@ use crate::{
 
 /// How long an agent may take to stop.
 const STOP_LIMIT: Duration = Duration::from_secs(10);
-/// How a message ends when its answer isn't complete.
-const STOPPED: &str = "*Stopped.*";
-const FAILED: &str = "**That didn't work.**";
 const FIRST_MESSAGE: &str = "Teach me this project.";
 const FIRST_CHANGE_MESSAGE: &str = "Teach me this change.";
+
+phrases! {
+    /// What the agent does while the learner waits.
+    pub enum Doing {
+        Starting = "Starting",
+        Reading = "Reading the code",
+        Writing = "Writing",
+        SavingNotes = "Saving notes",
+        Redrawing = "Correcting the diagram",
+    }
+}
 
 /// Something the page should know about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -63,7 +73,7 @@ pub enum Event {
     /// A lesson couldn't be written again, so everything is as it was before.
     Restored,
     /// An answer is growing.
-    Live { talk: String, text: String, doing: String },
+    Live { talk: String, text: String, doing: Doing },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -82,7 +92,7 @@ pub struct Conversation {
 #[ts(export)]
 pub struct Answering {
     pub text: String,
-    pub doing: String,
+    pub doing: Doing,
 }
 
 /// A question about some lines, without its messages.
@@ -98,6 +108,8 @@ pub struct Thread {
 #[ts(export)]
 pub struct Overview {
     pub name: String,
+    /// The language that the course is written in.
+    pub language: Language,
     /// The project's folder, with forward slashes, as in links.
     pub root: String,
     /// Empty until the learner starts.
@@ -173,6 +185,8 @@ struct Shared {
 
 /// Everything that changes while teaching. Decisions that depend on each other take the lock once.
 struct State {
+    /// What the learner chose for new courses. This one has its own in `saved`.
+    language: Language,
     /// Whether this is about a change, which has one lesson and never another one ahead.
     one_lesson: bool,
     saved: Saved,
@@ -200,7 +214,7 @@ struct State {
 
 struct Turn {
     answer: Answer,
-    doing: &'static str,
+    doing: Doing,
     /// Known once the agent is ready.
     session: Option<String>,
     /// The last course given in this answer.
@@ -338,15 +352,15 @@ impl State {
     }
 
     /// Adds the learner's message and marks the conversation as being answered.
-    fn begin(&mut self, id: &str, shown: String) -> Result<()> {
+    fn begin(&mut self, id: &str, asked: Message) -> Result<()> {
         if self.turns.contains_key(id) {
             return Err(Error::StillAnswering);
         }
         let talk = self.talk_mut(id).ok_or(Error::NoConversation)?;
-        talk.messages.push(Message { from: Speaker::You, text: shown });
+        talk.messages.push(asked);
         let turn = Turn {
             answer: Answer::default(),
-            doing: "Starting",
+            doing: Doing::Starting,
             session: None,
             course: None,
             choices: self.choices,
@@ -365,7 +379,7 @@ impl State {
         let lesson = &self.saved.course[at];
         let (id, request) = (lesson.id.clone(), prompt::teach(at + 1, &lesson.title));
         self.saved.talks.push(Talk { id: id.clone(), ..Talk::default() });
-        self.begin(&id, request.clone()).expect("a new conversation isn't being answered");
+        self.begin(&id, Message::new(Speaker::You, &request)).expect("a new conversation isn't being answered");
         request
     }
 
@@ -387,9 +401,9 @@ impl Tutor {
     pub async fn open(project: Project, settings: Settings) -> Result<Self> {
         let Settings { agents: kinds, frontier, store, notes, search_path, on_event } = settings;
         let first = kinds.first().ok_or(Error::NoAgents)?;
-        tokio::fs::create_dir_all(&notes).await.map_err(Error::io("make the folder for course notes"))?;
+        tokio::fs::create_dir_all(&notes).await.map_err(Error::io(Action::MakeNotesFolder))?;
         // The sandbox and permission checks compare real paths.
-        let notes = dunce::canonicalize(notes).map_err(Error::io("find the folder for course notes"))?;
+        let notes = dunce::canonicalize(notes).map_err(Error::io(Action::FindNotesFolder))?;
         let profile = profile::read(&notes).await?;
         let (file, saved) = store.find(&project).await?;
         let mut saved = saved.unwrap_or_else(|| Saved::new(project.root(), &first.id));
@@ -399,6 +413,7 @@ impl Tutor {
         }
         ahead::forget_unfinished(&mut saved);
         let state = State {
+            language: Language::default(),
             one_lesson: project.change().is_some(),
             saved,
             profile,
@@ -441,6 +456,7 @@ impl Tutor {
             .filter_map(|talk| Some(Thread { id: talk.id.clone(), lines: talk.lines.clone()? }));
         Overview {
             name: self.shared.project.name(),
+            language: if state.saved.course.is_empty() { state.language } else { state.saved.language },
             root: with_slashes(self.shared.project.root()),
             course: state
                 .saved
@@ -519,7 +535,7 @@ impl Tutor {
         let seen = state.lesson_text(id).and_then(|_| state.talk(id)?.seen.clone()).filter(|_| !frozen);
         let live = state.turns.get(id).map(|turn| Answering {
             text: diagram::for_page(turn.checked.as_ref().unwrap_or(&turn.answer.text())),
-            doing: turn.doing.to_owned(),
+            doing: turn.doing,
         });
         let check = state.fact_check(id);
         drop(state); // Others must not wait for the disk.
@@ -532,8 +548,7 @@ impl Tutor {
             message.text = diagram::for_page(&message.text);
         }
         if live.is_none() && messages.last().is_some_and(|last| last.from == Speaker::You) {
-            let text = "*The app closed before this was answered. Ask again to continue.*".to_owned();
-            messages.push(Message { from: Speaker::Tutor, text });
+            messages.push(Message { note: Some(Note::Unanswered), ..Message::new(Speaker::Tutor, "") });
         }
         Conversation { messages, live, check, since }
     }
@@ -563,9 +578,10 @@ impl Tutor {
             if !state.saved.course.is_empty() {
                 return Ok(());
             }
+            state.saved.language = state.language;
             state.saved.course.push(Planned::new(FIRST_LESSON, ""));
             state.saved.talks.push(Talk { id: FIRST_LESSON.to_owned(), ..Talk::default() });
-            state.begin(FIRST_LESSON, first.to_owned())?;
+            state.begin(FIRST_LESSON, Message::new(Speaker::You, first))?;
         }
         self.answer(FIRST_LESSON, first.to_owned()).await
     }
@@ -624,7 +640,7 @@ impl Tutor {
         let prompt = {
             let mut state = self.shared.state();
             state.check_not_paused()?;
-            state.begin(id, text.to_owned())?;
+            state.begin(id, Message::new(Speaker::You, text))?;
             let about_lines = state.talk(id).is_some_and(|talk| talk.lines.is_some());
             if about_lines { format!("{text}{}", prompt::side_rules(true)) } else { prompt::chat(text) }
         };
@@ -635,8 +651,8 @@ impl Tutor {
     ///
     /// The lines come with their text, because the file may have changed since the learner opened it.
     pub async fn explain(&self, lines: Lines, question: &Question, lesson: Option<&str>) -> Result<Thread> {
-        let (shown, asked) = (question.shown(), question.asked());
-        if shown.is_empty() {
+        let (shown, asked) = (question.message(), question.asked());
+        if shown.text.is_empty() {
             return Err(Error::EmptyMessage);
         }
         let about = prompt::about_lines(self.shared.project.root(), &lines);
@@ -647,7 +663,7 @@ impl Tutor {
             state.check_not_paused()?;
             let lesson = lesson.map(str::to_owned);
             state.saved.talks.push(Talk { id: id.clone(), lines: Some(lines.clone()), lesson, ..Talk::default() });
-            state.begin(&id, shown.to_owned())?;
+            state.begin(&id, shown)?;
         }
         self.answer(&id, text).await?;
         Ok(Thread { id, lines })
@@ -680,6 +696,11 @@ impl Tutor {
         let profile = profile::write(&self.shared.notes, profile).await?;
         self.shared.state().profile.clone_from(&profile);
         Ok(profile)
+    }
+
+    /// Chooses the language of the next course. One that has begun stays in its own, so that it never becomes a mix.
+    pub fn use_language(&self, language: Language) {
+        self.shared.state().language = language;
     }
 
     /// Saves what the learner wants from this project.
@@ -805,15 +826,15 @@ impl Shared {
             match progress {
                 Progress::Text { message, text } => {
                     turn.answer.add(message, &text);
-                    turn.doing = "Writing";
+                    turn.doing = Doing::Writing;
                 }
                 Progress::ToolCall { writes } => {
                     turn.answer.tool_ran();
-                    turn.doing = if writes { "Saving notes" } else { "Reading the code" };
+                    turn.doing = if writes { Doing::SavingNotes } else { Doing::Reading };
                 }
             }
             let text = diagram::for_page(&turn.answer.text());
-            let event = Event::Live { talk: id.clone(), text, doing: turn.doing.to_owned() };
+            let event = Event::Live { talk: id.clone(), text, doing: turn.doing };
             let id = id.clone();
             // Nobody sees the others yet, and an agent may send a better list before it ends.
             (event, !state.is_ahead(&id) && state.take_course(&id))
@@ -849,38 +870,37 @@ impl Shared {
             let mut state = self.state();
             let Some(turn) = state.turns.remove(id) else { return };
             let said = turn.checked.unwrap_or_else(|| turn.answer.text());
-            let problem = match ended {
+            let note = match ended {
                 // Stopped while the agent only drew again, so the answer itself is complete.
                 Ok(StopReason::EndTurn) if turn.redrawn.is_some() => None,
-                _ if turn.cancelled => Some(STOPPED.to_owned()),
+                _ if turn.cancelled => Some(Note::Stopped),
                 Ok(StopReason::EndTurn) if !said.is_empty() => None,
-                Ok(StopReason::EndTurn) if turn.course.is_some() => Some("The list of lessons is up to date.".into()),
-                Ok(StopReason::EndTurn) => {
-                    Some(format!("{FAILED} The agent finished without an answer. Try again, or pick another model."))
-                }
-                Ok(StopReason::Refusal) => Some(format!("{FAILED} The agent declined to answer this.")),
-                Ok(_) => Some(format!("{FAILED} The answer was cut short.")),
-                Err(error) => Some(format!("{FAILED} {error}.")),
+                Ok(StopReason::EndTurn) if turn.course.is_some() => Some(Note::ListOnly),
+                Ok(StopReason::EndTurn) => Some(Note::Failed(Error::NoAnswer)),
+                Ok(StopReason::Refusal) => Some(Note::Failed(Error::Declined)),
+                Ok(_) => Some(Note::Failed(Error::CutShort)),
+                Err(error) => Some(Note::Failed(error)),
             };
             if id == SEARCH && turn.course.is_none() {
-                state.search = match &problem {
-                    _ if turn.cancelled => Search::Failed("Another change stopped the search. Try again.".to_owned()),
-                    Some(problem) => Search::Failed(problem.trim_start_matches(FAILED).trim().to_owned()),
-                    None => Search::Nothing,
+                state.search = match &note {
+                    Some(Note::Stopped) => Search::Failed(Error::SearchStopped),
+                    Some(Note::Failed(error)) => Search::Failed(error.clone()),
+                    _ => Search::Nothing,
                 };
             }
             let (ahead, worked, planned) =
-                (state.is_ahead(id), problem.is_none(), state.saved.planned == Some(true) && !turn.cancelled);
+                (state.is_ahead(id), note.is_none(), state.saved.planned == Some(true) && !turn.cancelled);
             let dropped = state.is_dropped(id);
             let rebuilt = state.saved.replaced.as_ref().filter(|replaced| replaced.lesson.id == id);
             let new_course = worked && rebuilt.is_some_and(|replaced| replaced.course.is_some());
             let failed_again = !worked && rebuilt.is_some();
-            let earlier = "This is still the earlier version, because writing it again failed.";
-            let problem =
-                problem.map(|problem| if failed_again { format!("{} {earlier}", problem.trim_end()) } else { problem });
+            let note = note.map(|note| match note {
+                Note::Failed(error) if failed_again => Note::Restored(error),
+                _ if failed_again => Note::Restored(Error::NoAnswer), // Only a list isn't a lesson.
+                note => note,
+            });
             let title = course::title_in(&said).filter(|_| worked);
-            let parts = [Some(said).filter(|said| !said.is_empty() && !failed_again), problem];
-            let text = parts.into_iter().flatten().collect::<Vec<_>>().join("\n\n");
+            let text = if failed_again { String::new() } else { said };
             if failed_again {
                 state.saved.restore();
             } else if rebuilt.is_some() {
@@ -904,7 +924,7 @@ impl Shared {
                 }
             } else if let Some(talk) = state.talk_mut(id) {
                 // The learner may have removed this conversation meanwhile.
-                talk.messages.push(Message { from: Speaker::Tutor, text });
+                talk.messages.push(Message { note, ..Message::new(Speaker::Tutor, text) });
             }
             let check = if worked { state.begin_check(id) } else { None };
             // Under the same lock, so the page never sees a course that seems to have stopped growing. After a
@@ -917,19 +937,19 @@ impl Shared {
             (if go_on { state.begin_ahead() } else { None }, new_course, failed_again, check)
         };
         let (next, new_course, restored, check) = next;
-        let mut problem = self.save().await.err().map(|error| format!("**This answer isn't saved.** {error}."));
+        let mut problem = self.save().await.err().map(Note::NotSaved);
         // The notes are about the course that was replaced. After saving, because until then it may come back, and
         // before the plan, which reads them.
         if new_course && problem.is_none() {
-            problem = self.clear_notes().await.err().map(|error| format!("{error}."));
+            problem = self.clear_notes().await.err().map(Note::Problem);
         }
         self.changed.notify_waiters();
         self.launch_ahead(next);
         self.launch_check(check);
-        if let Some(text) = problem
+        if problem.is_some()
             && let Some(talk) = self.state().talk_mut(id)
         {
-            talk.messages.push(Message { from: Speaker::Tutor, text });
+            talk.messages.push(Message { note: problem, ..Message::new(Speaker::Tutor, "") });
         }
         (self.on_event)(Event::Changed { talk: id.to_owned() });
         (self.on_event)(if restored { Event::Restored } else { Event::Course });
@@ -971,7 +991,7 @@ impl Shared {
             let told = state.planned(id).map(|_| course::told(&state.saved.course, &state.saved.offers));
             let is_lesson = told.is_some() && talk.messages.len() < 2;
             let text = if is_lesson && !state.has_frontier_model(agent.kind(), &self.frontier) {
-                format!("{text}\n\n{}", prompt::checklist(state.one_lesson))
+                format!("{text}\n\n{}", prompt::checklist(state.one_lesson, state.saved.language))
             } else {
                 text
             };
@@ -1010,6 +1030,7 @@ impl Shared {
     fn introduction(&self, notes_file: Option<&Path>, talk: &Talk, state: &State, text: &str) -> String {
         let root = self.project.root();
         let mut parts = vec![prompt::instructions(root, notes_file, &state.learner())];
+        parts.extend(state.saved.language.rules().map(str::to_owned));
         if state.one_lesson {
             parts.push(prompt::about_change(root));
         }

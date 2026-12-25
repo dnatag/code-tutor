@@ -12,6 +12,7 @@ mod definitions;
 mod diagram;
 mod environment;
 mod error;
+mod language;
 mod library;
 mod notes;
 mod profile;
@@ -25,13 +26,15 @@ mod tutor;
 
 pub use agents::{AgentConfig, AgentKind, Frontier, installed_agents};
 pub use change::{
-    ChangeInfo, ChangeLesson, ChangeList, Changes, FileChange, FileInChange, FoundChange, LeftOut, Numbers, Source,
+    ChangeInfo, ChangeLesson, ChangeList, Changes, FileChange, FileInChange, FoundChange, LeftOut, Numbers, Reason,
+    Source,
 };
 pub use course::{Angle, Idea, Lesson, Offer, Progress, Refusal};
 pub use definitions::Definition;
 pub use diagram::{Arrow, BoxState, Diagram, DiagramBox, Flowchart, Part, Sequence, Step};
 pub use environment::shell_path;
-pub use error::{Error, Result};
+pub use error::{Action, Error, Result};
+pub use language::Language;
 pub use library::{Course, CourseLesson, Library};
 pub use profile::{Aim, Familiarity, Level, Profile, Skill};
 pub use project::{Project, SourceFile};
@@ -39,8 +42,8 @@ pub use prompt::Question;
 pub use sandbox::can_sandbox;
 pub use seen::Since;
 pub use stack::Technology;
-pub use store::{Lines, Message, Speaker, Store};
+pub use store::{Lines, Message, Note, Speaker, Store};
 pub use tutor::{
-    AgentOptions, Answering, Choice, Conversation, Correction, Event, FactCheck, Overview, Search, Setting, Settings,
-    Thread, Tutor,
+    AgentOptions, Answering, Choice, Conversation, Correction, Doing, Event, FactCheck, Overview, Search, Setting,
+    Settings, Thread, Tutor,
 };

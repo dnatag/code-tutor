@@ -1,15 +1,21 @@
 // One conversation on the page: a lesson, or a question under some lines.
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-import { api, type Conversation } from "./api";
+import { api, type Conversation, type Language } from "./api";
+import type { Doing } from "./bindings/Doing";
 import { factCheckOf, markOutdated } from "./check";
 import { drawingOf } from "./diagram";
 import { make, report, sendOnEnter } from "./dom";
 import { arrangeFlowcharts } from "./flowchart";
 import { layOut } from "./lesson";
 import { placeOf } from "./links";
+import { noteText, t } from "./text";
 
 const shown = new Map<string, ConversationView>();
+
+let written: Language = "en";
+/** Says which language the course is in. It can be another than that of the page. */
+export const writtenIn = (language: Language) => (written = language);
 
 export class ConversationView {
   private refreshes = 0;
@@ -56,7 +62,7 @@ export class ConversationView {
     if (turn === this.refreshes && shown(next) !== shown(this.now)) await this.refresh();
   }
 
-  grow(text: string, doing: string) {
+  grow(text: string, doing: Doing) {
     if (!this.now.live) return; // Late news about an answer that is already complete.
     this.now.live = { text, doing };
     this.draw();
@@ -66,13 +72,18 @@ export class ConversationView {
     const { view, now } = this;
     const place = view.scrollTop;
     const atEnd = toEnd || view.scrollHeight - view.scrollTop - view.clientHeight < 60;
-    const nodes: HTMLElement[] = now.messages.map(({ from, text }) => (from === "you" ? make("div", "you", text) : tutorSaid(text)));
+    const nodes: HTMLElement[] = now.messages.map(({ from, text, note }) => {
+      const said = note ? noteText(note) : "";
+      // A question that was asked with a button has the same words in English.
+      if (from === "you") return make("div", "you", said || text);
+      return tutorSaid([text, said].filter(Boolean).join("\n\n"));
+    });
     if (now.live) {
       if (now.live.text) nodes.push(tutorSaid(now.live.text));
       const working = make("div", "working");
-      const stop = make("button", "quiet", "Stop");
+      const stop = make("button", "quiet", t.stop);
       stop.onclick = () => api.stop(this.id).catch(report);
-      working.append(make("span", "", now.live.doing), stop);
+      working.append(make("span", "", t.doing(now.live.doing)), stop);
       nodes.push(working);
     }
     const lesson = this.why && nodes.find((node) => node.classList.contains("tutor"));
@@ -92,10 +103,28 @@ marked.use({
   walkTokens(token) {
     if (token.type === "link" && /^[a-z]:[\\/]/i.test(token.href)) token.href = `/${token.href}`;
   },
+  extensions: [
+    {
+      // Markdown looks for a space or a punctuation mark around `**`. Chinese has no spaces, so `**要点：**先看` would
+      // stay as it is.
+      name: "strong",
+      level: "inline",
+      start: (text) => text.indexOf("**"),
+      tokenizer(text, before) {
+        const found = /^\*\*(?![\s*])((?:[^*\n`]|`[^`\n]*`)+?)(?<!\s)\*\*(?!\*)(.?)/u.exec(text);
+        if (!found) return;
+        const [all, words = "", next = ""] = found;
+        if (!CHINESE.test((before.at(-1)?.raw.at(-1) ?? "") + words + next)) return;
+        return { type: "strong", raw: all.slice(0, all.length - next.length), text: words, tokens: this.lexer.inlineTokens(words) };
+      },
+    },
+  ],
 });
+const CHINESE = /[\p{Script=Han}\u3000-\u303f\uff00-\uffef“”‘’]/u;
 
 export function tutorSaid(text: string) {
   const node = make("div", "tutor");
+  node.lang = written;
   // The page finds its own elements by their ids.
   node.innerHTML = DOMPurify.sanitize(marked.parse(text, { async: false }), { FORBID_ATTR: ["id", "name"] });
   for (const link of node.querySelectorAll("a")) {
@@ -106,7 +135,7 @@ export function tutorSaid(text: string) {
     // From Rust, which has checked it. While the agent is still writing it, there is nothing in it.
     const drawing = drawingOf(source);
     if (drawing) code.parentElement!.replaceWith(drawing);
-    else if (!source) code.parentElement!.replaceWith(make("p", "drawing", "Drawing a diagram"));
+    else if (!source) code.parentElement!.replaceWith(make("p", "drawing", t.drawing));
   }
   return node;
 }

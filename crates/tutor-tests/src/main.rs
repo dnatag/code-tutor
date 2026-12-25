@@ -18,6 +18,9 @@
 //! - `crash` ends the process.
 //! - Anything else gets a short answer.
 //!
+//! In a session that is told to write Chinese, lessons, the plan and short answers are Chinese, in the form that a real
+//! model used.
+//!
 //! `--fork` makes it offer copies of sessions, `--sign-in` makes it ask for one, `--no-plan` makes it fail to plan,
 //! `--bad-diagram` makes it draw one that needs a correction, `--hopeless-diagram` one that it can't correct,
 //! `--no-course` makes it forget the list with the first lesson,
@@ -27,6 +30,7 @@
 //! `--two-plans` makes it send another list before the plan, `--held-plan` makes the plan wait for a question "let go", `--slow-cancel` makes it stop late, `--slow-lesson` makes lesson 2 wait until it is stopped, and a search until then, `--unasked-list` puts an old list
 //! into every lesson, `--tiny` makes it plan no more lessons, and `--slow-plan` makes it plan only the second time, after the first time was cancelled.
 
+use std::collections::HashSet;
 use std::io::{self, BufRead, Write};
 
 use serde_json::{Value, json};
@@ -77,6 +81,17 @@ const SEQUENCE: &str = "These lines take an order and charge for it.\n\n```merma
     C->>C: [Agree or cancel](src/lib.rs:3)\n  C-->>B: The answer\n  B-->>S: Paid, or not\n```\n\n\
     Nothing is charged when saving fails.";
 
+const CHINESE_LESSON: &str = "```course\nadd 是做什么的？\n```\n# Lesson 1: `add` 是做什么的？\n\n\
+    **一句话概括：**它把两个数加在一起。\n\n**整体图：**\n\n```mermaid\nflowchart TD\n  T[\"收银台\"] -->|\"两个价格\"| A[\"计算员\"]\n  \
+    A -->|\"小计\"| T\n  C[\"顾客\"] -->|\"买了什么\"| T\n  click C \"src/lib.rs:5\"\n  click T \"src/lib.rs:5\"\n  click A \"src/lib.rs:1\"\n```\n\n\
+    - **收银台：**想知道一共多少钱。\n- **计算员：**把两个数变成一个数。\n\n\
+    **跟着走一遍：**你买了一杯 12 元的奶茶和一个 5 元的面包。\n\n\
+    1. **相加。**两个数变成一个数。[lib.rs:2](src/lib.rs:2)\n\n\
+    **要记住的一点：**所有价格都要经过**“计算员”**这里，它错了，总价就错了。\n\n*留到以后：谁会叫它干活。*\n\n\
+    **想一想：**如果数字特别大，会发生什么？";
+const CHINESE_PLAN: &str = "```course\nadd 是做什么的？ | Main path | 每个价格都要经过它。\n谁在用 add？ | Risk | 总价错了，顾客就会多付钱。 | after 1\n\n\
+    MORE：README 里写了什么？ | Surprise | 它只说了这是一家什么店。\nIDEA：整数溢出 | 总价可能超出这种类型的范围。\n```\n完成";
+
 fn main() -> io::Result<()> {
     let options: Vec<String> = std::env::args().skip(1).collect();
     let has = |name: &str| options.iter().any(|option| option == name);
@@ -89,6 +104,7 @@ fn main() -> io::Result<()> {
     let mut waiting: Option<Value> = None;
     let mut slow = has("--slow-plan");
     let mut checked = false;
+    let mut chinese = HashSet::new();
     let mut searching: Option<(Value, Value)> = None;
     let mut held: Vec<(Value, Value, &str)> = Vec::new();
     for line in io::stdin().lock().lines() {
@@ -131,6 +147,10 @@ fn main() -> io::Result<()> {
                 let (prompt, list) = prompt.split_once(CHECKLIST).map_or((prompt, None), |(it, list)| (it, Some(list)));
                 let prompt = prompt.trim_end();
                 let last = prompt.lines().last().unwrap_or_default();
+                if prompt.contains("in Simplified Chinese") {
+                    chinese.insert(session.to_string());
+                }
+                let chinese = chinese.contains(&session.to_string());
                 if has("--crash-again") && prompt.contains("had this lesson before") {
                     std::thread::sleep(SLOWLY);
                     std::process::exit(3);
@@ -213,7 +233,7 @@ fn main() -> io::Result<()> {
                         say(session, "```course\nWhat does add do?\nMORE: nothing\n```\nDone")?;
                     }
                     "Plan the rest of the course." if has("--no-plan") => say(session, "I have no idea.")?,
-                    "Plan the rest of the course." => say(session, PLAN)?,
+                    "Plan the rest of the course." => say(session, if chinese { CHINESE_PLAN } else { PLAN })?,
                     "Find more lessons." if has("--slow-lesson") => {
                         searching = Some((id, session.clone()));
                         continue;
@@ -239,6 +259,7 @@ fn main() -> io::Result<()> {
                     }
                     "Send the corrected diagrams." if has("--hopeless-diagram") => say(session, BAD_DIAGRAM)?,
                     "Send the corrected diagrams." => say(session, DIAGRAM)?,
+                    "Teach me this project." if chinese => say(session, CHINESE_LESSON)?,
                     "Teach me this project." => {
                         say(session, "Let me look at the code.")?;
                         let call =
@@ -262,13 +283,16 @@ fn main() -> io::Result<()> {
                     }
                     _ if last.starts_with("Teach me lesson ") => {
                         let title = last.trim_start_matches("Teach me lesson ");
-                        say(session, &format!("# Lesson {title}\n\nIt all starts in [lib.rs:1](src/lib.rs:1)."))?;
+                        let start = if chinese { "一切从这里开始：" } else { "It all starts in " };
+                        let end = if chinese { "。" } else { "." };
+                        say(session, &format!("# Lesson {title}\n\n{start}[lib.rs:1](src/lib.rs:1){end}"))?;
                     }
                     // After a question about some lines, the app adds rules of its own.
                     _ if prompt.lines().any(|line| line.starts_with("Show these lines as a diagram,")) => {
                         say(session, SEQUENCE)?;
                     }
                     _ if prompt.lines().any(|line| line == "echo") => say(session, prompt)?,
+                    _ if chinese => say(session, "因为**“加法”**在这里最简单。")?,
                     _ if effort == "high" => say(session, &format!("Answered with the {model} model."))?,
                     _ => say(session, &format!("Answered with the {model} model and {effort} thinking."))?,
                 }

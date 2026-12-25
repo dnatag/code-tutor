@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::Shared;
+use super::{Doing, Shared};
 use crate::answer::Answer;
 use crate::{Event, diagram, prompt};
 
@@ -27,7 +27,7 @@ impl Shared {
                 return;
             }
             turn.redrawn = Some(Answer::default());
-            turn.doing = "Correcting the diagram";
+            turn.doing = Doing::Redrawing;
         }
         (self.on_event)(Event::Changed { talk: id.to_owned() });
         if agent.prompt(&session, prompt::redraw(&checked.problems)).await.is_err() {

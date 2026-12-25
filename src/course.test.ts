@@ -28,10 +28,10 @@ test("waits for the plan, and offers to make one when it is missing", () => {
 
 test("says what the agent does ahead", () => {
   const first = lesson("a", "started");
-  expect(aheadOf(course(true, first), "a")).toBe("Planning the rest");
-  expect(aheadOf(course(false, first, lesson("b", "writing")), "a")).toBe("Writing lesson 2");
-  expect(aheadOf(course(false, first, lesson("b", "ready")), "a")).toBe("Lesson 2 is ready");
-  expect(aheadOf(course(false, first, lesson("b", "new")), "a")).toBe("");
+  expect(aheadOf(course(true, first), "a")).toEqual({ text: "Planning the rest", look: "planning" });
+  expect(aheadOf(course(false, first, lesson("b", "writing")), "a")).toEqual({ text: "Writing lesson 2", look: "planning" });
+  expect(aheadOf(course(false, first, lesson("b", "ready")), "a")).toEqual({ text: "Lesson 2 is ready", look: "ready" });
+  expect(aheadOf(course(false, first, lesson("b", "new")), "a").text).toBe("");
 });
 
 test("opens the first lesson although news about the course arrives meanwhile", async () => {

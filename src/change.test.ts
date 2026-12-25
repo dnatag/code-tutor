@@ -15,7 +15,7 @@ test("says how much changed", () => {
 });
 
 test("counts only the files that are worth reading", () => {
-  const file = (path: string, in_lesson: boolean, set_aside: string | null = null): FileInChange => ({
+  const file = (path: string, in_lesson: boolean, set_aside: FileInChange["set_aside"] = null): FileInChange => ({
     path,
     moved_from: null,
     change: "changed",

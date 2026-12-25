@@ -197,6 +197,17 @@ mod tests {
     }
 
     #[test]
+    fn reads_chinese_diagrams() {
+        for source in [
+            "flowchart TD\nA[\"网页\"] -->|\"一笔账（金额）\"| B{\"金额对吗？\"}\n网 --> B\nclick A \"a:1\"\nclick B \"a:2\"\nclick 网 \"a:3\"",
+            "sequenceDiagram\nparticipant 网页\nparticipant S as 浏览器存储\n网页->>S: [保存：这一笔](a:1)\nS-->>网页: 好了",
+        ] {
+            let checked = check(&fenced(source), |_| true);
+            assert!(checked.problems.is_empty(), "{:?}", checked.problems);
+        }
+    }
+
+    #[test]
     fn only_the_wrong_diagram_is_replaced() {
         let text = format!("{}\n{}", fenced(GOOD), fenced("flowchart TD\nA[a(b)]"));
         let corrections = fenced("flowchart TD\nZ[Fixed]\nclick Z \"src/z.rs:1\"");

@@ -142,7 +142,7 @@ impl Repository {
     /// Where the work that ends at `head` left `base`.
     async fn start_from(&self, base: &str, head: &str) -> Result<Start> {
         let shared = self.shared(base, head).await?;
-        let commit = shared.ok_or_else(|| Error::Git(format!("this work and {base} have no commit in common")))?;
+        let commit = shared.ok_or_else(|| Error::NothingInCommon(base.to_owned()))?;
         Ok(Start { base: Some(base.to_owned()), commit, commits: self.count(base, head, &[]).await? })
     }
 
