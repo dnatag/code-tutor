@@ -60,6 +60,8 @@ test("a lesson says when its code has changed", () => {
   expect(failed.textContent).toContain("Pi stopped at once.");
   expect(failed.querySelector(".right")).not.toBeNull();
   expect(failed.querySelectorAll("button").length).toBe(1);
+  const noQuota = factCheckOf("lesson", { type: "missing", problem: { type: "agentStopped", about: "Pi" } }, same);
+  expect(noQuota.querySelector("button")!.matches(":not(.quiet)")).toBe(true);
   const unchecked = factCheckOf("lesson", { type: "missing", problem: null }, { ...same, changed: ["a.rs:1"] });
   expect(unchecked.querySelectorAll("button").length).toBe(1);
 });

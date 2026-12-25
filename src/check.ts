@@ -19,6 +19,7 @@ export function newsOf(since: Since | null): { text: string; outdated: boolean }
     : null;
 }
 
+/** The button is quiet unless something went wrong, because then it is the way out. */
 function checker(lesson: string, name: string, look = "quiet") {
   const button = make("button", look, name);
   button.onclick = () => {
@@ -53,7 +54,7 @@ function resultOf(lesson: string, check: Exclude<FactCheck, { type: "running" }>
   if (check.type === "missing") {
     const row = make("div", "check");
     const text = check.problem ? t.notCheckedBecause(explain(check.problem)) : t.notChecked;
-    row.append(make("span", "", text), checker(lesson, t.checkFacts));
+    row.append(make("span", "", text), checker(lesson, t.checkFacts, check.problem ? "" : "quiet"));
     return row;
   }
   const { corrections, problem } = check;
@@ -62,7 +63,7 @@ function resultOf(lesson: string, check: Exclude<FactCheck, { type: "running" }>
     const row = make("div", "check");
     row.append(make("span", "", t.lastCheckFailed(explain(problem))));
     // With changed code, there is a button already.
-    if (!news) row.append(checker(lesson, t.checkAgain));
+    if (!news) row.append(checker(lesson, t.checkAgain, ""));
     both.append(row, resultOf(lesson, { ...check, problem: null }, news));
     return both;
   }
