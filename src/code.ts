@@ -102,12 +102,17 @@ export async function refreshFile() {
   const typing = [...code.querySelectorAll("textarea")].some(({ value }) => value) || document.getElementById("asking");
   if (current !== old || typing || file.lines.join("\n") === old.lines.join("\n")) return;
   const { start, end } = selected ?? { start: 1, end: 1 };
-  const now = findAgain(file.lines, { path: old.path, start, end, quote: quoteOf(old, start, end), diff: false, ...surroundings(old.lines, start, end) }) ?? start;
+  const found = findAgain(file.lines, { path: old.path, start, end, quote: quoteOf(old, start, end), diff: false, ...surroundings(old.lines, start, end) });
+  const now = found ?? start;
   // What they are reading stays where it is when lines came above it.
   const heightOf = (line: number) => code.querySelector<HTMLElement>(`.row[data-line="${line}"]`)?.offsetTop ?? 0;
   const above = heightOf(start) - code.scrollTop;
   await show(file, now, now + end - start, false);
   code.scrollTop = heightOf(now) - above;
+  if (found !== null) return;
+  // Those lines are gone, and the ones that stand there now aren't what they looked at.
+  selected = null;
+  for (const row of code.querySelectorAll(".row.marked")) row.classList.remove("marked");
 }
 
 async function show(file: SourceFile, start: number, end: number, remember = true) {
