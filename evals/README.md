@@ -28,7 +28,7 @@ The answer key says which parts of the project a course should teach (`critical 
 
 The judge gives no marks. It lists what it finds, and what it can't quote from the text is dropped. `*.grades.json` has the list: read it, because the numbers don't say why.
 
-A difference counts when it is at least three standard errors, and is `maybe` from two. When a measure never varied, a single new run for each learner is at most a `maybe`. Two runs show only a clear loss, and in a trial 4 of 18 comparisons without any change raised a false alarm, mostly in minor measures. So read the grades before you believe a difference. `--times 3` records more.
+A difference counts when it is at least three standard errors, and is `maybe` from two. When a measure never varied, a single new run for each learner is at most a `maybe`. Two runs show only a clear loss, and in a trial 4 of 18 comparisons without any change raised a false alarm, mostly in minor measures. So read the grades before you believe a difference. When it is still unclear, break the tie with a third run of the learner in question, such as `--only huey-expert --times 2` with the same folder, and stop there.
 
 Both were tried on the first baseline. With instructions made worse on purpose (one lesson for each folder, and nothing known about the learner), one run for each learner was enough to show it: critical parts taught fell from 83% to 58%, and needless explanations rose from 1.1 to 4. Two halves of the baseline, from the same app, showed no better or worse.
 
