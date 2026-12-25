@@ -160,6 +160,8 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
   }
 
   function draw() {
+    // A choice counts at once, so the panel says what is in use now.
+    $("in-use").textContent = t.inUse(nameOf(overview()));
     // The rail and the levels are made again, so the focus goes to what took the place of the focused button.
     const column = [rail, levels].find((one) => one.contains(document.activeElement));
     const onStar = document.activeElement?.classList.contains("star");
@@ -240,6 +242,9 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
   dialog.addEventListener("mousedown", (event) => {
     if (event.target === dialog && !busy) dialog.close(); // Outside the panel, on the backdrop.
   });
+  $("done-assistants").onclick = () => dialog.close();
+  // Or a smaller window would cut off the way out.
+  addEventListener("resize", () => dialog.open && moveBeside(dialog, near));
   dialog.oncancel = (event) => busy && event.preventDefault();
   near.onclick = () => {
     options.clear();

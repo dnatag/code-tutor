@@ -277,6 +277,8 @@ export const en = {
   /** The same on its own, behind the name of a model. */
   thinkingInUse: (level: string) => level,
   defaultModel: "Default model",
+  inUse: (name: string) => `In use: ${name}`,
+  done: "Done",
   ownModel: "Its own model",
   isFavorite: (name: string) => `${name} is a favorite`,
   favorites: "Favorites",

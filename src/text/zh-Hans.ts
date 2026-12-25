@@ -318,6 +318,8 @@ export const zhHans: Texts = {
   thinkingLevel: (name) => levels[name.toLowerCase()] ?? name,
   thinkingInUse: (level) => (level === NONE ? level : `思考：${level}`),
   defaultModel: "默认模型",
+  inUse: (name) => `正在使用：${name}`,
+  done: "完成",
   ownModel: "它自己的模型",
   isFavorite: (name) => `收藏 ${name}`,
   favorites: "收藏",

@@ -73,7 +73,7 @@ describe("the home page", () => {
   });
 
   it("goes back to the courses", async () => {
-    await browser.execute(() => document.querySelector<HTMLDialogElement>("#assistants")!.close()); // The driver's Escape doesn't.
+    await $("#done-assistants").click();
     await $("#to-courses").click();
     await expect($("#course-list .open")).toHaveText("shop");
     await expect($("#rail")).not.toBeDisplayed();
