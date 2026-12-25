@@ -156,6 +156,10 @@ describe("Chinese", () => {
     await expect($("html")).toHaveAttribute("lang", "zh-Hant");
     await expect($("#talk h1")).toHaveText("What happens to a large sum?");
     expect(await english("large-sums", "main", "What happens to a large sum?", ...NAMES)).toEqual([]);
+    // The lesson is in English, so only the page around it has the fonts for Traditional Chinese.
+    const fonts = (part: string) => browser.execute((part) => getComputedStyle(document.querySelector(part)!).fontFamily, part);
+    expect(await fonts("body")).toContain("PingFang TC");
+    expect(await fonts("#talk .tutor")).toContain("PingFang SC");
     await lookAt("traditional-change");
     await $("#background").click();
     await expect($("#about[open]")).toExist();
