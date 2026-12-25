@@ -10,7 +10,8 @@ mod library;
 use std::fs;
 
 use tutor_core::{
-    Aim, Angle, Error, FactCheck, Familiarity, Lines, Profile, Progress, Question, Refusal, Search, Speaker, Tutor,
+    Aim, Angle, Error, FactCheck, Familiarity, Lines, Profile, Progress, Question, Refusal, Search, Since, Speaker,
+    Tutor,
 };
 
 use crate::app::App;
@@ -1111,4 +1112,48 @@ async fn a_written_lesson_can_be_taken_off_in_the_chat() {
     assert_eq!(titles(&app), ["What does add do?"]);
     app.tutor.add_lesson(&second).await.unwrap();
     assert_eq!(app.progress(), [Progress::Started, Progress::Ready], "it is still written");
+}
+
+#[tokio::test]
+async fn a_lesson_says_when_its_code_has_changed_and_can_be_checked_again() {
+    let mut app = App::new("--wrong").await;
+    app.start().await;
+    app.settled().await;
+    let code = fs::read_to_string(app.tutor.project().root().join("src/lib.rs")).unwrap();
+    let lesson = app.tutor.conversation("lesson");
+    assert_eq!(lesson.since, Some(Since::default()));
+    assert!(app.tutor.outdated_lessons().is_empty());
+
+    app.write("src/lib.rs", &format!("// New\n{code}"));
+    let lesson = app.tutor.conversation("lesson");
+    assert!(lesson.messages[1].text.contains("(src/lib.rs:3)"), "it moved: {}", lesson.messages[1].text);
+    assert!(lesson.messages[1].text.contains("src/lib.rs:2\""), "also in the diagram: {}", lesson.messages[1].text);
+    assert!(app.tutor.outdated_lessons().is_empty());
+
+    app.write("src/lib.rs", &format!("// New\n{}", code.replace("a + b", "a - b")));
+    let since = app.tutor.conversation("lesson").since.unwrap();
+    assert!(since.changed.contains(&"src/lib.rs:3".to_owned()), "{since:?}");
+    assert_eq!(app.tutor.outdated_lessons().len(), 2, "lesson 2 is about the same function");
+    app.restart().await;
+    assert_eq!(app.tutor.conversation("lesson").since, Some(since), "also after the app was closed");
+
+    app.say("lesson", "Next").await;
+    app.settled().await;
+    assert_eq!(app.tutor.outdated_lessons().len(), 2, "only the learner asks for another check");
+    app.tutor.check_lesson("lesson").unwrap();
+    app.settled().await;
+    let lesson = app.tutor.conversation("lesson");
+    assert_eq!(lesson.since, Some(Since::default()));
+    assert!(lesson.messages[1].text.contains("(src/lib.rs:3)"), "{}", lesson.messages[1].text);
+    assert!(matches!(lesson.check, Some(FactCheck::Done { .. })));
+    assert_eq!(app.tutor.outdated_lessons().len(), 1);
+}
+
+#[tokio::test]
+async fn a_lesson_whose_check_failed_still_notices_changes() {
+    let mut app = App::new("--no-check").await;
+    app.start().await;
+    app.settled().await;
+    app.write("src/lib.rs", "// Rewritten\n");
+    assert_eq!(app.tutor.outdated_lessons().len(), 2, "known although the first check failed");
 }

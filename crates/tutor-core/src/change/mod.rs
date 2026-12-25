@@ -440,7 +440,7 @@ fn plain(path: &str) -> String {
 }
 
 /// Splits `C:/shop/a.rs:12-20`, also with `#L12` or `:12:5`, into the path and the first line, if it names one.
-fn split_link(link: &str) -> (&str, Option<&str>) {
+pub(crate) fn split_link(link: &str) -> (&str, Option<&str>) {
     let name = link.rfind(['/', '\\']).map_or(0, |slash| slash + 1);
     let Some(end) = link[name..].find([':', '#']).map(|at| name + at) else { return (link, None) };
     let line = link[end + 1..].trim_start_matches('L');

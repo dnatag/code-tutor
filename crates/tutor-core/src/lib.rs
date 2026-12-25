@@ -18,6 +18,7 @@ mod profile;
 mod project;
 mod prompt;
 mod sandbox;
+mod seen;
 mod stack;
 mod store;
 mod tutor;
@@ -36,6 +37,7 @@ pub use profile::{Aim, Familiarity, Level, Profile, Skill};
 pub use project::{Project, SourceFile};
 pub use prompt::Question;
 pub use sandbox::can_sandbox;
+pub use seen::Since;
 pub use stack::Technology;
 pub use store::{Lines, Message, Speaker, Store};
 pub use tutor::{

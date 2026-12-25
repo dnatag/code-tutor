@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, test } from "vitest";
-import { factCheckOf } from "./check";
+import type { FactCheck } from "./api";
+import { factCheckOf, markOutdated } from "./check";
 import { tutorSaid } from "./conversation";
 import { placeOf } from "./links";
 
@@ -34,11 +35,33 @@ test("only a diagram from the app is drawn", () => {
   expect(tutorSaid("```diagram\n```").querySelector(".drawing")).not.toBeNull();
 });
 
+const same = { changed: [], gone: [], elsewhere: [] };
+
 test("a correction that isn't in the lesson is shown at once", () => {
   const found = { says: "Click Go", because: "It says Start.", instead: "Click Start", applied: true };
   const drawn = (applied: boolean) =>
-    factCheckOf("lesson", { type: "done", corrections: [{ ...found, applied }] }) as HTMLDetailsElement;
+    factCheckOf("lesson", { type: "done", corrections: [{ ...found, applied }] }, same) as HTMLDetailsElement;
   expect(drawn(true).open).toBe(false);
   expect(drawn(false).open).toBe(true);
   expect(drawn(true).textContent).toContain("1 correction");
+});
+
+test("a lesson says when its code has changed", () => {
+  const right: FactCheck = { type: "done", corrections: [] };
+  expect(factCheckOf("lesson", right, same).querySelector("button")).toBeNull();
+  const outdated = factCheckOf("lesson", right, { ...same, changed: ["/x/src/a.rs:3", "/x/src/a.rs:9"], gone: ["/x/b.rs:1"] });
+  expect(outdated.textContent).toContain("in a.rs has changed since. b.rs is gone.");
+  expect(outdated.querySelector("button")?.textContent).toBe("Check again");
+  expect(outdated.querySelector(".right")).toBeNull();
+  const elsewhere = factCheckOf("lesson", right, { ...same, elsewhere: ["src/a.rs"] });
+  expect(elsewhere.querySelector(".right")).not.toBeNull();
+  expect(elsewhere.textContent).toContain("a.rs changed, but not the lines");
+  const unchecked = factCheckOf("lesson", { type: "missing", problem: null }, { ...same, changed: ["a.rs:1"] });
+  expect(unchecked.querySelectorAll("button").length).toBe(1);
+});
+
+test("links to changed code are marked", () => {
+  const lesson = tutorSaid("[a](/x/a.rs:3) [b](/x/a.rs:30) [c](/x/c.rs#L1-L2)");
+  markOutdated(lesson, { ...same, changed: ["/x/a.rs:3"], gone: ["/x/c.rs#L1-L2"] });
+  expect([...lesson.querySelectorAll("a.outdated")].map((link) => link.textContent)).toEqual(["a", "c"]);
 });

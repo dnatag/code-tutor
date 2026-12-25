@@ -14,7 +14,7 @@ Tests can't give you that, and you don't have to read every line for it. You nee
 - **What is critical, not everything.** Each lesson says why it is there, and you decide what stays in the course.
 - **Made for what you know.** Lessons skip what you know well and explain what is new to you by comparing it with that.
 - **Ask about any line.** Select code to get an explanation, a summary or a diagram, right under the lines.
-- **Checked against the code.** A second agent session looks for mistakes in every lesson, and a third has to agree with each correction.
+- **Checked against the code.** A second agent session looks for mistakes in every lesson, and a third has to agree with each correction. When the code changes later, the lesson says so.
 - **Learn what changed.** Get one short lesson about unfinished work in a branch, before you review it.
 
 ## How it works
@@ -101,7 +101,9 @@ A course teaches the critical part of a project, not all of it. It goes from the
 
 ### Trust it, but look
 
-An agent can be wrong about your code, so each lesson is checked while you read. One new session looks for mistakes, and another has to agree before a correction goes into the lesson. The line under the lesson’s title says what was corrected and why. This finds many mistakes, not all of them, so the links to the code are still the proof. Answers in the chat and under the code are not checked. Lessons also don't notice yet when the code changes after they were written.
+An agent can be wrong about your code, so each lesson is checked while you read. One new session looks for mistakes, and another has to agree before a correction goes into the lesson. The line under the lesson’s title says what was corrected and why. This finds many mistakes, not all of them, so the links to the code are still the proof. Answers in the chat and under the code are not checked.
+
+Code goes on changing after a lesson was written. When you open a lesson or come back to the app, it compares the code that the lesson links to with how it was. Links follow lines that only moved. If the code itself has changed, the lesson says that it may be out of date and marks those links, and **Lessons** shows which others are affected. This costs nothing, because no agent is asked. **Check again** then asks the two sessions to correct the lesson. It only knows the code that a lesson links to, so a change somewhere else can still make a sentence wrong.
 
 The round arrow at the top writes the open lesson, or the whole course, again from the code as it is now. The old version goes only when the new one is complete. Your questions about the code stay, unless you start the whole course again.
 

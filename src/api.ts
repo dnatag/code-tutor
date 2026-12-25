@@ -30,6 +30,7 @@ import type { Numbers } from "./bindings/Numbers";
 import type { Overview } from "./bindings/Overview";
 import type { Progress } from "./bindings/Progress";
 import type { Question } from "./bindings/Question";
+import type { Since } from "./bindings/Since";
 import type { Source } from "./bindings/Source";
 import type { Sequence } from "./bindings/Sequence";
 import type { SourceFile } from "./bindings/SourceFile";
@@ -37,7 +38,7 @@ import type { Thread } from "./bindings/Thread";
 
 export type { Choice } from "./bindings/Choice";
 export type { Aim, Angle, Idea, Offer, Refusal, Familiarity, Level, Profile, Skill, Technology };
-export type { AgentOptions, ChangeInfo, ChangeLesson, Diagram, FactCheck, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Source };
+export type { AgentOptions, ChangeInfo, ChangeLesson, Diagram, FactCheck, FileInChange, Flowchart, FoundChange, Numbers, Sequence, Since, Source };
 export type { Conversation, Course, Definition, Lesson, Lines, Overview, Progress, Question, SourceFile, Thread };
 
 export const api = {
@@ -58,6 +59,8 @@ export const api = {
   definitions: (name: string, from: string) => invoke<Definition[]>("definitions", { name, from }),
   readFile: (path: string) => invoke<SourceFile>("read_file", { path }),
   conversation: (talk: string) => invoke<Conversation>("conversation", { talk }),
+  /** The ids of the lessons whose code has changed. */
+  outdatedLessons: () => invoke<string[]>("outdated_lessons"),
   startCourse: () => invoke<void>("start_course"),
   planCourse: () => invoke<void>("plan_course"),
   /** Opens a lesson, and starts it if it isn't written yet. */

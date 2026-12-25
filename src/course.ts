@@ -2,11 +2,11 @@
 // course and writes one lesson ahead while the learner reads.
 import { api, type ChangeInfo, type Lesson, type Overview } from "./api";
 import { drawFiles } from "./change";
-import { connectChoices, drawChoices } from "./choices";
+import { connectChoices, drawChoices, showOutdated } from "./choices";
 import { ConversationView } from "./conversation";
 import { $, make, report } from "./dom";
 import { firstWaypoint, forgetJourney, goTo } from "./journey";
-import { currentPath, openFile } from "./code";
+import { currentPath, openFile, refreshFile } from "./code";
 
 const contents = $("contents");
 const next = $<HTMLButtonElement>("next");
@@ -69,6 +69,7 @@ function showContents(shown: boolean) {
   if (shown && !change && course.lessons.length > 1) localStorage.setItem(seen(), "yes");
   // Nothing is written meanwhile, because they may change several things.
   if (wasShown !== shown && !change) tellChoosing(shown);
+  if (shown && !change) void lookForChanges();
   drawNext();
   // The button that they used may have gone.
   const held = document.activeElement;
@@ -169,7 +170,20 @@ export async function continueCourse(): Promise<boolean> {
   return reading !== null;
 }
 
+/** Agents change the code while the learner reads. This asks no model, so it costs nothing. */
+async function lookForChanges() {
+  try {
+    if (!contents.hidden) showOutdated(await api.outdatedLessons());
+    await view?.look();
+    await refreshFile().catch(() => {}); // They didn't ask for it, so a file that is gone is no problem to report.
+  } catch (error) {
+    report(error);
+  }
+}
+
 export function connectCourse() {
+  // They come back from the editor or the agent.
+  addEventListener("focus", () => void (change || lookForChanges()));
   for (const id of ["place", "to-lessons"]) $(id).onclick = () => showContents(Boolean(contents.hidden));
   $("done-choosing").onclick = () => showContents(false);
   $("look-over").querySelector("button")!.onclick = () => showContents(true);

@@ -28,6 +28,8 @@ type Filter = Angle | Refusal | null;
 let shown: Shown = { course: [], offers: [], ideas: [], profile: { skills: [], about: "" }, search: { state: "idle" }, planning: false };
 let open: string | null = null;
 let filter: Filter = null;
+/** The lessons whose code has changed. */
+let outdated: string[] = [];
 /** The question that was sent, until its answer is here. */
 let asked = "";
 
@@ -111,6 +113,7 @@ function drawLesson(lesson: Lesson, index: number, show: (id: string) => void) {
   if (lesson.id === open) item.setAttribute("aria-current", "true");
   const state = lesson.id === open ? "You are here" : states[lesson.progress];
   if (state) item.append(make("small", "", state));
+  if (outdated.includes(lesson.id)) text.append(outdatedNote());
   if (!isOpened(lesson)) {
     const { up, down } = movesOf(shown.course, index);
     const tools = make("div", "tools");
@@ -201,6 +204,16 @@ export function connectChoices(reload: () => Promise<void>) {
   $("say-ideas").onclick = () => $("background").click();
   $("more-lessons").onclick = () => void find("");
 }
+
+/** Says which lessons may be out of date. */
+export function showOutdated(lessons: string[]) {
+  outdated = lessons;
+  for (const old of document.querySelectorAll("#lessons .outdated")) old.remove();
+  shown.course.forEach(({ id }, index) => {
+    if (outdated.includes(id)) $("lessons").children[index]?.querySelector("div")?.append(outdatedNote());
+  });
+}
+const outdatedNote = () => make("p", "outdated", "Its code has changed since. Open it to check it again.");
 
 /** Draws the page again, with the lesson that is open. */
 export function drawChoices(overview: Shown, lesson: string | null, show: (id: string) => void) {

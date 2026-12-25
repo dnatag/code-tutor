@@ -362,7 +362,10 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--soft);
 .check :is(del, ins) { display: block; color: var(--ink); text-decoration: none; }
 .check del { color: var(--removed-ink); text-decoration: line-through; }
 .tutor .check p { margin: 4px 0 0; }
-.check .unapplied { color: var(--warning); }
+.check .unapplied, .check.outdated, #lessons .outdated { color: var(--warning); }
+.check.outdated { font-weight: 500; }
+.tutor a.outdated { text-decoration: underline wavy var(--warning); text-underline-offset: 3px; }
+.tutor a.part.outdated { border-color: var(--warning); text-decoration: none; }
 
 /* Diagrams. The boxes are links to their code. */
 .diagram { margin: 14px 0; overflow-x: auto; }

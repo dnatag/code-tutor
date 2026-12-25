@@ -9,6 +9,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::course::{FIRST_LESSON, Idea, Offer, Planned};
+use crate::seen::Seen;
 use crate::tutor::{Correction, Replaced};
 use crate::{Aim, Error, Project, Result};
 
@@ -78,6 +79,10 @@ pub(crate) struct Talk {
     /// What was wrong in a lesson. None when its facts weren't checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corrections: Option<Vec<Correction>>,
+    /// The code that a lesson links to, as it was when the lesson was written or last checked. None in files from
+    /// before the app kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<Seen>,
     /// Whether the session still has to hear about the corrections.
     #[serde(default)]
     pub untold: bool,

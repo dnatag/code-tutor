@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, State};
 use tutor_core::{
     AgentOptions, Aim, ChangeList, Conversation, Course, Definition, Lines, Overview, Profile, Question, Refusal,
@@ -78,7 +79,17 @@ pub async fn read_file(app: AppHandle, desktop: State<'_, Desktop>, path: &str) 
 
 #[tauri::command]
 pub async fn conversation(app: AppHandle, desktop: State<'_, Desktop>, talk: &str) -> Result<Conversation> {
-    Ok(desktop.tutor(&app).await?.conversation(talk))
+    let (tutor, talk) = (desktop.tutor(&app).await?, talk.to_owned());
+    let reading = spawn_blocking(move || tutor.conversation(&talk));
+    Ok(reading.await.expect("reading a conversation does not panic"))
+}
+
+/// The lessons whose code has changed.
+#[tauri::command]
+pub async fn outdated_lessons(app: AppHandle, desktop: State<'_, Desktop>) -> Result<Vec<String>> {
+    let tutor = desktop.tutor(&app).await?;
+    let comparing = spawn_blocking(move || tutor.outdated_lessons());
+    Ok(comparing.await.expect("comparing the code does not panic"))
 }
 
 #[tauri::command]

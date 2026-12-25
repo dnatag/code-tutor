@@ -2,6 +2,7 @@
 import type { Answering } from "./Answering";
 import type { FactCheck } from "./FactCheck";
 import type { Message } from "./Message";
+import type { Since } from "./Since";
 
 export type Conversation = { messages: Array<Message>, 
 /**
@@ -11,4 +12,8 @@ live: Answering | null,
 /**
  * Whether the facts are right, for a written lesson.
  */
-check: FactCheck | null, };
+check: FactCheck | null, 
+/**
+ * What has happened to the code behind a lesson since then. None when that isn't known.
+ */
+since: Since | null, };

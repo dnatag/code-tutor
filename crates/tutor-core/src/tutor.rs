@@ -36,6 +36,7 @@ use crate::change::Change;
 use crate::course::{self, FIRST_LESSON, Outline, Planned};
 use crate::definitions::Definition;
 use crate::project::with_slashes;
+use crate::seen::{Seen, Since};
 use crate::store::{SaveFile, Saved, Talk};
 use crate::{
     AgentKind, Aim, ChangeInfo, Error, Idea, Lesson, Lines, Message, Offer, Profile, Project, Question, Result,
@@ -73,6 +74,8 @@ pub struct Conversation {
     pub live: Option<Answering>,
     /// Whether the facts are right, for a written lesson.
     pub check: Option<FactCheck>,
+    /// What has happened to the code behind a lesson since then. None when that isn't known.
+    pub since: Option<Since>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -504,10 +507,22 @@ impl Tutor {
         self.shared.project.read(path).await
     }
 
-    /// A conversation that hasn't started yet is empty.
+    /// A conversation that hasn't started yet is empty. The links of a lesson lead to where the code is now, which
+    /// this reads from the disk.
     pub fn conversation(&self, id: &str) -> Conversation {
-        let state = self.shared.state();
+        let mut state = self.shared.state();
         let mut messages = state.talk(id).map(|talk| talk.messages.clone()).unwrap_or_default();
+        // A lesson about a change has its own copy of the code, which never changes.
+        let frozen = state.one_lesson && state.lesson_text(id).is_some();
+        let mut since = frozen.then(Since::default);
+        let seen = state.lesson_text(id).and_then(|_| state.talk(id)?.seen.clone()).filter(|_| !frozen);
+        if let Some(seen) = seen {
+            drop(state); // Others must not wait for the disk.
+            let (text, news) = seen.compare(&self.shared.project, &messages[1].text);
+            messages[1].text = text;
+            since = Some(news);
+            state = self.shared.state();
+        }
         for message in messages.iter_mut().filter(|message| message.from == Speaker::Tutor) {
             message.text = diagram::for_page(&message.text);
         }
@@ -519,7 +534,23 @@ impl Tutor {
             let text = "*The app closed before this was answered. Ask again to continue.*".to_owned();
             messages.push(Message { from: Speaker::Tutor, text });
         }
-        Conversation { messages, live, check: state.fact_check(id) }
+        Conversation { messages, live, check: state.fact_check(id), since }
+    }
+
+    /// The lessons that link to code that has changed or is gone. Reads that code from the disk.
+    pub fn outdated_lessons(&self) -> Vec<String> {
+        let lessons: Vec<(String, String, Seen)> = {
+            let state = self.shared.state();
+            let written = |lesson: &Planned| {
+                let text = state.lesson_text(&lesson.id)?.to_owned();
+                Some((lesson.id.clone(), text, state.talk(&lesson.id)?.seen.clone()?))
+            };
+            state.saved.course.iter().filter(|_| !state.one_lesson).filter_map(written).collect()
+        };
+        let outdated = |(id, text, seen): (String, String, Seen)| {
+            seen.compare(&self.shared.project, &text).1.is_outdated().then_some(id)
+        };
+        lessons.into_iter().filter_map(outdated).collect()
     }
 
     /// Starts the course. Does nothing when it has already started.

@@ -80,6 +80,41 @@ describe("a course", () => {
     writeFileSync(file, before);
   });
 
+  it("says when the code behind a lesson has changed, and checks it again", async () => {
+    const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
+    const before = readFileSync(file, "utf8");
+    const comeBack = () => browser.execute(() => void dispatchEvent(new Event("focus")));
+    writeFileSync(file, `// New\n${before}`);
+    await comeBack();
+    await expect($("#talk .checks")).toHaveText(expect.stringContaining("not the lines that this lesson links to"));
+    await expect($("#talk .journey a.file")).toHaveText("lib.rs:3"); // The link follows its line.
+    await $("#talk .journey a.file").click();
+    await expect($(".row.marked")).toHaveAttribute("data-line", "3");
+    writeFileSync(file, before.replace("a + b", "a - b"));
+    await comeBack();
+    await expect($("#talk .check.outdated")).toHaveText(expect.stringContaining("may be out of date"));
+    await expect($("#talk .journey a.file")).toHaveElementClass("outdated");
+    await expect($("#rows")).toHaveText(expect.stringContaining("a - b")); // The code pane is new too.
+    await browser.execute(() => (document.querySelector("#talk")!.scrollTop = 0));
+    await browser.saveScreenshot("e2e/output/outdated.png");
+    await lookAt("outdated");
+    await $("#to-lessons").click();
+    await expect($$("#lessons .outdated")).toBeElementsArrayOfSize(2);
+    await lookAt("outdated-lessons");
+    await $("#to-lessons").click();
+    await $("#talk").$("button=Check again").click();
+    await expect($("#talk .check.outdated")).not.toExist();
+    await expect($("#talk .check.right")).toBeDisplayed();
+    // Back to how it was, for the tests after this one.
+    writeFileSync(file, before);
+    await comeBack();
+    await $("#talk").$("button=Check again").click();
+    await expect($("#talk .checks")).not.toExist();
+    await expect($("#talk .check.right")).toBeDisplayed();
+    await $("#talk .journey a.file").click();
+    await expect($(".row.marked code")).toHaveText("a + b");
+  });
+
   it("answers a reply", async () => {
     await $("#reply").setValue("I think it overflows");
     await $("#say .send").click();

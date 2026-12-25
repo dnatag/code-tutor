@@ -94,6 +94,20 @@ export async function openFile({ path, line, end }: Place) {
   await show(file, start, end > line ? rowOf(end, file.numbers) : start);
 }
 
+/** Shows the open file as it is now, at the same place. Not while they are typing, because that would be lost. */
+export async function refreshFile() {
+  const old = current;
+  if (!old) return;
+  const file = await api.readFile(old.path);
+  const typing = [...code.querySelectorAll("textarea")].some(({ value }) => value) || document.getElementById("asking");
+  if (current !== old || typing || file.lines.join("\n") === old.lines.join("\n")) return;
+  const { start, end } = selected ?? { start: 1, end: 1 };
+  const now = findAgain(file.lines, { path: old.path, start, end, quote: quoteOf(old, start, end), diff: false, ...surroundings(old.lines, start, end) }) ?? start;
+  const top = code.scrollTop;
+  await show(file, now, now + end - start, false);
+  code.scrollTop = top;
+}
+
 async function show(file: SourceFile, start: number, end: number, remember = true) {
   const pieces = await highlight(file.path, file.lines);
   if (remember && current) {

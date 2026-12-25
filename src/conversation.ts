@@ -2,7 +2,7 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { api, type Conversation } from "./api";
-import { factCheckOf } from "./check";
+import { factCheckOf, markOutdated } from "./check";
 import { drawingOf } from "./diagram";
 import { make, report, sendOnEnter } from "./dom";
 import { arrangeFlowcharts } from "./flowchart";
@@ -13,7 +13,7 @@ const shown = new Map<string, ConversationView>();
 
 export class ConversationView {
   private refreshes = 0;
-  private now: Conversation = { messages: [], live: null, check: null };
+  private now: Conversation = { messages: [], live: null, check: null, since: null };
 
   constructor(
     private readonly id: string,
@@ -46,6 +46,14 @@ export class ConversationView {
     this.draw(said);
   }
 
+  /** Draws a lesson again if its code has changed, and otherwise leaves the page alone. */
+  async look() {
+    const turn = this.refreshes;
+    if (this.now.live) return;
+    const { since } = await api.conversation(this.id);
+    if (turn === this.refreshes && JSON.stringify(since) !== JSON.stringify(this.now.since)) await this.refresh();
+  }
+
   grow(text: string, doing: string) {
     if (!this.now.live) return; // Late news about an answer that is already complete.
     this.now.live = { text, doing };
@@ -66,7 +74,10 @@ export class ConversationView {
       nodes.push(working);
     }
     const lesson = this.why && nodes.find((node) => node.classList.contains("tutor"));
-    if (lesson) layOut(lesson, this.why!(), now.check && factCheckOf(this.id, now.check));
+    if (lesson) {
+      layOut(lesson, this.why!(), now.check && factCheckOf(this.id, now.check, now.since));
+      markOutdated(lesson, now.since);
+    }
     view.replaceChildren(...nodes);
     arrangeFlowcharts(view); // Without their height, the view would be too short to keep its place.
     view.scrollTop = atEnd ? view.scrollHeight : place;

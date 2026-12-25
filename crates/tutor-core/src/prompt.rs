@@ -9,6 +9,7 @@ use crate::change::DETAILS;
 use crate::course::{FINISHED, Offer, Planned};
 use crate::profile::UNKNOWN;
 use crate::project::with_slashes;
+use crate::seen::Since;
 use crate::store::{Lines, Message, Speaker, Talk};
 use crate::tutor::Correction;
 
@@ -403,8 +404,10 @@ pub(crate) fn teach(number: usize, title: &str) -> String {
 }
 
 /// Asks a new session to check a lesson. It answers in a form that `tutor/check.rs` reads.
-pub(crate) fn check(root: &Path, change: bool, background: &str, lesson: &str) -> String {
+/// `since` says what has happened to the code since the lesson was written or last checked.
+pub(crate) fn check(root: &Path, change: bool, background: &str, lesson: &str, since: &Since) -> String {
     let folder = if change { format!("{}\n\n", about_change(root)) } else { String::new() };
+    let news = changed_since(since);
     format!(
         "{folder}(From the code-tutor app.) Another agent wrote the lesson below about the code in {}. Somebody learns \
          from it and can't tell when it is wrong. You didn't write it: check it like a skeptical reviewer. Change \
@@ -423,9 +426,30 @@ pub(crate) fn check(root: &Path, change: bool, background: &str, lesson: &str) -
          has said about themselves: \"{}\". When a mistake is repeated or other sentences depend on it, correct each of them. Never write \
          `…` for something you leave out.\n\n\
          Report only what you have seen in the code. If everything is right, write only ALL RIGHT.\n\n\
-         The lesson:\n\n{lesson}\n\nCheck this lesson.",
+         {news}The lesson:\n\n{lesson}\n\nCheck this lesson.",
         with_slashes(root),
         known(background),
+    )
+}
+
+/// Where a reviewer should look first. Empty when the code is as it was.
+fn changed_since(since: &Since) -> String {
+    let lists = [
+        ("These links led to code that has changed. Each now leads to about the same place", &since.changed),
+        ("These links lead to files that are gone", &since.gone),
+        ("These files have changed in other places", &since.elsewhere),
+    ];
+    let news: Vec<String> = lists
+        .iter()
+        .filter(|(_, those)| !those.is_empty())
+        .map(|(what, those)| format!("- {what}: {}", those.join(", ")))
+        .collect();
+    if news.is_empty() {
+        return String::new();
+    }
+    format!(
+        "The code has changed since the lesson was written. Look at this first, and say what is no longer true. A link that leads to the wrong lines now is a mistake too.\n\n{}\n\n",
+        news.join("\n")
     )
 }
 

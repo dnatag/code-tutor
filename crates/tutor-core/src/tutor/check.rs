@@ -1,6 +1,8 @@
 //! Checking the facts in a finished lesson. The learner can't tell when a lesson is wrong, and the agent that wrote it
 //! believes itself, so a new session reads the code again and proposes corrections. Another new session has to agree
 //! with each of them before it goes into the lesson.
+//!
+//! The code goes on changing, so the learner can have a lesson checked again.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,8 +17,9 @@ use super::{FAILED, STOPPED, Shared, State, Tutor};
 use crate::acp::Agent;
 use crate::answer::Answer;
 use crate::change::links_of;
+use crate::seen::{Seen, Since};
 use crate::store::{Saved, Speaker, Talk};
-use crate::{Error, Event, Result, diagram, prompt};
+use crate::{Error, Event, Project, Result, diagram, prompt};
 
 /// Something that a lesson said and that isn't so.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -62,6 +65,25 @@ pub(super) struct BegunCheck {
     check: Uuid,
     id: String,
     lesson: String,
+    /// The code behind the lesson when it was written or last checked.
+    seen: Option<Seen>,
+}
+
+/// A lesson as the reviewers get it.
+struct Current {
+    /// With links that lead to where the code is now.
+    text: String,
+    since: Since,
+    seen: Seen,
+}
+
+impl BegunCheck {
+    fn look(&self, project: &Project) -> Current {
+        let unchanged = || (self.lesson.clone(), Since::default());
+        let (text, since) = self.seen.as_ref().map_or_else(unchanged, |seen| seen.compare(project, &self.lesson));
+        let seen = Seen::now(project, &text, self.seen.as_ref());
+        Current { text, since, seen }
+    }
 }
 
 /// How long a reviewer may take. The next lesson waits for it.
@@ -69,7 +91,7 @@ const LIMIT: Duration = Duration::from_secs(10 * 60);
 
 impl State {
     /// The text of a lesson, if it was written to the end.
-    fn lesson_text(&self, id: &str) -> Option<&str> {
+    pub(super) fn lesson_text(&self, id: &str) -> Option<&str> {
         if self.planned(id).is_none() && !self.is_offered(id) {
             return None;
         }
@@ -87,21 +109,31 @@ impl State {
         self.lesson_text(id)?;
         Some(match (self.checks.get(id), &self.talk(id)?.corrections) {
             (Some(Checking::Running { .. }), _) => FactCheck::Running,
-            (_, Some(corrections)) => FactCheck::Done { corrections: corrections.clone() },
-            (Some(Checking::Failed(problem)), None) => FactCheck::Missing { problem: Some(problem.clone()) },
+            // Also when it was checked before, because the learner has just asked for it.
+            (Some(Checking::Failed(problem)), _) => FactCheck::Missing { problem: Some(problem.clone()) },
+            (None, Some(corrections)) => FactCheck::Done { corrections: corrections.clone() },
             (None, None) => FactCheck::Missing { problem: None },
         })
     }
 
     /// Begins to check a lesson, unless that is done or under way.
     pub fn begin_check(&mut self, id: &str) -> Option<BegunCheck> {
-        if self.closing || self.is_checking(id) || self.talk(id)?.corrections.is_some() {
+        if self.talk(id)?.corrections.is_some() {
             return None;
         }
+        self.begin_check_again(id)
+    }
+
+    /// The same, also for a lesson that was checked before. Only the learner asks for that, because it costs money.
+    fn begin_check_again(&mut self, id: &str) -> Option<BegunCheck> {
+        if self.closing || self.is_checking(id) {
+            return None;
+        }
+        let seen = self.talk(id)?.seen.clone();
         let lesson = self.lesson_text(id)?.to_owned();
         let check = Uuid::new_v4();
         self.checks.insert(id.to_owned(), Checking::Running { check, session: None, answer: Answer::default() });
-        Some(BegunCheck { check, id: id.to_owned(), lesson })
+        Some(BegunCheck { check, id: id.to_owned(), lesson, seen })
     }
 
     /// Whether this check still counts. It doesn't when the lesson is being written again or the project is closed.
@@ -141,8 +173,9 @@ impl State {
     fn end_check(
         &mut self,
         BegunCheck { id, lesson, .. }: &BegunCheck,
+        current: Current,
         checked: std::result::Result<Vec<Correction>, String>,
-        has_code: impl Fn(&str) -> bool,
+        project: &Project,
     ) {
         self.checks.remove(id);
         if self.lesson_text(id) != Some(lesson) {
@@ -155,7 +188,7 @@ impl State {
                 return;
             }
         };
-        let text = apply(lesson, &mut corrections, has_code);
+        let text = apply(&current.text, &mut corrections, |link| project.has_code(link));
         if let Some(planned) = self.saved.course.iter_mut().find(|planned| planned.id == *id) {
             let old = planned.title.clone();
             for correction in corrections.iter().filter(|correction| correction.applied) {
@@ -190,6 +223,12 @@ impl State {
             }
         }
         if let Some(talk) = self.talk_mut(id) {
+            if talk.untold {
+                // The session hasn't heard about the earlier ones either.
+                corrections.splice(0..0, talk.corrections.take().unwrap_or_default());
+            }
+            // A correction can lead to code that no link led to before.
+            talk.seen = Some(current.seen.with_links_of(project, &text));
             talk.messages[1].text = text;
             talk.corrections = Some(corrections);
         }
@@ -197,12 +236,12 @@ impl State {
 }
 
 impl Tutor {
-    /// Checks a lesson that wasn't checked yet, or whose check failed.
+    /// Checks a lesson, also one that was checked before, because the code may have changed since.
     pub fn check_lesson(&self, id: &str) -> Result<()> {
         if self.shared.state().planned(id).is_none() {
             return Err(Error::NoLesson);
         }
-        let begun = self.shared.state().begin_check(id);
+        let begun = self.shared.state().begin_check_again(id);
         self.shared.launch_check(begun);
         Ok(())
     }
@@ -214,14 +253,25 @@ impl Shared {
         let shared = Arc::clone(self);
         tokio::spawn(async move {
             (shared.on_event)(Event::Changed { talk: begun.id.clone() });
-            let checked = shared.check(&begun).await;
+            let current = begun.look(&shared.project);
+            {
+                let mut state = shared.state();
+                if !state.is_under_way(&begun) {
+                    return;
+                }
+                if let Some(talk) = state.talk_mut(&begun.id).filter(|_| begun.seen.is_none()) {
+                    // Before the check, because that takes a while, and it can fail.
+                    talk.seen = Some(current.seen.clone());
+                }
+            }
+            let checked = shared.check(&begun, &current).await;
             // The next lesson builds on this one, so it waited. Under the same lock, as at the end of a turn.
             let (next, lesson) = {
                 let mut state = shared.state();
                 if !state.is_under_way(&begun) {
                     return;
                 }
-                state.end_check(&begun, checked, |link| shared.project.has_code(link));
+                state.end_check(&begun, current, checked, &shared.project);
                 (state.begin_ahead(), state.lesson_text(&begun.id).map(str::to_owned))
             };
             shared.launch_ahead(next);
@@ -241,10 +291,14 @@ impl Shared {
     }
 
     /// The error is for the learner.
-    async fn check(self: &Arc<Self>, begun: &BegunCheck) -> std::result::Result<Vec<Correction>, String> {
-        let lesson = &begun.lesson;
+    async fn check(
+        self: &Arc<Self>,
+        begun: &BegunCheck,
+        current: &Current,
+    ) -> std::result::Result<Vec<Correction>, String> {
+        let lesson = &current.text;
         let change = self.project.change().is_some();
-        let request = prompt::check(self.project.root(), change, &self.state().learner(), lesson);
+        let request = prompt::check(self.project.root(), change, &self.state().learner(), lesson, &current.since);
         let mut found = self.ask_reviewer(begun, request, read).await?;
         if !found.is_empty() {
             // Reviewers misread code too, and a false correction is worse than none. So another one, who

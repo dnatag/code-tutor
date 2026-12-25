@@ -268,3 +268,54 @@ async fn explains_lines_in_every_way() {
     }
     tutor.close().await.unwrap();
 }
+
+/// Teaches a small project, changes its code, and prints how the lesson is corrected. It asks a real model:
+/// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents checks_a_lesson_again -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "asks a real model"]
+async fn checks_a_lesson_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let project = folder.path().join("till");
+    std::fs::create_dir(&project).unwrap();
+    let code = "\"\"\"Adds up what a customer pays.\"\"\"\n\nFREE_DELIVERY_FROM = 50\nDELIVERY = 5\n\n\n\
+        def discount(price, is_member):\n    if is_member:\n        return price * 0.9\n    return price\n\n\n\
+        def total(prices, is_member):\n    goods = sum(discount(price, is_member) for price in prices)\n    \
+        if goods >= FREE_DELIVERY_FROM:\n        return goods\n    return goods + DELIVERY\n";
+    std::fs::write(project.join("till.py"), code).unwrap();
+    let search_path = shell_path().await;
+    let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
+    if let Ok(wanted) = std::env::var("CODE_TUTOR_TRY") {
+        agents.retain(|agent| agent.id == wanted);
+    }
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let settings = Settings {
+        agents,
+        frontier: Frontier::default(),
+        store: Store::new(folder.path().join("state")),
+        notes: folder.path().join("notes"),
+        search_path,
+        on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
+    };
+    let tutor = Tutor::open(Project::open(&project).unwrap(), settings).await.unwrap();
+    tutor.start().await.unwrap();
+    let id = tutor.overview().course[0].id.clone();
+    let busy = |tutor: &Tutor| {
+        let lesson = tutor.conversation(&id);
+        lesson.live.is_some() || lesson.check == Some(FactCheck::Running)
+    };
+    while busy(&tutor) {
+        events.recv().await.unwrap();
+    }
+    println!("{}\n\n=== {:#?}", tutor.conversation(&id).messages[1].text, tutor.conversation(&id).check);
+
+    let changed = code.replace("price * 0.9", "price * 0.8").replace("goods >= FREE", "is_member or goods >= FREE");
+    std::fs::write(project.join("till.py"), format!("# Prices are in euros.\n{changed}")).unwrap();
+    println!("\n=== after the change: {:#?}", tutor.conversation(&id).since);
+    tutor.check_lesson(&id).unwrap();
+    while busy(&tutor) {
+        events.recv().await.unwrap();
+    }
+    let lesson = tutor.conversation(&id);
+    println!("\n=== {:#?} {:#?}\n\n{}", lesson.check, lesson.since, lesson.messages[1].text);
+    tutor.close().await.unwrap();
+}

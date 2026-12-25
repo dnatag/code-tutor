@@ -30,6 +30,7 @@ pub fn run() {
             commands::definitions,
             commands::read_file,
             commands::conversation,
+            commands::outdated_lessons,
             commands::start_course,
             commands::plan_course,
             commands::open_lesson,
