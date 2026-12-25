@@ -4,6 +4,7 @@ import { api, type Angle, type Lesson, type Offer, type Overview, type Refusal }
 import { $, make, report } from "./dom";
 import { unratedOf } from "./learner";
 import { explain, t } from "./text";
+import { keepTurning } from "./waiting";
 
 type Shown = Pick<Overview, "course" | "offers" | "ideas" | "profile" | "search" | "planning">;
 type Filter = Angle | Refusal | null;
@@ -125,7 +126,11 @@ function draw(show: (id: string) => void) {
   const left = course.length - done;
   $("progress").textContent = t.progress(done, left);
   const items = course.map((lesson, index) => drawLesson(lesson, index, show));
-  if (planning) items.push(make("li", "planning", t.choosingNext));
+  if (planning) {
+    const row = make("li", "planning", t.choosingNext);
+    keepTurning(row);
+    items.push(row);
+  }
   $("lessons").replaceChildren(...items);
 
   const unrated = unratedOf(shown.ideas, shown.profile.skills);

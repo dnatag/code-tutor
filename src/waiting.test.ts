@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 test("says who starts, and which file is read, in every language", () => {
-  answeredBy("Claude Code");
+  answeredBy({ agent: "claude", agents: [{ value: "claude", name: "Claude Code" }] });
   const row = new WaitingRow(0, () => {});
   row.show(live({ doing: "Starting" }));
   expect(said(row)).toBe("Starting Claude Code");

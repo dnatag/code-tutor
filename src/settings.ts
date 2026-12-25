@@ -5,11 +5,13 @@ import { $, report } from "./dom";
 import { connectAssistants, nameOf } from "./assistants";
 import { LearnerForm, type About } from "./learner";
 import { explain, fillLanguages, language } from "./text";
+import { answeredBy } from "./waiting";
 
 let overview: Overview;
 
 function draw() {
   $("assistant").textContent = nameOf(overview);
+  answeredBy(overview);
 }
 
 /** Shows the agent and model in use, which may turn out to be another than the one asked for. */

@@ -14,7 +14,8 @@
 //! - `echo` answers with the whole prompt, to show what an agent is told.
 //! - `wait` answers only when it is cancelled.
 //! - `think` says nothing at all until then, and `read on` says only that it reads a file,
-//!   or `read the diff` that file's diff in a change.
+//!   `read the diff` that file's diff in a change, and `read the old one` the old version of a moved file. After that,
+//!   `look around` names a folder.
 //! - `stop halfway` begins a new list of lessons, and ends only when it is cancelled.
 //! - `forget the fence` leaves the list of lessons open.
 //! - `crash` ends the process.
@@ -170,13 +171,17 @@ fn main() -> io::Result<()> {
                         waiting = Some(id);
                         continue;
                     }
-                    "read on" | "read the diff" => {
+                    "read on" | "read the diff" | "read the old one" | "look around" => {
                         // Like Claude Code, which names the file a moment later.
                         update(
                             session,
                             json!({ "sessionUpdate": "tool_call", "toolCallId": "1", "title": "Read File", "kind": "read" }),
                         )?;
-                        let file = if last == "read on" { "src/lib.rs" } else { ".code-tutor/diff/src/lib.rs.diff" };
+                        let file = match last {
+                            "read the diff" => ".code-tutor/diff/src/lib.rs.diff",
+                            "read the old one" => ".code-tutor/old/old.rs",
+                            _ => "src/lib.rs",
+                        };
                         let place = json!({ "path": format!("{folder}/{file}"), "line": 2 });
                         update(
                             session,
@@ -187,6 +192,14 @@ fn main() -> io::Result<()> {
                             session,
                             json!({ "sessionUpdate": "tool_call", "toolCallId": "2", "title": "Read File", "kind": "read" }),
                         )?;
+                        if last == "look around" {
+                            std::thread::sleep(SLOWLY);
+                            let place = json!({ "path": folder });
+                            update(
+                                session,
+                                json!({ "sessionUpdate": "tool_call_update", "toolCallId": "2", "locations": [place] }),
+                            )?;
+                        }
                         waiting = Some(id);
                         continue;
                     }
