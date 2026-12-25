@@ -160,6 +160,8 @@ export async function reloadCourse() {
   course = { lessons: overview?.course ?? [], planning: overview?.planning ?? false, planned: overview?.planned ?? false };
   change = overview?.change ?? null;
   draw();
+  // A check that has just ended makes a lesson right again.
+  if (!contents.hidden && !change) api.outdatedLessons().then(showOutdated).catch(report);
 }
 
 /** Shows the lesson where the learner stopped. False when the course hasn't started. */

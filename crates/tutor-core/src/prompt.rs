@@ -738,9 +738,14 @@ mod tests {
     }
 
     #[test]
+    fn a_lesson_about_a_change_says_what_happens_if_it_is_wrong() {
+        assert!(change_rules().contains("**If it is wrong:**"));
+    }
+
+    #[test]
     fn the_checklist_fits_the_kind_of_lesson() {
         assert!(checklist(false).contains("whole picture") && checklist(false).contains("350 words"));
-        assert!(!checklist(true).contains("whole picture") && checklist(true).contains("250 words"));
+        assert!(!checklist(true).contains("whole picture") && checklist(true).contains("300 words"));
     }
 
     #[test]

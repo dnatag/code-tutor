@@ -6,16 +6,17 @@ import { placeOf } from "./links";
 const nameOf = (path: string) => path.split(/[\\/]/).at(-1)!;
 const list = (names: string[]) =>
   names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} other files` : names.join(names.length === 2 ? " and " : ", ");
-const filesOf = (links: string[]) => list([...new Set(links.map((link) => nameOf(placeOf(link)?.path ?? link)))]);
+const fileOf = (link: string) => nameOf(placeOf(link)?.path ?? link);
+const filesOf = (links: string[]) => list([...new Set(links.map(fileOf))]);
 
 /** What the learner should know about the code behind a lesson. Null when none of its files has changed. */
 export function newsOf(since: Since | null): { text: string; outdated: boolean } | null {
   // It was written before the app kept what the code was like.
-  if (!since) return { text: "This lesson is from an earlier version of the app, which didn’t notice when the code changed.", outdated: false };
+  if (!since) return { text: "The app doesn’t know whether the code has changed since this lesson was written.", outdated: false };
   const { changed, gone, elsewhere } = since;
   const parts = [
     changed.length ? `The code it links to in ${filesOf(changed)} has changed since.` : "",
-    gone.length ? `${filesOf(gone)} ${new Set(gone.map((link) => placeOf(link)?.path)).size === 1 ? "is" : "are"} gone.` : "",
+    gone.length ? `${filesOf(gone)} ${new Set(gone.map(fileOf)).size === 1 ? "is" : "are"} gone.` : "",
   ].filter(Boolean);
   if (parts.length) return { text: `This lesson may be out of date. ${parts.join(" ")}`, outdated: true };
   return elsewhere.length

@@ -18,8 +18,6 @@ use crate::{Error, Project};
 const HASH: usize = 8;
 /// After this a comparison is only rough, and more lines count as changed.
 const LIMIT: Duration = Duration::from_millis(200);
-/// How many lines a link to a single line can stand for.
-const MAX_BLOCK: usize = 200;
 /// Fewer lines than this can be the same by chance, such as `return None`.
 const DISTINCT: usize = 3;
 
@@ -237,8 +235,10 @@ fn hash(line: &str) -> String {
 /// The lines that a link is about, counted from 0. A link to one line is about the block that begins there, such as a
 /// function, because the lesson says what it does and not only what it is called. None when there is no such line.
 fn lines_in(link: &str, lines: &[String]) -> Option<(usize, usize)> {
-    // `README.md#setup` names no line either.
-    let Some(first) = split_link(link).1.filter(|first| !first.is_empty()) else { return Some((0, 0)) };
+    let (path, first) = split_link(link);
+    // `README.md#setup` and `README.md#2-install` name no line either.
+    let is_heading = link[path.len()..].starts_with('#') && !link[path.len()..].starts_with("#L");
+    let Some(first) = first.filter(|first| !first.is_empty() && !is_heading) else { return Some((0, 0)) };
     let start = first.parse::<usize>().ok()?.checked_sub(1).filter(|start| *start < lines.len())?;
     let end = last_of(link).map_or_else(|| end_of_block(lines, start), |last| last.clamp(start + 1, lines.len()));
     Some((start, end))
@@ -251,23 +251,35 @@ fn last_of(link: &str) -> Option<usize> {
 }
 
 /// Words that begin a line at the same depth as the block that they belong to.
-const GOES_ON: [&str; 6] = ["where", "else", "elif", "except", "catch", "finally"];
+const GOES_ON: [&str; 8] = ["where", "else", "elif", "except", "catch", "finally", "rescue", "ensure"];
+/// The same, but only with a colon in a block with braces, such as a `switch` in Go or a class in C++.
+const SECTIONS: [&str; 5] = ["case", "default", "public", "private", "protected"];
+
+/// Whether a line only says something about what comes after it, such as a comment or `@Test`.
+fn is_note(text: &str) -> bool {
+    let about = |name: &str| {
+        let rest = name.trim_start_matches(|character: char| character.is_alphanumeric() || "_.:".contains(character));
+        rest.is_empty() || rest.starts_with('(')
+    };
+    let is_mark = text.starts_with("#[") || text.strip_prefix('@').is_some_and(about);
+    ["//", "/*", "# "].iter().any(|mark| text.starts_with(mark)) || is_mark && !text.ends_with(['{', '}', ';'])
+}
 
 /// Where the block that begins with a line ends, by the indentation of the lines after it.
 fn end_of_block(lines: &[String], start: usize) -> usize {
     let depth = |line: &str| line.len() - line.trim_start().len();
-    // They belong to what comes after them.
-    let is_note = |text: &str| ["@", "#[", "///"].iter().any(|mark| text.starts_with(mark));
     let first = lines[start].trim_start();
-    let mut only_notes = is_note(first) && !first.ends_with(['{', ';']);
+    let has_braces = first.ends_with('{');
+    let mut only_notes = is_note(first);
     // The bracket that closed the block, unless more of it follows.
     let mut closed = None;
     let mut end = start + 1;
-    for (at, line) in lines.iter().enumerate().skip(start + 1).take(MAX_BLOCK - 1) {
+    for (at, line) in lines.iter().enumerate().skip(start + 1) {
         let text = line.trim_start();
         let outside = depth(line) <= depth(&lines[start]);
+        let aside = text.starts_with("//") || text.starts_with('#') && !text.starts_with("#[");
         // An empty line, a comment or `#ifdef` belongs to the block only if more of the block follows.
-        if text.is_empty() || outside && !is_note(text) && (text.starts_with('#') || text.starts_with("//")) {
+        if text.is_empty() || outside && !only_notes && aside {
             continue;
         }
         if depth(line) < depth(&lines[start]) {
@@ -283,7 +295,8 @@ fn end_of_block(lines: &[String], start: usize) -> usize {
             } else {
                 let word = text.split(|character: char| !character.is_alphanumeric()).next().unwrap_or_default();
                 let opens = text.starts_with('{') && closed != Some('}');
-                if !opens && !GOES_ON.contains(&word) {
+                let is_section = has_braces && closed.is_none() && SECTIONS.contains(&word) && text.contains(':');
+                if !opens && !is_section && !GOES_ON.contains(&word) {
                     break;
                 }
                 closed = None;
@@ -303,7 +316,7 @@ fn with_line(link: &str, line: usize) -> String {
     let mark = if link[path.len()..].starts_with('#') { "L" } else { "" };
     let sign = if mark.is_empty() { ':' } else { '#' };
     match last_of(link) {
-        Some(last) => format!("{path}{sign}{mark}{line}-{mark}{}", line + last.saturating_sub(first)),
+        Some(last) => format!("{path}{sign}{mark}{line}-{mark}{}", line.saturating_add(last.saturating_sub(first))),
         None => format!("{path}{sign}{mark}{line}"),
     }
 }
@@ -448,6 +461,13 @@ mod tests {
             ("@app.route(\n    '/'\n)\n@login\ndef a():\n    b\n\ndef c():\n    d", 6),
             ("#[test]\nfn a() {\n    b\n}\n\n#[test]\nfn c() {}", 4),
             ("    a + 1\n}\n\nfn b() {}", 1),
+            ("switch a {\ncase 1:\n\tb()\ndefault:\n\tc()\n}\nd()", 6),
+            ("class A {\npublic:\n  int b;\n};\npublic: c", 4),
+            ("/**\n * About a.\n */\nfunction a() {\n  b();\n}\n\nfunction c() {}", 6),
+            ("# About a\ndef a():\n    b\n\ndef c():\n    d", 3),
+            ("@a = 1\n@b = 2", 1),
+            ("#[test] fn a() { b }\nfn c() {}", 1),
+            ("@Column(name = \"a\")\nString a;\nString b;", 2),
             ("void a() {\n  b;\n#ifdef C\n  c;\n#endif\n}\n// About d\nd", 6),
         ] {
             let lines: Vec<String> = code.lines().map(str::to_owned).collect();
@@ -499,6 +519,13 @@ mod tests {
         let (_, since) = after(&large);
         assert!(since.gone.is_empty());
         assert_eq!(since.changed.len(), 2);
+    }
+
+    #[test]
+    fn a_heading_is_not_a_line() {
+        let lesson = "[a](a.rs#2-install) [b](a.rs:1-18446744073709551614)";
+        let (text, _) = compared(CODE, lesson, &format!("//\n{CODE}"));
+        assert!(text.starts_with("[a](a.rs#2-install) [b](a.rs:2-"), "{text}");
     }
 
     #[test]

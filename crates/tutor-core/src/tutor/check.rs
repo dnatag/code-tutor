@@ -95,7 +95,11 @@ impl BegunCheck {
         let mut files = Files::new(project);
         let (text, since) = match &self.seen {
             Some(seen) => seen.compare(&mut files, &self.lesson),
-            None => (self.lesson.clone(), Since::default()),
+            None => {
+                // Only to read the files now, because the reviewers may take minutes, and agents go on meanwhile.
+                Seen::now(&mut files, &self.lesson, None);
+                (self.lesson.clone(), Since::default())
+            }
         };
         Current { text, since, files }
     }
@@ -239,13 +243,13 @@ impl State {
                 }
             }
         }
-        let earlier_untold = self.talk(id).is_some_and(|talk| talk.untold);
+        // Also the sessions about some lines, which know the lesson from before.
+        let is_about_it = |talk: &Talk| {
+            talk.id == *id || talk.lines.is_some() && self.lesson_of(talk).is_some_and(|lesson| lesson.id == *id)
+        };
+        let earlier_untold = self.saved.talks.iter().any(|talk| talk.untold && is_about_it(talk));
         if corrections.iter().any(|correction| correction.applied) {
-            // Also the sessions about some lines, which know the lesson from before.
-            let knows = |talk: &Talk| {
-                talk.session.is_some()
-                    && (talk.id == *id || (talk.lines.is_some() && self.lesson_of(talk).is_some_and(|it| it.id == *id)))
-            };
+            let knows = |talk: &Talk| talk.session.is_some() && is_about_it(talk);
             let told_wrong: Vec<bool> = self.saved.talks.iter().map(knows).collect();
             for (talk, wrong) in self.saved.talks.iter_mut().zip(told_wrong) {
                 talk.untold |= wrong;
@@ -253,7 +257,7 @@ impl State {
         }
         if let Some(talk) = self.talk_mut(id) {
             if earlier_untold {
-                // The session hasn't heard about the earlier ones either.
+                // One of the sessions hasn't heard about the earlier ones either.
                 corrections.splice(0..0, talk.corrections.take().unwrap_or_default());
             }
             talk.seen = seen;
@@ -522,6 +526,22 @@ mod tests {
         assert_eq!(apply(lesson, &mut found, |_| true), "Click **Start**. See [a.rs:9](a.rs:9).");
         assert_eq!(apply(lesson, &mut found, |_| false), "Click **Start**. See [a.rs:1](a.rs:1).");
         assert_eq!((found[0].applied, found[1].applied), (true, false));
+    }
+
+    #[test]
+    fn what_changes_during_a_check_counts_as_changed() {
+        let folder = tempfile::tempdir().unwrap();
+        let write = |code: &str| std::fs::write(folder.path().join("a.rs"), code).unwrap();
+        write("fn a() {\n    b()\n}\n");
+        let project = Project::open(folder.path()).unwrap();
+        let lesson = "See [a](a.rs:1).".to_owned();
+        // From before the app kept what the code was like.
+        let begun = BegunCheck { check: Uuid::new_v4(), id: "lesson".into(), lesson, is_new: false, seen: None };
+        let current = begun.look(&project);
+        write("fn a() {\n    c()\n}\n");
+        let checked = begun.finish(&project, current, Vec::new());
+        let (_, since) = checked.seen.unwrap().compare(&mut Files::new(&project), &checked.text);
+        assert_eq!(since.changed, ["a.rs:1"]);
     }
 
     #[test]

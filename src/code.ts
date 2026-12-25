@@ -99,15 +99,17 @@ export async function refreshFile() {
   const old = current;
   if (!old) return;
   const file = await api.readFile(old.path);
-  const typing = [...code.querySelectorAll("textarea")].some(({ value }) => value) || document.getElementById("asking");
-  if (current !== old || typing || file.lines.join("\n") === old.lines.join("\n")) return;
+  // It takes a moment, in which they can open another file or begin to type.
+  const isInTheWay = () =>
+    current !== old || [...code.querySelectorAll("textarea")].some(({ value }) => value) || document.getElementById("asking") !== null;
+  if (isInTheWay() || file.lines.join("\n") === old.lines.join("\n")) return;
   const { start, end } = selected ?? { start: 1, end: 1 };
   const found = findAgain(file.lines, { path: old.path, start, end, quote: quoteOf(old, start, end), diff: false, ...surroundings(old.lines, start, end) });
   const now = found ?? start;
   // What they are reading stays where it is when lines came above it.
   const heightOf = (line: number) => code.querySelector<HTMLElement>(`.row[data-line="${line}"]`)?.offsetTop ?? 0;
   const above = heightOf(start) - code.scrollTop;
-  await show(file, now, now + end - start, false);
+  if (!(await show(file, now, now + end - start, false, isInTheWay))) return;
   code.scrollTop = heightOf(now) - above;
   if (found !== null) return;
   // Those lines are gone, and the ones that stand there now aren't what they looked at.
@@ -115,8 +117,10 @@ export async function refreshFile() {
   for (const row of code.querySelectorAll(".row.marked")) row.classList.remove("marked");
 }
 
-async function show(file: SourceFile, start: number, end: number, remember = true) {
+/** False when something `isInTheWay` once the file is ready, so that it isn't shown. */
+async function show(file: SourceFile, start: number, end: number, remember = true, isInTheWay = () => false): Promise<boolean> {
   const pieces = await highlight(file.path, file.lines);
+  if (isInTheWay()) return false;
   if (remember && current) {
     const { start, end } = selected ?? { start: 1, end: 1 };
     visited.push({ path: current.path, start, end, line: nameOf(start, current.numbers) });
@@ -155,11 +159,12 @@ async function show(file: SourceFile, start: number, end: number, remember = tru
   drawMap(file.lines, diff ? file.numbers!.map(signOf) : null);
   drawWaypoints();
   code.scrollLeft = 0;
-  if (file.lines.length === 0) return;
+  if (file.lines.length === 0) return true;
   for (const thread of threads) if (thread.lines.path === file.path) showThread(thread);
   const last = Math.min(end, file.lines.length);
   mark(Math.min(start, last), last);
   row(Math.min(start, last))?.scrollIntoView({ block: "center" });
+  return true;
 }
 
 function showName(path: string) {

@@ -617,6 +617,10 @@ async fn questions_asked_before_the_check_hear_about_it_too() {
     app.answer(&thread.id).await;
     app.tutor.check_lesson("lesson").unwrap();
     app.settled().await;
+    // The lesson's own chat hears about it, and then another check finds nothing.
+    assert!(app.say("lesson", "echo").await.contains("Now: it adds two small numbers."));
+    app.tutor.check_lesson("lesson").unwrap();
+    app.settled().await;
     let told = app.say(&thread.id, "echo").await;
     assert!(told.contains("Now: it adds two small numbers."), "{told}");
     assert!(!told.contains("Now: y"), "the learner doesn't see that one: {told}");
