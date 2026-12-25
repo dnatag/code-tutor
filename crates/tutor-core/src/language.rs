@@ -1,0 +1,115 @@
+//! The languages that somebody can use the app and learn in. What agents are told stays in English, and only says which
+//! language to write in. `docs/add-a-language.md` says how to add one.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::error::Action;
+use crate::{Error, Result};
+
+const FILE: &str = "language.txt";
+
+/// Saved and shown to the page by its usual tag, which is also what `lang` needs in HTML.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub enum Language {
+    #[default]
+    #[serde(rename = "en")]
+    English,
+    #[serde(rename = "zh-Hans")]
+    SimplifiedChinese,
+}
+
+/// The words that the app looks for stay in English, with the same signs around them.
+const SIMPLIFIED_CHINESE: &str = "Write everything that the learner reads in Simplified Chinese: lessons, answers, the questions \
+    and reasons in a `course` block, the ideas after `IDEA:`, the text in diagrams, and corrections. This holds also \
+    when they write in another language. These instructions and their examples are in English only for you. Don't \
+    translate English sentences: think about what to say, and say it as a friendly Chinese senior would explain it to a \
+    friend. Use short sentences, everyday words and 你, and full-width punctuation in Chinese text.\n\n\
+    - Code, file names and the names of languages and tools stay as they are. Quote the words on buttons and in messages \
+    exactly as the project has them. For a technical idea, use the usual Chinese term, and when it is new to the learner, \
+    add the English word in brackets the first time, such as 事务 (transaction).\n\
+    - A limit in words counts Chinese characters at 5 for 3: 350 words are about 580 characters. A limit of a few words, \
+    such as in a diagram, is about twice as many characters.\n\
+    - A lesson's heading keeps its form, such as `# Lesson 2: 工人怎样处理一张照片？`, because the app removes the \
+    beginning. The names of its parts are 开始之前, 现在的位置, 一句话概括, 整体图, 跟着走一遍, 要记住的一点, \
+    你可能没注意到的决定, 留到以后 and 想一想. In a lesson about a change, they are 一句话概括, 怎样实现, 以前和现在, \
+    替你做的决定, 万一有错, 审查前先看这里 and 想一想.\n\
+    - The app reads some words, so write these exactly as you were told, in English and with the plain signs `|` and `:`: \
+    `course`, the angles such as `Main path` and `Hard to change`, `after`, `MORE:`, `IDEA:`, `SAYS:`, \
+    `WRONG BECAUSE:`, `INSTEAD:`, `ALL RIGHT`, `ACCEPT`, `REJECT`, and everything in Mermaid besides the text that is \
+    shown. After `SAYS:`, copy the words as they stand.";
+
+impl Language {
+    /// The language for a computer that is set to `locale`, such as `zh-Hans-CN` or `en_US.UTF-8`. Somebody who reads
+    /// Traditional Chinese gets Simplified, which is nearer than English.
+    pub fn for_locale(locale: &str) -> Self {
+        match locale.split(['-', '_', '.']).next().unwrap_or_default().to_ascii_lowercase().as_str() {
+            "zh" => Self::SimplifiedChinese,
+            _ => Self::English,
+        }
+    }
+
+    /// The language that the learner chose. None when they haven't, or when nobody can tell: the app then follows the
+    /// computer, because a language is no reason to keep them from their lessons.
+    pub async fn read(state: &Path) -> Option<Self> {
+        let tag = tokio::fs::read_to_string(state.join(FILE)).await.ok()?;
+        serde_json::from_value(tag.trim().into()).ok()
+    }
+
+    /// Saves it as the learner's choice.
+    pub async fn write(self, state: &Path) -> Result<()> {
+        let tag = serde_json::to_value(self).expect("a language is saved as its tag");
+        let action = Action::SaveLanguage;
+        tokio::fs::create_dir_all(state).await.map_err(Error::io(action))?;
+        tokio::fs::write(state.join(FILE), tag.as_str().unwrap_or_default()).await.map_err(Error::io(action))
+    }
+
+    /// What an agent is told about it at the start of a session. None for the language of the instructions.
+    pub(crate) fn rules(self) -> Option<&'static str> {
+        match self {
+            Self::English => None,
+            Self::SimplifiedChinese => Some(SIMPLIFIED_CHINESE),
+        }
+    }
+
+    /// One line for the checklist of weaker models, which follow best what they read last.
+    pub(crate) fn reminder(self) -> Option<&'static str> {
+        match self {
+            Self::English => None,
+            Self::SimplifiedChinese => Some(
+                "- Everything that the learner reads is in natural Simplified Chinese, and the words that the app reads \
+                 are in English.",
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn follows_the_computer() {
+        for locale in ["zh-Hans-CN", "zh_CN.UTF-8", "zh-TW", "ZH"] {
+            assert_eq!(Language::for_locale(locale), Language::SimplifiedChinese, "{locale}");
+        }
+        for locale in ["en-US", "de-DE", "C", "", "zha"] {
+            assert_eq!(Language::for_locale(locale), Language::English, "{locale}");
+        }
+    }
+
+    #[tokio::test]
+    async fn is_read_back_as_it_was_saved() {
+        let folder = tempfile::tempdir().unwrap();
+        let state = folder.path().join("state");
+        assert_eq!(Language::read(&state).await, None);
+        Language::SimplifiedChinese.write(&state).await.unwrap();
+        assert_eq!(std::fs::read_to_string(state.join(FILE)).unwrap(), "zh-Hans");
+        assert_eq!(Language::read(&state).await, Some(Language::SimplifiedChinese));
+        std::fs::write(state.join(FILE), "tlh").unwrap();
+        assert_eq!(Language::read(&state).await, None);
+    }
+}

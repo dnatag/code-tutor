@@ -23,9 +23,10 @@
   --removed: light-dark(#fbe4df, #3a201c);
   --removed-ink: light-dark(#a03422, #ff9d8c);
   --warning: light-dark(#8a4b00, #f0b45c);
-  --serif: "Literata Variable", Charter, Cambria, Georgia, serif;
-  --sans: "Hanken Grotesk Variable", "Segoe UI", system-ui, sans-serif;
-  --mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Code", Menlo, monospace;
+  --chinese: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC";
+  --serif: "Literata Variable", Charter, Cambria, Georgia, var(--chinese), serif;
+  --sans: "Hanken Grotesk Variable", "Segoe UI", var(--chinese), system-ui, sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Code", Menlo, var(--chinese), monospace;
   --gutter: 84px;
   --lesson: 36vw;
 }
@@ -46,7 +47,18 @@ header { display: flex; flex: none; align-items: center; gap: 8px; white-space: 
 .folder { color: var(--soft); }
 
 /* Controls */
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
+select {
+  appearance: none;
+  min-height: 34px;
+  padding: 5px 30px 5px 13px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: linear-gradient(45deg, #0000 50%, var(--soft) 50%) right 17px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--soft) 50%) right 12px center / 5px 5px no-repeat;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
 button { min-height: 34px; padding: 5px 13px; border: 1px solid var(--rule); border-radius: 8px; background: transparent; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--hover); }
 button:disabled { opacity: 0.4; cursor: default; }
@@ -78,7 +90,8 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 #shelf { width: min(1040px, 100%); margin: 0 auto; padding: 40px 32px 72px; }
 #shelf header { flex-wrap: wrap; }
 #home h1 { margin: 0 auto 0 0; font: 600 32px/1.2 var(--serif); }
-#shelf header button { min-height: 44px; padding: 0 16px; font-size: 15px; }
+#shelf header :is(button, select) { min-height: 44px; padding: 0 16px; font-size: 15px; }
+#shelf header select { padding-right: 32px; }
 #home-background { overflow: hidden; max-width: min(380px, 100%); text-overflow: ellipsis; }
 #first-time { max-width: 44ch; margin: 14px 0 0; color: var(--soft); font: 18px/1.55 var(--serif); }
 #shelf.empty { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 90vh; }
@@ -86,7 +99,7 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 #home .empty h1 { font-size: 44px; }
 .empty #first-time { margin: 14px 0 24px; font-size: 20px; }
 .empty #open-folder { order: 1; }
-.empty #home-background { order: 2; margin-top: 10px; }
+.empty :is(#home-background, #home-language) { order: 2; margin-top: 10px; }
 #latest { flex-flow: row wrap; margin-top: 32px; overflow: hidden; border-radius: 14px; background: var(--sheet); }
 #latest > div { flex: 1.4 1 420px; min-width: 0; padding: 28px 32px 30px; }
 #latest p { margin: 0; color: var(--soft); overflow-wrap: anywhere; }
@@ -245,6 +258,9 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 .tutor blockquote { padding: 10px 16px; border-radius: 10px; background: var(--raised); }
 .tutor table { border-collapse: collapse; font: 14.5px/1.5 var(--sans); }
 .tutor :is(th, td) { padding: 7px 14px 7px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+/* Chinese has no italics, and a slanted copy of its characters is hard to read. */
+:lang(zh) em { font-style: normal; font-weight: 600; }
+:lang(zh) .later em { color: var(--soft); font-weight: 400; }
 .tutor code { font: 0.85em var(--mono); font-variant-ligatures: none; }
 .tutor :not(pre) > code { padding: 1px 5px; border-radius: 4px; background: var(--raised); }
 .tutor pre { padding: 12px 16px; overflow: auto; border-radius: 10px; background: var(--ground); line-height: 1.6; }
@@ -481,6 +497,9 @@ dialog::backdrop { background: none; }
 .offer:is(:hover, .at) .star, .star[aria-pressed="true"] { opacity: 1; }
 #about { width: min(720px, calc(100vw - 16px)); padding: 28px 32px; }
 #about h1 { margin: 0; font: 600 28px/1.2 var(--serif); }
+#about-language { margin-top: 26px; }
+#about-language span { display: block; margin-bottom: 8px; font: 600 18px/1.35 var(--serif); }
+#about-language small { display: block; margin-top: 8px; color: var(--soft); font-size: 14px; font-weight: 400; }
 #about .actions { position: sticky; bottom: -28px; margin: 0 -32px -28px; padding: 14px 32px; border-top: 1px solid var(--rule); background: var(--sheet); }
 :is(#about, #rebuilding, #removing, #changes)::backdrop { background: #0008; }
 :is(#rebuilding, #removing) { width: min(480px, calc(100vw - 16px)); padding: 22px 8px 18px; }

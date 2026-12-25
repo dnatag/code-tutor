@@ -1,26 +1,9 @@
 // The page where the learner chooses what to learn: the lessons of the course, and what else could be one. The agent
 // only suggests. Closing the page starts the work on the next lesson.
-import { api, type Angle, type Lesson, type Offer, type Overview, type Progress, type Refusal } from "./api";
+import { api, type Angle, type Lesson, type Offer, type Overview, type Refusal } from "./api";
 import { $, make, report } from "./dom";
 import { unratedOf } from "./learner";
-
-const states: Record<Progress, string> = {
-  new: "",
-  writing: "Being written",
-  ready: "Ready",
-  started: "Started",
-  done: "Finished",
-};
-/** The same names as in `course.rs`, with what each one means. */
-const angles: Record<Angle, [string, string]> = {
-  path: ["Main path", "What happens in ordinary use, from beginning to end"],
-  core: ["Core", "Much of the other code depends on it"],
-  risk: ["Risk", "A mistake there does real harm"],
-  lasting: ["Hard to change", "A decision that is expensive to undo"],
-  surprise: ["Surprise", "It doesn’t work as most people would expect"],
-  new: ["New to you", "It uses something that you don’t know well"],
-  asked: ["You asked", "It answers what you wanted to understand"],
-};
+import { explain, t } from "./text";
 
 type Shown = Pick<Overview, "course" | "offers" | "ideas" | "profile" | "search" | "planning">;
 type Filter = Angle | Refusal | null;
@@ -45,7 +28,7 @@ export function movesOf(course: Lesson[], at: number): { up: boolean; down: bool
 export function filtersOf(offers: Offer[]): [Filter, number][] {
   const count = (matches: (offer: Offer) => boolean) => offers.filter(matches).length;
   const all: [Filter, number][] = [[null, count(({ refused }) => !refused)]];
-  for (const angle of Object.keys(angles) as Angle[]) all.push([angle, count((one) => !one.refused && one.angle === angle)]);
+  for (const angle of Object.keys(t.angles) as Angle[]) all.push([angle, count((one) => !one.refused && one.angle === angle)]);
   for (const refusal of ["skipped", "known"] as const) all.push([refusal, count(({ refused }) => refused === refusal)]);
   return all.filter(([one, number]) => one === null || number > 0);
 }
@@ -53,13 +36,13 @@ export function filtersOf(offers: Offer[]): [Filter, number][] {
 /** Says which lessons come first, as their numbers. One that was skipped is named, and one that is known isn't. */
 export function basisOf({ builds_on }: Pick<Lesson, "builds_on">, at: number, { course, offers }: Pick<Shown, "course" | "offers">): string {
   const numbers = course.flatMap(({ title }, index) => (builds_on.includes(title) ? [index] : []));
-  const text = (some: number[]) => `lesson ${some.map((index) => index + 1).join(" and ")}`;
+  const count = (some: number[]) => some.map((index) => index + 1);
   const [before, after] = [numbers.filter((index) => index < at), numbers.filter((index) => index > at)];
   const skipped = offers.filter(({ title, refused }) => refused === "skipped" && builds_on.includes(title));
   return [
-    before.length ? `Builds on ${text(before)}.` : "",
-    after.length ? `Easier after ${text(after)}.` : "",
-    ...skipped.map(({ title }) => `Builds on “${title}”, which you skipped.`),
+    before.length ? t.buildsOn(count(before)) : "",
+    after.length ? t.easierAfter(count(after)) : "",
+    ...skipped.map(({ title }) => t.buildsOnSkipped(title)),
   ].filter(Boolean).join(" ");
 }
 
@@ -67,7 +50,7 @@ function reason(one: Lesson | Offer, at: number) {
   const { angle, why } = one;
   const line = make("p");
   if (angle) {
-    const [name, meaning] = angles[angle];
+    const [name, meaning] = t.angles[angle];
     const tag = make("span", "tag", name);
     tag.title = meaning;
     line.append(tag);
@@ -105,23 +88,23 @@ let refresh = async () => {};
 
 function drawLesson(lesson: Lesson, index: number, show: (id: string) => void) {
   const item = make("li", lesson.progress);
-  const title = make("button", "title", lesson.title || "A first look at the project");
+  const title = make("button", "title", lesson.title || t.firstLook);
   title.onclick = () => show(lesson.id);
   const text = make("div");
   text.append(title, reason(lesson, index));
   item.append(make("b", "", String(index + 1)), text);
   if (lesson.id === open) item.setAttribute("aria-current", "true");
-  const state = lesson.id === open ? "You are here" : states[lesson.progress];
+  const state = lesson.id === open ? t.youAreHere : t.states[lesson.progress];
   if (state) item.append(make("small", "", state));
   if (outdated.includes(lesson.id)) text.append(outdatedNote());
   if (!isOpened(lesson)) {
     const { up, down } = movesOf(shown.course, index);
     const tools = make("div", "tools");
     tools.append(
-      changer("↑", `Move up: ${lesson.title}`, () => api.moveLesson(lesson.id, true), up),
-      changer("↓", `Move down: ${lesson.title}`, () => api.moveLesson(lesson.id, false), down),
-      changer("I know this", `I know this: ${lesson.title}`, () => api.refuseLesson(lesson.id, "known")),
-      changer("Skip", `Skip: ${lesson.title}`, () => api.refuseLesson(lesson.id, "skipped")),
+      changer("↑", t.moveUp(lesson.title), () => api.moveLesson(lesson.id, true), up),
+      changer("↓", t.moveDown(lesson.title), () => api.moveLesson(lesson.id, false), down),
+      changer(t.iKnowThis, t.aboutLesson(t.iKnowThis, lesson.title), () => api.refuseLesson(lesson.id, "known")),
+      changer(t.skip, t.aboutLesson(t.skip, lesson.title), () => api.refuseLesson(lesson.id, "skipped")),
     );
     item.append(tools);
   }
@@ -132,7 +115,7 @@ function drawOffer(offer: Offer) {
   const item = make("li");
   const text = make("div");
   text.append(make("strong", "", offer.title), reason(offer, shown.course.length));
-  item.append(text, changer("Add", `Add: ${offer.title}`, () => api.addLesson(offer.id)));
+  item.append(text, changer(t.add, t.aboutLesson(t.add, offer.title), () => api.addLesson(offer.id)));
   return item;
 }
 
@@ -140,20 +123,20 @@ function draw(show: (id: string) => void) {
   const { course, offers, search, planning } = shown;
   const done = course.filter(({ progress }) => progress === "done").length;
   const left = course.length - done;
-  $("progress").textContent = `${done} finished, ${left} to go. The agent suggested these. Change anything.`;
+  $("progress").textContent = t.progress(done, left);
   const items = course.map((lesson, index) => drawLesson(lesson, index, show));
-  if (planning) items.push(make("li", "planning", "Choosing the next lessons"));
+  if (planning) items.push(make("li", "planning", t.choosingNext));
   $("lessons").replaceChildren(...items);
 
   const unrated = unratedOf(shown.ideas, shown.profile.skills);
   $("ideas").hidden = !unrated.length;
-  $("idea-names").textContent = unrated.map(({ name }) => name).join(", ");
+  $("idea-names").textContent = t.list(unrated.map(({ name }) => name));
 
   const filters = filtersOf(offers);
   if (!filters.some(([one]) => one === filter)) filter = null;
   $("angles").replaceChildren(
     ...filters.map(([one, count]) => {
-      const text = one === null ? "All" : one === "skipped" ? "Skipped" : one === "known" ? "You know" : angles[one][0];
+      const text = one === null ? t.all : one === "skipped" || one === "known" ? t[one] : t.angles[one][0];
       const button = make("button", "quiet", `${text} ${count}`);
       button.setAttribute("aria-pressed", String(one === filter));
       button.onclick = () => {
@@ -168,16 +151,16 @@ function draw(show: (id: string) => void) {
   const matches = (offer: Offer) =>
     filter === "skipped" || filter === "known" ? offer.refused === filter : !offer.refused && (filter === null || offer.angle === filter);
   const choices = offers.filter(matches).map(drawOffer);
-  $("offers").replaceChildren(...(choices.length || planning ? choices : [make("li", "note", "Nothing right now. Say above what interests you.")]));
+  $("offers").replaceChildren(...(choices.length || planning ? choices : [make("li", "note", t.noOffers)]));
 
   const running = search.state === "running";
   for (const id of ["find-lessons", "more-lessons"]) $<HTMLButtonElement>(id).disabled = running || planning;
   const news = $("search-news");
   news.className = running ? "planning" : "";
   news.textContent = running
-    ? asked ? `Looking in the code for: ${asked}` : "Looking for more lessons"
-    : search.state === "nothing" ? "The agent found no lesson for that. Try other words, or ask in a lesson."
-    : search.state === "failed" ? `That didn’t work. ${search.problem}` : "";
+    ? asked ? t.lookingFor(asked) : t.lookingForMore
+    : search.state === "nothing" ? t.foundNone
+    : search.state === "failed" ? t.searchFailed(explain(search.problem)) : "";
 }
 
 export function connectChoices(reload: () => Promise<void>) {
@@ -213,7 +196,7 @@ export function showOutdated(lessons: string[]) {
     if (outdated.includes(id)) $("lessons").children[index]?.querySelector("div")?.append(outdatedNote());
   });
 }
-const outdatedNote = () => make("p", "outdated", "Its code has changed since. Open it to check it again.");
+const outdatedNote = () => make("p", "outdated", t.codeChanged);
 
 /** Draws the page again, with the lesson that is open. */
 export function drawChoices(overview: Shown, lesson: string | null, show: (id: string) => void) {

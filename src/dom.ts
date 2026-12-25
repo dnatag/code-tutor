@@ -1,3 +1,5 @@
+import { explain } from "./text";
+
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = "") {
@@ -8,10 +10,10 @@ export function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = 
 }
 
 let problemTimer = 0;
-/** Shows what went wrong for a few seconds. Errors from Rust arrive as plain text. */
+/** Shows what went wrong for a few seconds. */
 export function report(error: unknown) {
   const problem = $("problem");
-  problem.textContent = error instanceof Error ? error.message : String(error);
+  problem.textContent = explain(error);
   problem.hidden = false;
   clearTimeout(problemTimer);
   problemTimer = window.setTimeout(() => (problem.hidden = true), 7000);

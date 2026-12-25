@@ -6,12 +6,13 @@ use std::path::{Path, PathBuf};
 
 use tokio::io::AsyncWriteExt;
 
+use crate::error::Action;
 use crate::{Error, Project, Result};
 
 /// The project's notes file. It is made here when there is none, so that a project with the same
 /// folder name can't take it before the agent writes.
 pub(crate) async fn file_for(folder: &Path, project: &Project) -> Result<PathBuf> {
-    let action = "find the course notes";
+    let action = Action::FindNotes;
     let name = project.name();
     let mut number = 1;
     loop {
@@ -41,7 +42,7 @@ pub(crate) async fn find(folder: &Path, name: &str, root: &Path) -> Result<Optio
             Ok(text) if belongs_to(&String::from_utf8_lossy(&text), root) => return Ok(Some(file)),
             Ok(_) => {}
             Err(error) if error.kind() == ErrorKind::NotFound => break,
-            Err(error) => return Err(Error::io("find the course notes")(error)),
+            Err(error) => return Err(Error::io(Action::FindNotes)(error)),
         }
     }
     Ok(None)
@@ -49,7 +50,7 @@ pub(crate) async fn find(folder: &Path, name: &str, root: &Path) -> Result<Optio
 
 /// Adds the notes in `from` to those in `to`, which may already have some. `change` is applied to them on the way.
 pub(crate) async fn add(from: &Path, to: &Path, change: impl Fn(&str) -> String) -> Result<()> {
-    let action = "move the course notes";
+    let action = Action::MoveNotes;
     let old = tokio::fs::read_to_string(from).await.map_err(Error::io(action))?;
     let new = tokio::fs::read_to_string(to).await.map_err(Error::io(action))?;
     // The first line says whose notes they are, however the agent wrote it.
@@ -63,7 +64,7 @@ pub(crate) async fn add(from: &Path, to: &Path, change: impl Fn(&str) -> String)
 
 /// Forgets what the notes say, but keeps the file for this project.
 pub(crate) async fn clear(file: &Path, root: &Path) -> Result<()> {
-    tokio::fs::write(file, empty(root)).await.map_err(Error::io("clear the course notes"))
+    tokio::fs::write(file, empty(root)).await.map_err(Error::io(Action::ClearNotes))
 }
 
 /// Clears the notes of a project whose folder may be gone. The file stays, because without it, the search for the

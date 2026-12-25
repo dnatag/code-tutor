@@ -159,7 +159,7 @@ impl Project {
             for (family, path) in files {
                 let Some(text) = self.text(path) else { continue };
                 if *family == Family::Rust && is_module(path, name) {
-                    found.push(Definition { path: path.clone(), line: 1, text: format!("The module {name}") });
+                    found.push(Definition { path: path.clone(), line: 1, text: String::new() });
                 }
                 if !text.contains(name) && *family != Family::Sql {
                     continue; // Much faster than the pattern.

@@ -24,7 +24,7 @@ const app = {
 export const config: WebdriverIO.Config = {
   ...tests,
   services: [
-    ["@wdio/tauri-service", { env: { CODE_TUTOR_STATE: join(run, "state"), CODE_TUTOR_NOTES: join(run, "notes") } }],
+    ["@wdio/tauri-service", { env: { CODE_TUTOR_STATE: join(run, "state"), CODE_TUTOR_NOTES: join(run, "notes"), CODE_TUTOR_LANGUAGE: "en" } }],
   ],
   capabilities: [app],
   mochaOpts: { ui: "bdd", timeout: 15 * 60_000, bail: true },

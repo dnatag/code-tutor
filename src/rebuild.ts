@@ -2,6 +2,7 @@
 import { api, type ChangeInfo } from "./api";
 import { openLesson, openLessonName } from "./course";
 import { $, report } from "./dom";
+import { t } from "./text";
 
 const dialog = $<HTMLDialogElement>("rebuilding");
 
@@ -11,10 +12,10 @@ export function connectRebuild(change: ChangeInfo | null) {
   const [title, note] = lesson.children as unknown as [HTMLElement, HTMLElement];
 
   $("rebuild").onclick = () => {
-    title.textContent = change ? "This lesson, from the newest version" : openLessonName();
+    title.textContent = change ? t.thisLessonNewest : openLessonName();
     note.textContent = change
-      ? "If the work has moved on, that becomes a new lesson, and this one stays under Changes."
-      : "Removes its chat. The questions you asked about the code stay.";
+      ? t.thisLessonNewestNote
+      : t.lessonAgainNote;
     dialog.showModal();
   };
   $("keep").onclick = () => dialog.close();

@@ -29,6 +29,8 @@ flowchart LR
 
 The app has no model of its own. It works with any coding agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com), with the account you already have there. OpenCode, Pi, omp, Claude Code and Codex are built in. Your agent reads the code and writes the lessons, so your code goes wherever that agent sends it.
 
+The app and its lessons are in English or Simplified Chinese (简体中文). [Add your language](docs/add-a-language.md) with a pull request.
+
 **Status:** early. It is used on macOS, and tested automatically on Linux and Windows.
 
 ## Install
@@ -76,6 +78,8 @@ npm run tauri dev
 `npm run tauri build` makes an app you can install.
 
 ## Use it
+
+The app starts in the language of your computer. Change it on the page with your courses, or under **You**. New courses use it too. A course that you have begun stays in its language until you write the whole course again.
 
 ### Start a course
 

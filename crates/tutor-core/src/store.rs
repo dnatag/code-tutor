@@ -1,5 +1,6 @@
 //! What is kept on disk: one file for each project, with everything that was said about it.
 
+use std::fmt;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -9,6 +10,8 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::course::{FIRST_LESSON, Idea, Offer, Planned};
+use crate::error::Action;
+use crate::language::Language;
 use crate::seen::Seen;
 use crate::tutor::{Correction, Replaced};
 use crate::{Aim, Error, Project, Result};
@@ -29,7 +32,64 @@ pub enum Speaker {
 #[ts(export)]
 pub struct Message {
     pub from: Speaker,
+    /// May be empty when the app has something to say.
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub note: Option<Note>,
+}
+
+/// What the app itself says in a conversation. The page puts it into the learner's language.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", content = "about", rename_all = "camelCase")]
+#[ts(export)]
+pub enum Note {
+    /// The learner pressed a button, and the message has its question in English.
+    Summary,
+    LineByLine,
+    Diagram,
+    Stopped,
+    Failed(Error),
+    /// Writing the lesson again failed, so the earlier one is back.
+    Restored(Error),
+    /// The answer had nothing but the list of lessons.
+    ListOnly,
+    NotSaved(Error),
+    /// Something beside the answer went wrong.
+    Problem(Error),
+    /// The app closed before there was an answer.
+    Unanswered,
+}
+
+/// In English, for agents that read what was said before. Empty when the message has it already.
+impl fmt::Display for Note {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Summary | Self::LineByLine | Self::Diagram => Ok(()),
+            Self::Stopped => out.write_str("*Stopped.*"),
+            Self::Failed(error) => write!(out, "**That didn't work.** {error}."),
+            Self::Restored(error) => write!(
+                out,
+                "**That didn't work.** {error}. This is still the earlier version, because writing it again failed."
+            ),
+            Self::ListOnly => out.write_str("The list of lessons is up to date."),
+            Self::NotSaved(error) => write!(out, "**This answer isn't saved.** {error}."),
+            Self::Problem(error) => write!(out, "{error}."),
+            Self::Unanswered => out.write_str("*The app closed before this was answered. Ask again to continue.*"),
+        }
+    }
+}
+
+impl Message {
+    pub(crate) fn new(from: Speaker, text: impl Into<String>) -> Self {
+        Self { from, text: text.into(), note: None }
+    }
+
+    /// Everything in it as text, with what the app said in English.
+    pub fn whole(&self) -> String {
+        let note = self.note.as_ref().map(Note::to_string).unwrap_or_default();
+        [self.text.as_str(), &note].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n")
+    }
 }
 
 /// The lines a question is about, as they were when it was asked.
@@ -118,6 +178,9 @@ pub(crate) struct Saved {
     /// What the learner wants from this project.
     #[serde(default)]
     pub aim: Aim,
+    /// The language of the course. English in files from before there was a choice.
+    #[serde(default)]
+    pub language: Language,
     pub talks: Vec<Talk>,
     /// What comes back when the lesson being written again doesn't work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -139,6 +202,7 @@ impl Saved {
             left_out: Vec::new(),
             reading: None,
             aim: Aim::default(),
+            language: Language::default(),
             talks: Vec::new(),
             replaced: None,
         }
@@ -199,7 +263,7 @@ impl Store {
     }
 
     async fn files_ending(&self, end: &str) -> Result<Vec<SaveFile>> {
-        let action = "look for saved lessons";
+        let action = Action::FindLessons;
         let mut entries = match tokio::fs::read_dir(&self.folder).await {
             Ok(entries) => entries,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
@@ -223,28 +287,30 @@ impl SaveFile {
 
     pub(crate) async fn modified(&self) -> Result<SystemTime> {
         let info = tokio::fs::metadata(&self.path).await;
-        info.and_then(|info| info.modified()).map_err(Error::io("read your saved lessons"))
+        info.and_then(|info| info.modified()).map_err(Error::io(Action::ReadLessons))
     }
 
     pub(crate) async fn set_aside(self) -> Result<()> {
         let aside = self.path.with_file_name(format!("{}{REMOVED}", self.name()));
-        tokio::fs::rename(&self.path, aside).await.map_err(Error::io("remove the course"))
+        tokio::fs::rename(&self.path, aside).await.map_err(Error::io(Action::RemoveCourse))
     }
 
     pub(crate) async fn bring_back(self) -> Result<()> {
         let name = self.name();
         let back = self.path.with_file_name(name.strip_suffix(REMOVED).unwrap_or(&name));
-        tokio::fs::rename(&self.path, back).await.map_err(Error::io("bring the course back"))
+        tokio::fs::rename(&self.path, back).await.map_err(Error::io(Action::BringCourseBack))
     }
 
     pub(crate) async fn delete(self) -> Result<()> {
-        tokio::fs::remove_file(&self.path).await.map_err(Error::io("remove the course"))
+        tokio::fs::remove_file(&self.path).await.map_err(Error::io(Action::RemoveCourse))
     }
 
     pub(crate) async fn load(&self) -> Result<Saved> {
-        let bytes = tokio::fs::read(&self.path).await.map_err(Error::io("read your saved lessons"))?;
-        let mut saved: Saved = serde_json::from_slice(&bytes)
-            .map_err(|source| Error::BrokenSave { path: self.path.display().to_string(), source })?;
+        let bytes = tokio::fs::read(&self.path).await.map_err(Error::io(Action::ReadLessons))?;
+        let mut saved: Saved = serde_json::from_slice(&bytes).map_err(|error| {
+            let path = self.path.display().to_string();
+            Error::BrokenSave { path, reason: error.to_string() }
+        })?;
         // Before the app knew about lessons, they were all in one conversation.
         if saved.course.is_empty() && saved.talks.iter().any(|talk| talk.id == FIRST_LESSON) {
             saved.course.push(Planned::new(FIRST_LESSON, "Earlier lessons"));
@@ -255,7 +321,7 @@ impl SaveFile {
 
     /// Writes beside the file and then renames, so a crash can't leave half a file.
     pub(crate) async fn save(&self, saved: &Saved) -> Result<()> {
-        let action = "save your lessons";
+        let action = Action::SaveLessons;
         let json = serde_json::to_vec_pretty(saved).expect("saved lessons hold only strings and numbers");
         let beside = self.path.with_extension("json.new");
         tokio::fs::create_dir_all(self.path.parent().unwrap_or(Path::new("."))).await.map_err(Error::io(action))?;
@@ -296,6 +362,7 @@ mod tests {
             course: vec![],
             reading: None,
             aim: Aim::default(),
+            language: Language::default(),
             talks: vec![],
             replaced: None,
         })
@@ -320,7 +387,7 @@ mod tests {
         fs::write(&file, json.to_string()).unwrap();
         let store = Store::new(state);
         let saved = store.find(&project).await.unwrap().1.unwrap();
-        assert_eq!(saved.talks[0].messages[0], Message { from: Speaker::You, text: "Hi".into() });
+        assert_eq!(saved.talks[0].messages[0], Message::new(Speaker::You, "Hi"));
         assert_eq!(saved.course, [Planned::new(FIRST_LESSON, "Earlier lessons")]);
 
         fs::write(&file, "{").unwrap();

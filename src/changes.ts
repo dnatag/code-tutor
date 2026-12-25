@@ -3,6 +3,7 @@ import { api, type ChangeInfo, type ChangeLesson, type FoundChange, type Source 
 import { ago, sizeOf } from "./change";
 import { $, make, report } from "./dom";
 import { pick } from "./picker";
+import { explain, t } from "./text";
 
 const dialog = $<HTMLDialogElement>("changes");
 const list = $("found");
@@ -12,12 +13,12 @@ let busy = false;
 let opening = 0;
 
 /** In the dialog, which covers the usual place for problems. */
-const complain = (error: unknown) => (status.textContent = String(error));
+const complain = (error: unknown) => (status.textContent = explain(error));
 
 async function teach(source: Source, base: string | null) {
   if (busy) return;
   busy = true;
-  status.textContent = "Copying the change, so that it stays still while you learn…";
+  status.textContent = t.copying;
   dialog.classList.add("busy");
   $<HTMLButtonElement>("close-changes").disabled = true;
   try {
@@ -36,15 +37,15 @@ async function teach(source: Source, base: string | null) {
 function foundRow(change: FoundChange, bases: string[]) {
   const row = make("li");
   const button = make("button", "change");
-  const facts = [change.here ? "this folder" : "", sizeOf(change), ago(change.at)].filter(Boolean).join(" · ");
+  const facts = [change.here ? t.thisFolder : "", sizeOf(change), ago(change.at)].filter(Boolean).join(" · ");
   button.append(make("b", "", change.name), make("small", "", facts));
   button.onclick = () => teach(change.source, null);
-  const base = make("button", "quiet", change.base ? `since ${change.base}` : "not committed yet");
-  base.title = "Compare it with another branch";
+  const base = make("button", "quiet", change.base ? t.since(change.base) : t.notCommitted);
+  base.title = t.compareOther;
   base.onclick = () =>
     pick(
       base,
-      "Compare with",
+      t.compareWith,
       async () => ({
         current: change.base,
         choices: bases.filter((name) => name !== change.name).map((name) => ({ value: name, name })),
@@ -66,11 +67,13 @@ function lessonRow(lesson: ChangeLesson, openId: string | undefined) {
     button.setAttribute("aria-current", "true");
     return row;
   }
-  const remove = make("button", "quiet", "Delete");
+  const remove = make("button", "quiet", t.delete);
+  let sure = false;
   remove.onclick = async () => {
     // A second click, because the questions in it are gone too.
-    if (remove.textContent === "Delete") {
-      remove.textContent = "Really delete?";
+    if (!sure) {
+      sure = true;
+      remove.textContent = t.reallyDelete;
       return;
     }
     try {
@@ -91,14 +94,14 @@ async function choose(openId: string | undefined) {
   list.replaceChildren();
   $("taught").replaceChildren();
   $("taught-title").hidden = true;
-  status.textContent = "Looking for unfinished work…";
+  status.textContent = t.lookingForWork;
   dialog.showModal();
   try {
     const { found, bases, lessons } = await api.changes();
     if (mine !== opening) return;
     status.textContent = found.length
-      ? "Pick the work you want to understand. You get one short lesson, with a diagram and the changed lines."
-      : "There is no unfinished work to compare with an earlier version.";
+      ? t.pickWork
+      : t.noWork;
     list.replaceChildren(...found.map((change) => foundRow(change, bases)));
     $("taught").replaceChildren(...lessons.map((lesson) => lessonRow(lesson, openId)));
     $("taught-title").hidden = lessons.length === 0;

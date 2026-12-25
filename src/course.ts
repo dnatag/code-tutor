@@ -7,6 +7,7 @@ import { ConversationView } from "./conversation";
 import { $, make, report } from "./dom";
 import { firstWaypoint, forgetJourney, goTo } from "./journey";
 import { currentPath, openFile, refreshFile } from "./code";
+import { t } from "./text";
 
 const contents = $("contents");
 const next = $<HTMLButtonElement>("next");
@@ -27,7 +28,7 @@ export const openLesson = () => open;
 export function openLessonName(): string {
   const at = course.lessons.findIndex((lesson) => lesson.id === open);
   const title = course.lessons[at]?.title;
-  return title ? `Lesson ${at + 1}: ${title}` : `Lesson ${at + 1}`;
+  return title ? t.lessonTitle(at + 1, title) : t.lessonNumber(at + 1);
 }
 
 type Step = { text: string; does: "plan" | "finish" | "choose" | null };
@@ -36,20 +37,20 @@ type Step = { text: string; does: "plan" | "finish" | "choose" | null };
 export function nextStep({ lessons, planning, planned, offers = 0 }: Course & { offers?: number }, id: string): Step | null {
   const at = lessons.findIndex((lesson) => lesson.id === id);
   const following = lessons[at + 1];
-  if (following) return { text: `Next lesson: ${following.title}`, does: "finish" };
-  if (planning) return { text: "Planning the next lessons…", does: null };
-  if (!planned) return { text: "Plan the next lessons", does: "plan" };
-  if (lessons[at]?.progress !== "done") return { text: "Finish this lesson", does: "finish" };
-  return offers ? { text: "Choose another lesson", does: "choose" } : null;
+  if (following) return { text: t.nextLesson(following.title), does: "finish" };
+  if (planning) return { text: t.planningNext, does: null };
+  if (!planned) return { text: t.planNext, does: "plan" };
+  if (lessons[at]?.progress !== "done") return { text: t.finishLesson, does: "finish" };
+  return offers ? { text: t.chooseAnother, does: "choose" } : null;
 }
 
-/** What the agent is doing ahead of the learner. */
-export function aheadOf({ lessons, planning }: Course, id: string): string {
-  if (planning) return "Planning the rest";
+/** What the agent is doing ahead of the learner, and how that is shown. */
+export function aheadOf({ lessons, planning }: Course, id: string): { text: string; look: "" | "planning" | "ready" } {
+  if (planning) return { text: t.planningRest, look: "planning" };
   const following = lessons.findIndex((lesson) => lesson.id === id) + 1;
   const progress = lessons[following]?.progress;
-  if (progress === "writing") return `Writing lesson ${following + 1}`;
-  return progress === "ready" ? `Lesson ${following + 1} is ready` : "";
+  if (progress === "writing") return { text: t.writingLesson(following + 1), look: "planning" };
+  return progress === "ready" ? { text: t.lessonReady(following + 1), look: "ready" } : { text: "", look: "" };
 }
 
 /** One after the other, so that the app never hears of closing the list before it was opened. */
@@ -98,17 +99,16 @@ function draw() {
     drawNext();
     return;
   }
-  const { lessons, planning } = course;
+  const { lessons } = course;
   const at = lessons.findIndex((lesson) => lesson.id === open);
   const many = lessons.length > 1;
-  $("where").textContent = many ? `Lesson ${at + 1} of ${lessons.length}` : "Lesson 1";
+  $("where").textContent = many ? t.lessonOf(at + 1, lessons.length) : t.lessonNumber(1);
   $("steps").replaceChildren(
     ...lessons.map((lesson) => make("i", `${lesson.progress} ${lesson.id === open ? "here" : ""}`)),
   );
-  const ahead = open ? aheadOf(course, open) : "";
-  $("ahead").textContent = ahead;
-  $("ahead").classList.toggle("ready", ahead.endsWith("ready"));
-  $("ahead").classList.toggle("planning", planning || ahead.startsWith("Writing"));
+  const ahead = open ? aheadOf(course, open) : { text: "", look: "" };
+  $("ahead").textContent = ahead.text;
+  $("ahead").className = ahead.look;
   if (overview && !change) drawChoices(overview, open, (id) => void show(id).catch(report));
   drawNext();
 }

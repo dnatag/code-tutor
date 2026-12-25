@@ -1,6 +1,7 @@
 // Chooses who answers, in one panel: the agent, its model, and how long it thinks.
 import { type AgentOptions, api, type Overview } from "./api";
 import { $, make, moveBeside, report } from "./dom";
+import { explain, t } from "./text";
 
 type Model = { agent: string; value: string | null; name: string };
 
@@ -14,17 +15,17 @@ function parts(name: string, id = "") {
   return { name: own, from: from || split(id)[0] || "" };
 }
 
-/** "low" and "Thinking: low" are both "Low". */
+/** "low" and "Thinking: low" are both "Low" in English. */
 function levelName(name: string) {
   const level = name.replace(/^thinking:\s*/i, "");
-  return level.charAt(0).toUpperCase() + level.slice(1);
+  return t.thinkingLevel(level.charAt(0).toUpperCase() + level.slice(1));
 }
 
 /** What the button says. The agent tells the names only after it has started, so these may be plain ids. */
 export function nameOf({ agents, agent, model, thinking }: Pick<Overview, "agents" | "agent" | "model" | "thinking">) {
   const name = agents.find(({ value }) => value === agent)?.name ?? agent;
   const level = thinking && !/^default/i.test(thinking) && levelName(thinking);
-  return [name, model ? parts(model).name : "Default model", level].filter(Boolean).join(" · ");
+  return [name, model ? parts(model).name : t.defaultModel, level].filter(Boolean).join(" · ");
 }
 
 /** The models that match every word, by name or by agent. */
@@ -69,7 +70,7 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
   const models = (): Model[] => {
     if (shown === FAVORITES) return favorites().filter(({ agent }) => overview().agents.some(({ value }) => value === agent));
     const choices = offered(shown)?.model?.choices ?? [];
-    if (!choices.length) return [{ agent: shown, value: null, name: "Its own model" }];
+    if (!choices.length) return [{ agent: shown, value: null, name: t.ownModel }];
     return choices.map((choice) => ({ agent: shown, ...choice }));
   };
 
@@ -80,7 +81,7 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
       options.set(agent, await api.agentOptions(agent));
       if (agent === overview().agent) await reload(); // Now the names are known.
     } catch (error) {
-      options.set(agent, new Error(String(error)));
+      options.set(agent, new Error(explain(error)));
     }
     loading.delete(agent);
     if (dialog.open) {
@@ -139,7 +140,7 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
     if (model.value !== null) {
       const star = make("button", "star", isFavorite(model) ? "★" : "☆");
       star.tabIndex = index === at ? 0 : -1; // Tab leads from the search to the star of the marked model.
-      star.setAttribute("aria-label", `${name} is a favorite`);
+      star.setAttribute("aria-label", t.isFavorite(name));
       star.setAttribute("aria-pressed", String(isFavorite(model)));
       star.onclick = () => {
         at = index;
@@ -170,22 +171,22 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
       button.classList.toggle("used", value === overview().agent);
       return button;
     });
-    if (favorites().length || shown === FAVORITES) agents.unshift(tab("★ Favorites", shown === FAVORITES, () => show(FAVORITES)));
+    if (favorites().length || shown === FAVORITES) agents.unshift(tab(`★ ${t.favorites}`, shown === FAVORITES, () => show(FAVORITES)));
     rail.replaceChildren(...agents);
 
     const known = options.get(shown);
-    search.placeholder = shown === FAVORITES ? "Search favorites" : `Search ${agentName(shown)} models`;
+    search.placeholder = shown === FAVORITES ? t.searchFavorites : t.searchModels(agentName(shown));
     search.setAttribute("aria-label", search.placeholder);
     if (shown !== FAVORITES && !known) {
-      list.replaceChildren(make("p", "hint", `Asking ${agentName(shown)}…`));
+      list.replaceChildren(make("p", "hint", t.askingAgent(agentName(shown))));
     } else if (known instanceof Error) {
       list.replaceChildren(make("p", "hint", known.message));
     } else {
       const found = matching(models(), search.value, agentName);
       at = Math.max(0, Math.min(at, found.length - 1, MOST - 1));
       const rows: HTMLElement[] = found.slice(0, MOST).map(modelRow);
-      if (!found.length) rows.push(make("p", "hint", shown === FAVORITES && !search.value ? "Star a model to keep it here" : "Nothing matches"));
-      if (found.length > MOST) rows.push(make("p", "hint", `${found.length - MOST} more. Type to find them.`));
+      if (!found.length) rows.push(make("p", "hint", shown === FAVORITES && !search.value ? t.starModel : t.nothingMatches));
+      if (found.length > MOST) rows.push(make("p", "hint", t.moreModels(found.length - MOST)));
       list.replaceChildren(...rows);
       list.querySelector(".at")?.scrollIntoView({ block: "nearest" });
     }
@@ -194,7 +195,7 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
     const thinking = offered(agent)?.thinking;
     levels.hidden = !thinking?.choices.length;
     levels.replaceChildren(
-      make("p", "", "Thinking"),
+      make("p", "", t.thinking),
       ...(thinking?.choices ?? []).map(({ value, name }) =>
         tab(levelName(name), value === thinking?.current, () => choose(agent, null, value)),
       ),

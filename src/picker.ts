@@ -1,5 +1,6 @@
 import type { Choice } from "./api";
 import { $, make, moveBeside, report } from "./dom";
+import { t } from "./text";
 
 const dialog = $<HTMLDialogElement>("picker");
 const search = $<HTMLInputElement>("search");
@@ -13,7 +14,7 @@ export async function pick(near: HTMLElement, label: string, load: () => Promise
   search.value = "";
   search.placeholder = label;
   search.setAttribute("aria-label", label);
-  list.replaceChildren(make("p", "hint", "Loading…"));
+  list.replaceChildren(make("p", "hint", t.loading));
   dialog.showModal();
   moveBeside(dialog, near);
 
@@ -35,7 +36,7 @@ export async function pick(near: HTMLElement, label: string, load: () => Promise
       };
       return item;
     });
-    list.replaceChildren(...(items.length ? items : [make("p", "hint", "Nothing matches")]));
+    list.replaceChildren(...(items.length ? items : [make("p", "hint", t.nothingMatches)]));
     list.querySelector(".at")?.scrollIntoView({ block: "nearest" });
   };
   search.oninput = () => {

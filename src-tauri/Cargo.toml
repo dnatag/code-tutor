@@ -20,6 +20,7 @@ e2e = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+sys-locale = "0.3"
 tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"

@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use tutor_core::{
-    AgentConfig, AgentOptions, Changes, FactCheck, FoundChange, Frontier, Lines, Profile, Project, Question, Settings,
-    Source, Store, Tutor, installed_agents, shell_path,
+    AgentConfig, AgentOptions, Changes, Doing, FactCheck, FoundChange, Frontier, Language, Lines, Profile, Project,
+    Question, Settings, Source, Store, Tutor, installed_agents, shell_path,
 };
 
 #[tokio::test]
@@ -43,6 +43,7 @@ async fn every_installed_agent_starts_and_lists_its_options() {
 
 /// Prints the course, two lessons and two guided replies about this repository. It uses the learner's own agent, so it costs a little:
 /// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents two_lessons -- --ignored --nocapture`
+/// With `CODE_TUTOR_LANGUAGE=zh`, it teaches somebody new to programming in Chinese.
 #[tokio::test]
 #[ignore = "asks a real model"]
 async fn teaches_two_lessons() {
@@ -70,7 +71,20 @@ async fn teaches_two_lessons() {
     let repository = std::env::var("CODE_TUTOR_PROJECT")
         .map_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), Into::into);
     let tutor = Tutor::open(Project::open(&repository).unwrap(), settings).await.unwrap();
-    tutor.use_profile(&Profile::parse("Python, some SQL")).await.unwrap();
+    let chinese = std::env::var("CODE_TUTOR_LANGUAGE").is_ok_and(|language| language == "zh");
+    let (learner, replies) = if chinese {
+        (
+            "我是编程新手，没有系统学过任何编程语言。我会让 AI 帮我写小程序，想看懂 AI 写出来的代码。",
+            ["这个问题先别告诉我答案，我想自己想一想。", "我不知道从哪里开始。", "能画一张图给我看吗？"],
+        )
+    } else {
+        (
+            "Python, some SQL",
+            ["Let me work out the question myself.", "I don't know where to begin.", "Can you show it as a diagram?"],
+        )
+    };
+    tutor.use_language(if chinese { Language::SimplifiedChinese } else { Language::English });
+    tutor.use_profile(&Profile::parse(learner)).await.unwrap();
     tutor.start().await.unwrap();
     let started = std::time::Instant::now();
     let first = tutor.overview().course[0].id.clone();
@@ -84,7 +98,12 @@ async fn teaches_two_lessons() {
         println!(
             "\n=== after {:?}: {:#?}",
             started.elapsed(),
-            tutor.overview().course.iter().map(|lesson| (&lesson.title, &lesson.why)).collect::<Vec<_>>()
+            tutor
+                .overview()
+                .course
+                .iter()
+                .map(|lesson| (&lesson.title, lesson.angle, &lesson.why, &lesson.builds_on))
+                .collect::<Vec<_>>()
         );
         println!("{}", tutor.conversation(&id).messages.last().unwrap().text);
         while tutor.conversation(&id).check == Some(FactCheck::Running) {
@@ -95,13 +114,11 @@ async fn teaches_two_lessons() {
             events.recv().await.unwrap();
         }
         println!("\n=== the next lesson is under way after {:?}", started.elapsed());
-        println!("offered: {:#?}", tutor.overview().offers);
+        println!("offered: {:#?}\nideas: {:#?}", tutor.overview().offers, tutor.overview().ideas);
         lesson = tutor.finish_lesson(&id).await.unwrap();
         last = id;
     }
-    for text in
-        ["Let me work out the question myself.", "I don't know where to begin.", "Can you show it as a diagram?"]
-    {
+    for text in replies {
         tutor.say(&last, text).await.unwrap();
         while tutor.conversation(&last).live.is_some() {
             events.recv().await.unwrap();
@@ -260,7 +277,7 @@ async fn explains_lines_in_every_way() {
         let id = tutor.explain(lines.clone(), &question, None).await.unwrap().id;
         let mut corrected = false;
         while let Some(live) = tutor.conversation(&id).live {
-            corrected |= live.doing.starts_with("Correcting");
+            corrected |= live.doing == Doing::Redrawing;
             events.recv().await.unwrap();
         }
         println!("\n=== {question:?} after {:?}, corrected: {corrected}", started.elapsed());

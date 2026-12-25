@@ -25,6 +25,8 @@ pub fn run() {
             commands::move_course,
             commands::close_project,
             commands::profile,
+            commands::language,
+            commands::use_language,
             commands::open_project,
             commands::files,
             commands::definitions,

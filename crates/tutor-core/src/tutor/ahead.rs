@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::{Shared, State};
 use crate::course::{Planned, Progress};
 use crate::store::{Saved, Talk};
-use crate::{Error, Event, Result, prompt};
+use crate::{Error, Event, Message, Result, Speaker, prompt};
 
 /// The id of the conversation that plans the course. The learner never sees it.
 pub(super) const PLAN: &str = "plan";
@@ -92,7 +92,7 @@ impl State {
             return None;
         }
         self.saved.talks.push(Talk { id: PLAN.to_owned(), ..Talk::default() });
-        self.begin(PLAN, String::new()).expect("the plan has a conversation and isn't being answered");
+        self.begin(PLAN, Message::new(Speaker::You, "")).expect("the plan has a conversation and isn't being answered");
         Some(Begun { id: PLAN.to_owned(), prompt: prompt::plan(&self.saved.course, &self.saved.offers) })
     }
 

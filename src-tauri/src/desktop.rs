@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Runtime};
 use tokio::sync::{Mutex, OnceCell};
 use tutor_core::{
-    AgentConfig, Changes, Course, Error, Library, Profile, Project, Result, Settings, Store, Tutor, installed_agents,
-    shell_path,
+    AgentConfig, Changes, Course, Error, Language, Library, Profile, Project, Result, Settings, Store, Tutor,
+    installed_agents, shell_path,
 };
 
 /// The event that carries every [`tutor_core::Event`] to the page.
@@ -13,6 +13,8 @@ const EVENT: &str = "tutor";
 
 /// What the app holds while it runs: the folders it uses, and the open project.
 pub struct Desktop {
+    /// The folder for everything that the app keeps.
+    state: PathBuf,
     store: Store,
     /// Every course. It changes only while `open` is locked, so that no project is opened or saved meanwhile.
     library: Library,
@@ -54,6 +56,7 @@ impl Desktop {
             agents: state.join("agents.toml"),
             changes: state.join("changes"),
             library: Library::new(store.clone(), notes.clone()),
+            state,
             store,
             notes,
             search_path: OnceCell::new(),
@@ -136,6 +139,26 @@ impl Desktop {
         }
     }
 
+    /// The language of the app: the learner's choice, or else that of the computer. The browser isn't asked, because on
+    /// macOS it only knows the languages that the app itself says it has.
+    pub async fn language(&self) -> Language {
+        if let Some(chosen) = Language::read(&self.state).await {
+            return chosen;
+        }
+        let locale = env::var("CODE_TUTOR_LANGUAGE").ok().or_else(sys_locale::get_locale);
+        Language::for_locale(&locale.unwrap_or_default())
+    }
+
+    /// Uses another language from now on. A course that has begun stays in its own.
+    pub async fn use_language(&self, language: Language) -> Result<()> {
+        let open = self.open.lock().await;
+        language.write(&self.state).await?;
+        if let Opened::Project(tutor, _) = &*open {
+            tutor.use_language(language);
+        }
+        Ok(())
+    }
+
     /// Opens the lesson about a frozen change in place of the project.
     pub async fn open_change<R: Runtime>(&self, app: &AppHandle<R>, id: &str) -> Result<()> {
         let (project, store) = self.changes().await.open(id).await?;
@@ -206,6 +229,7 @@ impl Desktop {
             }),
         };
         let tutor = Tutor::open(project, settings).await?;
+        tutor.use_language(self.language().await);
         // Only now, because a project that can't be opened must not end the chance to undo. When this project had the
         // course that was removed, it has a new one, and nobody has read the old notes yet.
         if let Err(error) = self.library.forget_removed().await {
@@ -247,6 +271,7 @@ mod tests {
             agents: state.join("agents.toml"),
             changes: state.join("changes"),
             library: Library::new(store.clone(), notes.clone()),
+            state,
             store,
             notes,
             search_path: OnceCell::new_with(Some(String::new())),

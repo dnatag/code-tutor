@@ -7,6 +7,7 @@ use std::process::Stdio;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
+use crate::error::Action;
 use crate::{Error, Result};
 
 /// Git in one folder of a repository.
@@ -67,7 +68,7 @@ impl Git {
         }
         let mut process = command.spawn().map_err(|error| match error.kind() {
             ErrorKind::NotFound => Error::NoGit,
-            _ => Error::io("start Git")(error),
+            _ => Error::io(Action::StartGit)(error),
         })?;
         let stdin = process.stdin.take();
         let write = async move {
@@ -78,13 +79,13 @@ impl Git {
         };
         // At the same time, because Git may answer before it has read everything.
         let (written, output) = tokio::join!(write, process.wait_with_output());
-        let output = output.map_err(Error::io("run Git"))?;
+        let output = output.map_err(Error::io(Action::RunGit))?;
         if !output.status.success() {
             let problem = String::from_utf8_lossy(&output.stderr);
             let reason = problem.lines().next().unwrap_or("it gave no reason").to_owned();
             return Err(Error::Git(reason));
         }
-        written.map_err(Error::io("run Git"))?;
+        written.map_err(Error::io(Action::RunGit))?;
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 

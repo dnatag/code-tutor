@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use self::find::Repository;
 pub use self::find::{FoundChange, Source};
+use crate::error::{Action, phrases};
 use crate::project::with_slashes;
 use crate::{Error, Project, Result, Store};
 
@@ -52,7 +53,24 @@ pub(crate) struct ChangedFile {
     pub removed_lines: usize,
     /// Why it isn't worth a lesson, such as a lock file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub set_aside: Option<String>,
+    pub set_aside: Option<Reason>,
+}
+
+phrases! {
+    /// Why a file isn't in the copy, or isn't worth a lesson. Saved with the change, so a phrase can't be altered.
+    pub enum Reason {
+        Outside = "a link that leads out of the project",
+        Repository = "another repository",
+        OwnName = "code-tutor uses this name itself",
+        BadName = "its name isn't valid text",
+        TooLarge = "too large",
+        Secret = "may hold a password or key",
+        NotAFile = "not a file",
+        LineEndings = "only line endings",
+        LockFile = "lock file",
+        Generated = "generated",
+        NotText = "not text",
+    }
 }
 
 /// A file that isn't in the copy.
@@ -60,7 +78,7 @@ pub(crate) struct ChangedFile {
 #[ts(export)]
 pub struct LeftOut {
     pub path: String,
-    pub reason: String,
+    pub reason: Reason,
 }
 
 /// Everything that is known about a frozen change. It is saved beside the copy.
@@ -163,7 +181,7 @@ impl Project {
         let Some(file) = change.file(&path).filter(|file| file.set_aside.is_none()) else { return Ok(None) };
         let old = format!("{DETAILS}/old/{}", file.moved_from.as_ref().unwrap_or(&file.path));
         let read = async |file: &str| match self.locate(file) {
-            Ok(file) => Ok(text_of(&tokio::fs::read(file).await.map_err(Error::io(format!("read {path}")))?)),
+            Ok(found) => Ok(text_of(&tokio::fs::read(found).await.map_err(Error::unreadable(file))?)),
             Err(Error::NoFile(_)) => Ok(String::new()), // Such as an old link, which isn't saved.
             Err(error) => Err(error),
         };
@@ -245,7 +263,7 @@ impl Changes {
         let unfinished = self.folder.join(format!("{id}.part"));
         let made = plan.copy(id.clone(), &unfinished).await;
         let finished = match made {
-            Ok(()) => tokio::fs::rename(&unfinished, self.folder.join(&id)).await.map_err(Error::io("keep the copy")),
+            Ok(()) => tokio::fs::rename(&unfinished, self.folder.join(&id)).await.map_err(Error::io(Action::KeepCopy)),
             Err(error) => Err(error),
         };
         if finished.is_err() {
@@ -305,7 +323,7 @@ impl Changes {
 
     /// Deletes a lesson about a change with its copy.
     pub async fn delete(&self, id: &str) -> Result<()> {
-        tokio::fs::remove_dir_all(self.folder_of(id)?).await.map_err(Error::io("delete the lesson"))
+        tokio::fs::remove_dir_all(self.folder_of(id)?).await.map_err(Error::io(Action::DeleteChange))
     }
 
     /// The id comes from the page, so it must not lead to another folder.
@@ -315,7 +333,7 @@ impl Changes {
     }
 
     async fn records(&self) -> Result<Vec<Change>> {
-        let action = "look for lessons about changes";
+        let action = Action::FindChanges;
         let mut entries = match tokio::fs::read_dir(&self.folder).await {
             Ok(entries) => entries,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
@@ -349,7 +367,7 @@ impl Changes {
 
 /// Writes beside the file and then renames, so a crash can't leave half a file.
 async fn write_record(folder: &Path, change: &Change) -> Result<()> {
-    let action = "save the change";
+    let action = Action::SaveChange;
     let json = serde_json::to_vec_pretty(change).expect("a change holds only strings and numbers");
     let beside = folder.join(format!("{RECORD}.new"));
     tokio::fs::write(&beside, json).await.map_err(Error::io(action))?;
@@ -359,9 +377,12 @@ async fn write_record(folder: &Path, change: &Change) -> Result<()> {
 async fn read_record(folder: &Path) -> Result<Change> {
     let bytes = tokio::fs::read(folder.join(RECORD)).await.map_err(|error| match error.kind() {
         ErrorKind::NotFound => Error::NoChange,
-        _ => Error::io("read the saved change")(error),
+        _ => Error::io(Action::ReadChange)(error),
     })?;
-    let broken = |source| Error::BrokenSave { path: folder.join(RECORD).display().to_string(), source };
+    let broken = |error: serde_json::Error| {
+        let path = folder.join(RECORD).display().to_string();
+        Error::BrokenSave { path, reason: error.to_string() }
+    };
     serde_json::from_slice(&bytes).map_err(broken)
 }
 
@@ -374,7 +395,7 @@ pub struct FileInChange {
     pub change: FileChange,
     pub added_lines: usize,
     pub removed_lines: usize,
-    pub set_aside: Option<String>,
+    pub set_aside: Option<Reason>,
     /// Whether the lesson links to it.
     pub in_lesson: bool,
 }
@@ -408,7 +429,7 @@ impl ChangeInfo {
             change: file.change,
             added_lines: file.added_lines,
             removed_lines: file.removed_lines,
-            set_aside: file.set_aside.clone(),
+            set_aside: file.set_aside,
             in_lesson: linked.contains(&file.path),
         });
         Self {

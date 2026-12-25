@@ -3,6 +3,7 @@ import type { Aim } from "./Aim";
 import type { ChangeInfo } from "./ChangeInfo";
 import type { Choice } from "./Choice";
 import type { Idea } from "./Idea";
+import type { Language } from "./Language";
 import type { Lesson } from "./Lesson";
 import type { Offer } from "./Offer";
 import type { Profile } from "./Profile";
@@ -13,6 +14,10 @@ import type { Thread } from "./Thread";
  * What the page needs to show a project.
  */
 export type Overview = { name: string, 
+/**
+ * The language that the course is written in.
+ */
+language: Language, 
 /**
  * The project's folder, with forward slashes, as in links.
  */

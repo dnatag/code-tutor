@@ -114,7 +114,7 @@ impl App {
         self.until("an answer", |tutor| tutor.conversation(talk).live.is_none()).await;
         let last = self.tutor.conversation(talk).messages.pop().unwrap();
         assert_eq!(last.from, Speaker::Tutor);
-        last.text
+        last.whole()
     }
 
     /// Waits until nothing is being written ahead of the learner.

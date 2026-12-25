@@ -2,7 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, type Overview } from "./api";
 import { connectChanges } from "./changes";
 import { connectCode, currentPath, drawWaypoints, openFile, setThreads } from "./code";
-import { connectReply, followConversations } from "./conversation";
+import { connectReply, followConversations, writtenIn } from "./conversation";
 import { connectCourse, continueCourse, openLesson, reloadCourse } from "./course";
 import { $, report } from "./dom";
 import { followJourney, goTo, waypointOf } from "./journey";
@@ -11,6 +11,7 @@ import { pick } from "./picker";
 import { connectRebuild } from "./rebuild";
 import { connectSwitcher, showHome } from "./projects";
 import { LearnerForm } from "./learner";
+import { language, speak, t } from "./text";
 import { aboutLearner, connectSettings, reloadSettings, saveLearner } from "./settings";
 
 const reply = $<HTMLTextAreaElement>("reply");
@@ -30,15 +31,16 @@ async function showCourse(project: Overview) {
   isChange = project.change !== null;
   document.body.classList.toggle("about-change", isChange);
   document.title = `${project.name} · code-tutor`;
-  $("subject").textContent = project.name;
+  $("welcome-title").textContent = t.learnProject(project.name);
   $("unprotected").hidden = project.sandboxed;
   followJourney(project.root, drawWaypoints);
   if (isChange) {
-    $("to-lessons").querySelector("span")!.textContent = "Files";
-    $("welcome-title").textContent = "Learn what changed";
-    $("welcome-text").textContent = "One short lesson: how it is built, what is different, and what happens if it is wrong.";
-    $("start").textContent = "Teach me this change";
+    $("to-lessons").querySelector("span")!.textContent = t.files;
+    $("welcome-title").textContent = t.learnWhatChanged;
+    $("welcome-text").textContent = t.welcomeChange;
+    $("start").textContent = t.teachThisChange;
   }
+  writtenIn(project.language);
   setThreads(project.threads);
   connectSwitcher(project.name);
   connectSettings(project);
@@ -75,7 +77,7 @@ async function showCourseSoFar() {
 }
 
 const findFile = () =>
-  pick($("open"), "Find a file", async () => ({
+  pick($("open"), t.findFile, async () => ({
     current: currentPath(),
     choices: (await api.files()).map((file) => ({ value: file, name: file })),
   }), (path) => openFile({ path, line: 1, end: 1 }).catch(report));
@@ -102,6 +104,8 @@ document.addEventListener("click", (event) => {
 // Only in the build that the end-to-end tests use.
 if (import.meta.env.MODE === "e2e") await import("@wdio/tauri-plugin");
 
+// First, because everything after it says something.
+speak(await api.language().catch(() => language));
 try {
   const project = await api.overview();
   await (project ? showCourse(project) : showHome());

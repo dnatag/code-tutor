@@ -5,8 +5,8 @@ use std::path::Path;
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, State};
 use tutor_core::{
-    AgentOptions, Aim, ChangeList, Conversation, Course, Definition, Lines, Overview, Profile, Question, Refusal,
-    Result, Source, SourceFile, Technology, Thread,
+    AgentOptions, Aim, ChangeList, Conversation, Course, Definition, Language, Lines, Overview, Profile, Question,
+    Refusal, Result, Source, SourceFile, Technology, Thread,
 };
 
 use crate::desktop::Desktop;
@@ -49,6 +49,17 @@ pub async fn close_project(desktop: State<'_, Desktop>) -> Result<()> {
 #[tauri::command]
 pub async fn profile(desktop: State<'_, Desktop>) -> Result<Profile> {
     desktop.profile().await
+}
+
+/// The language of the app.
+#[tauri::command]
+pub async fn language(desktop: State<'_, Desktop>) -> Result<Language> {
+    Ok(desktop.language().await)
+}
+
+#[tauri::command]
+pub async fn use_language(desktop: State<'_, Desktop>, language: Language) -> Result<()> {
+    desktop.use_language(language).await
 }
 
 #[tauri::command]

@@ -10,8 +10,8 @@ mod library;
 use std::fs;
 
 use tutor_core::{
-    Aim, Angle, Error, FactCheck, Familiarity, Lines, Profile, Progress, Question, Refusal, Search, Since, Speaker,
-    Tutor,
+    Aim, Angle, Error, FactCheck, Familiarity, Language, Lines, Profile, Progress, Question, Refusal, Search, Since,
+    Speaker, Tutor,
 };
 
 use crate::app::App;
@@ -1208,4 +1208,74 @@ async fn a_course_that_moved_still_notices_changes() {
     let code = fs::read_to_string(app.path("market/src/lib.rs")).unwrap();
     fs::write(app.path("market/src/lib.rs"), code.replace("a + b", "a - b")).unwrap();
     assert_eq!(app.tutor.outdated_lessons().len(), 2);
+}
+
+#[tokio::test]
+async fn a_course_stays_in_its_language_until_it_is_written_again() {
+    let (mut app, _) = App::studied("").await;
+    app.tutor.use_language(Language::SimplifiedChinese);
+    app.tutor.rebuild_lesson("lesson").await.unwrap();
+    assert!(app.answer("lesson").await.contains("What does add do?"));
+    assert_eq!(app.tutor.overview().language, Language::English);
+    assert!(!app.say("lesson", "echo").await.contains("Chinese"));
+
+    app.tutor.rebuild_course().await.unwrap();
+    let lesson = app.answer("lesson").await;
+    assert!(lesson.starts_with("# Lesson 1: `add` 是做什么的？"), "{lesson}");
+    app.settled().await;
+    let titles = |app: &App| app.tutor.overview().course.into_iter().map(|lesson| lesson.title).collect::<Vec<_>>();
+    assert_eq!(titles(&app), ["add 是做什么的？", "谁在用 add？"]);
+
+    // The app may speak English again, but not this course.
+    app.restart().await;
+    app.tutor.use_language(Language::English);
+    assert_eq!(app.tutor.overview().language, Language::SimplifiedChinese);
+    assert!(app.say("lesson", "echo").await.contains("in Simplified Chinese"));
+}
+
+#[tokio::test]
+async fn a_course_that_cannot_be_written_again_keeps_its_language() {
+    let (mut app, _) = App::studied("").await;
+    app.tutor.use_language(Language::SimplifiedChinese);
+    app.tutor.rebuild_course().await.unwrap();
+    assert_eq!(app.tutor.overview().language, Language::SimplifiedChinese);
+    app.tutor.stop("lesson").unwrap();
+    app.answer("lesson").await;
+    assert_eq!(app.tutor.overview().language, Language::English);
+}
+
+/// Version 0.2.0 wrote what the app said into the text, and knew no languages.
+#[tokio::test]
+async fn a_course_from_before_the_languages_opens() {
+    let (mut app, second) = App::studied("").await;
+    app.tutor.say("lesson", "wait").await.unwrap();
+    app.until("the start of an answer", |tutor| {
+        tutor.conversation("lesson").live.is_some_and(|live| !live.text.is_empty())
+    })
+    .await;
+    app.tutor.stop("lesson").unwrap();
+    app.answer("lesson").await;
+    app.tutor.close().await.unwrap();
+
+    let saved = fs::read_dir(app.state_folder()).unwrap().map(|entry| entry.unwrap().path());
+    let file = saved.into_iter().find(|path| path.to_string_lossy().ends_with(".v2.json")).unwrap();
+    let mut course: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    course.as_object_mut().unwrap().remove("language").unwrap();
+    for talk in course["talks"].as_array_mut().unwrap() {
+        for message in talk["messages"].as_array_mut().unwrap() {
+            let Some(note) = message.as_object_mut().unwrap().remove("note") else { continue };
+            if note["type"] == "stopped" {
+                message["text"] = format!("{}\n\n*Stopped.*", message["text"].as_str().unwrap()).into();
+            }
+        }
+    }
+    fs::write(&file, course.to_string()).unwrap();
+
+    app.reopen().await;
+    let overview = app.tutor.overview();
+    assert_eq!(overview.language, Language::English);
+    assert_eq!(overview.course.len(), 2);
+    assert_eq!(app.tutor.conversation("lesson").messages.last().unwrap().text, "Thinking about it\n\n*Stopped.*");
+    assert_eq!(app.tutor.conversation(&overview.threads[0].id).messages[0].text, "Summarize these lines");
+    assert_eq!(app.tutor.conversation(&second).messages.len(), 2);
 }

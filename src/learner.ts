@@ -2,13 +2,10 @@
 // from the project. The start page and the dialog behind "You" both use it.
 import type { Aim, Familiarity, Idea, Level, Profile, Skill, Technology } from "./api";
 import { make } from "./dom";
+import { t } from "./text";
 
-const levels: [Level, string][] = [["well", "Know well"], ["bit", "Know a bit"], ["new", "New to me"]];
-const relations: [Familiarity, string][] = [
-  ["new", "New to me"],
-  ["steers", "I steer it, agents wrote it"],
-  ["parts", "I know parts of it"],
-];
+const levels = () => Object.entries(t.levels) as [Level, string][];
+const relations = () => Object.entries(t.relations) as [Familiarity, string][];
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -67,23 +64,23 @@ export class LearnerForm {
 
     const parts: HTMLElement[] = [];
     if (stack.length) {
-      const rows = stack.map(({ name, files }) => this.row(name, files ? (files === 1 ? "1 file" : `${files} files`) : ""));
-      parts.push(make("h2", "", `How well do you know what ${project} is built with?`), group(rows));
+      const rows = stack.map(({ name, files }) => this.row(name, files ? t.countFiles(files) : ""));
+      parts.push(make("h2", "", t.howWellStack(project ?? "")), group(rows));
     }
     if (ideas.length) {
-      parts.push(make("h2", "", "And the ideas that it relies on?"), group(ideas.map(({ name, why }) => this.row(name, why))));
+      parts.push(make("h2", "", t.andIdeas), group(ideas.map(({ name, why }) => this.row(name, why))));
     }
-    parts.push(make("h2", "", stack.length ? "What else do you know?" : "What do you know?"), this.rows, this.adder());
+    parts.push(make("h2", "", stack.length ? t.whatElseKnown : t.whatKnown), this.rows, this.adder());
     if (everything || profile.about) {
       this.words.rows = 2;
-      this.words.placeholder = "For example: give me the reasons, not the syntax";
-      parts.push(this.field("Anything else the tutor should know", this.words));
+      this.words.placeholder = t.wordsExample;
+      parts.push(this.field(t.anythingElse, this.words));
     }
     if (this.aim) {
-      const relation = choice("This project", relations, this.aim.familiarity, (value) => (this.aim!.familiarity = value));
+      const relation = choice(t.thisProject, relations(), this.aim.familiarity, (value) => (this.aim!.familiarity = value));
       this.goal.rows = 1;
-      this.goal.placeholder = "For example: enough to decide what to build next";
-      parts.push(make("h2", "", `And ${project} itself?`), relation, this.field("What do you want from it?", this.goal));
+      this.goal.placeholder = t.goalExample;
+      parts.push(make("h2", "", t.andProject(project ?? "")), relation, this.field(t.whatWanted, this.goal));
     }
     this.drawOther();
     box.replaceChildren(...parts);
@@ -118,7 +115,7 @@ export class LearnerForm {
     const label = make("span", "", name);
     if (note) label.append(make("small", "", note));
     const level = sortSkills([{ name }], this.list()).here[0]!.level;
-    row.append(label, choice(name, levels, level, (value) => this.set(name, value)));
+    row.append(label, choice(name, levels(), level, (value) => this.set(name, value)));
     return row;
   }
 
@@ -127,13 +124,13 @@ export class LearnerForm {
       const row = make("div", "skill");
       const remove = make("button", "quiet icon", "×");
       remove.type = "button";
-      remove.setAttribute("aria-label", `Remove ${name}`);
+      remove.setAttribute("aria-label", t.removeSkill(name));
       remove.onclick = () => {
         this.skills.delete(name);
         this.drawOther();
         this.other.focus();
       };
-      row.append(make("span", "", name), choice(name, levels, level, (value) => this.set(name, value)), remove);
+      row.append(make("span", "", name), choice(name, levels(), level, (value) => this.set(name, value)), remove);
       return row;
     });
     this.rows.replaceChildren(...rows);
@@ -143,14 +140,14 @@ export class LearnerForm {
     const row = make("div", "adder");
     this.other.maxLength = 200;
     this.other.autocomplete = "off";
-    this.other.placeholder = "For example: Java, Go, SQL";
-    this.other.setAttribute("aria-label", "Add a language, tool or idea");
+    this.other.placeholder = t.skillsExample;
+    this.other.setAttribute("aria-label", t.addSkill);
     this.other.onkeydown = (event) => {
       if (event.key !== "Enter" || event.isComposing || !this.other.value.trim()) return;
       event.preventDefault(); // An empty box sends the form, as anywhere else.
       this.add();
     };
-    const button = make("button", "", "Add");
+    const button = make("button", "", t.add);
     button.type = "button";
     button.onclick = () => {
       this.add();
@@ -161,7 +158,7 @@ export class LearnerForm {
   }
 
   private add() {
-    for (const name of this.other.value.split(",").map((part) => part.trim())) if (name) this.set(name, "well");
+    for (const name of this.other.value.split(/[,，、]/).map((part) => part.trim())) if (name) this.set(name, "well");
     this.other.value = "";
     this.drawOther();
   }

@@ -7,10 +7,11 @@ use ts_rs::TS;
 
 use crate::change::DETAILS;
 use crate::course::{FINISHED, Offer, Planned};
+use crate::language::Language;
 use crate::profile::UNKNOWN;
 use crate::project::with_slashes;
 use crate::seen::Since;
-use crate::store::{Lines, Message, Speaker, Talk};
+use crate::store::{Lines, Message, Note, Speaker, Talk};
 use crate::tutor::Correction;
 
 const SKILL: &str = include_str!("../../../skill/SKILL.md");
@@ -35,14 +36,15 @@ pub enum Question {
 }
 
 impl Question {
-    /// What the learner sees that they asked.
-    pub(crate) fn shown(&self) -> &str {
-        match self {
-            Self::Summary => "Summarize these lines",
-            Self::LineByLine => "Explain these lines",
-            Self::Diagram => "Show these lines as a diagram",
-            Self::Own(text) => text.trim(),
-        }
+    /// What the learner has asked, for the conversation.
+    pub(crate) fn message(&self) -> Message {
+        let (text, note) = match self {
+            Self::Summary => ("Summarize these lines", Some(Note::Summary)),
+            Self::LineByLine => ("Explain these lines", Some(Note::LineByLine)),
+            Self::Diagram => ("Show these lines as a diagram", Some(Note::Diagram)),
+            Self::Own(text) => (text.trim(), None),
+        };
+        Message { note, ..Message::new(Speaker::You, text) }
     }
 
     /// What the agent is asked.
@@ -410,7 +412,15 @@ pub(crate) fn teach(number: usize, title: &str) -> String {
 
 /// Asks a new session to check a lesson. It answers in a form that `tutor/check.rs` reads.
 /// `since` says what has happened to the code since the lesson was written or last checked. None when nobody knows.
-pub(crate) fn check(root: &Path, change: bool, background: &str, lesson: &str, since: Option<&Since>) -> String {
+pub(crate) fn check(
+    root: &Path,
+    change: bool,
+    background: &str,
+    language: Language,
+    lesson: &str,
+    since: Option<&Since>,
+) -> String {
+    let language = language.rules().map(|rules| format!("{rules}\n\n")).unwrap_or_default();
     let folder = if change { format!("{}\n\n", about_change(root)) } else { String::new() };
     let news = changed_since(since);
     format!(
@@ -431,7 +441,7 @@ pub(crate) fn check(root: &Path, change: bool, background: &str, lesson: &str, s
          has said about themselves: \"{}\". When a mistake is repeated or other sentences depend on it, correct each of them. Never write \
          `…` for something you leave out.\n\n\
          Report only what you have seen in the code. If everything is right, write only ALL RIGHT.\n\n\
-         {news}The lesson:\n\n{lesson}\n\nCheck this lesson.",
+         {language}{news}The lesson:\n\n{lesson}\n\nCheck this lesson.",
         with_slashes(root),
         known(background),
     )
@@ -520,8 +530,12 @@ const COURSE_FORM: &str = "- Lesson 1 has the whole picture before its steps: a 
     - At most 350 words besides the code and the diagram, at most four steps and at most six links in the text.";
 const CHANGE_FORM: &str = "- It has the parts that you were asked for, in under 300 words besides the diagram.";
 
-pub(crate) fn checklist(change: bool) -> String {
-    format!("{CHECKLIST}{}", if change { CHANGE_FORM } else { COURSE_FORM })
+pub(crate) fn checklist(change: bool, language: Language) -> String {
+    let form = if change { CHANGE_FORM } else { COURSE_FORM };
+    [Some(CHECKLIST), Some(form), language.reminder().map(|_| "\n"), language.reminder()]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// Asks for a lesson that was written before.
@@ -587,7 +601,7 @@ fn said(message: &Message) -> String {
         Speaker::You => "LEARNER",
         Speaker::Tutor => "TUTOR",
     };
-    let text = &message.text;
+    let text = &message.whole();
     if text.len() <= MAX_MESSAGE {
         return format!("{speaker}:\n{text}");
     }
@@ -707,10 +721,7 @@ mod tests {
     fn many_questions_are_shortened_and_the_newest_stay() {
         assert_eq!(questions(&[Talk::default()]), None);
         let ask = |text: String| Talk {
-            messages: vec![
-                Message { from: Speaker::You, text },
-                Message { from: Speaker::Tutor, text: "Because.".into() },
-            ],
+            messages: vec![Message::new(Speaker::You, text), Message::new(Speaker::Tutor, "Because.")],
             lines: Some(Lines { path: "a.rs".into(), quote: "\n    a + b\n}".into(), ..Lines::default() }),
             ..Talk::default()
         };
@@ -723,7 +734,7 @@ mod tests {
 
     #[test]
     fn a_long_history_keeps_lesson_1_longest() {
-        let message = |text: String| Message { from: Speaker::Tutor, text };
+        let message = |text: String| Message::new(Speaker::Tutor, text);
         let lesson = |name: &str| [message("Teach me.".into()), message(format!("{name} {}", "x".repeat(9_000)))];
         let lessons: Vec<_> = ["one", "two", "three", "four", "five", "six"].map(lesson).into();
         let text = history(&lessons.iter().map(|lesson| lesson.as_slice()).collect::<Vec<_>>());
@@ -749,13 +760,19 @@ mod tests {
 
     #[test]
     fn the_checklist_fits_the_kind_of_lesson() {
-        assert!(checklist(false).contains("whole picture") && checklist(false).contains("350 words"));
-        assert!(!checklist(true).contains("whole picture") && checklist(true).contains("300 words"));
+        assert!(
+            checklist(false, Language::English).contains("whole picture")
+                && checklist(false, Language::English).contains("350 words")
+        );
+        assert!(
+            !checklist(true, Language::English).contains("whole picture")
+                && checklist(true, Language::English).contains("300 words")
+        );
     }
 
     #[test]
     fn a_long_history_keeps_the_lessons_and_the_newest_messages() {
-        let you = |text: String| Message { from: Speaker::You, text };
+        let you = |text: String| Message::new(Speaker::You, text);
         assert_eq!(history(&[&[you("Hi".into())], &[you("Ho".into())]]), "LEARNER:\nHi\n\nLEARNER:\nHo");
 
         let chat = |name: &str| -> Vec<Message> {
@@ -773,7 +790,7 @@ mod tests {
 
     #[test]
     fn a_long_message_leaves_room_for_the_others() {
-        let message = |text: &str| Message { from: Speaker::You, text: text.into() };
+        let message = |text: &str| Message::new(Speaker::You, text);
         let text = history(&[&[message("Teach me."), message("é".repeat(MAX_HISTORY).as_str()), message("And then?")]]);
         assert!(text.starts_with("LEARNER:\nTeach me.") && text.ends_with("And then?"));
         assert!(text.contains("The rest of this message") && text.len() < MAX_MESSAGE + 200);

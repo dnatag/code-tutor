@@ -9,6 +9,7 @@ import { currentWaypoint, goTo, waypointsIn } from "./journey";
 import type { Place } from "./links";
 import { connectMap, drawMap, drawMarks, type Mark } from "./minimap";
 import { pick } from "./picker";
+import { t } from "./text";
 
 const code = $("code");
 const offer = $("offer");
@@ -41,16 +42,14 @@ const nameOf = (row: number, numbers: Numbers[] | null) => {
   const line = numbers?.[row - 1];
   return line ? (line.new ?? line.old ?? row) : row;
 };
-const span = (word: string, first: number, last: number) =>
-  first === last ? `${word} ${first}` : `${word}s ${first}–${last}`;
 export function rangeName(start: number, end: number, numbers: Numbers[] | null) {
-  if (!numbers) return span("Line", start, end);
+  if (!numbers) return t.lines(start, end);
   const rows = numbers.slice(start - 1, end);
   const now = rows.flatMap((row) => row.new ?? []);
   const removed = rows.flatMap((row) => (row.new === null ? (row.old ?? []) : []));
-  if (!removed.length) return span("Line", now[0]!, now.at(-1)!);
-  if (!now.length) return `${span("Line", removed[0]!, removed.at(-1)!)} of the old version`;
-  return `${span("Line", now[0]!, now.at(-1)!)} and old ${span("line", removed[0]!, removed.at(-1)!)}`;
+  if (!removed.length) return t.lines(now[0]!, now.at(-1)!);
+  if (!now.length) return t.oldLines(removed[0]!, removed.at(-1)!);
+  return t.linesAndOld([now[0]!, now.at(-1)!], [removed[0]!, removed.at(-1)!]);
 }
 
 /** The row with a line of the new version. A removed file only has old lines. */
@@ -149,7 +148,7 @@ async function show(file: SourceFile, start: number, end: number, remember = tru
   const runs = runsOf(file.numbers);
   hop.hidden = !file.numbers;
   hop.disabled = runs.length === 0;
-  hop.textContent = runs.length > 1 ? `Next of ${runs.length} changes` : diff ? "Show the change" : "New file";
+  hop.textContent = runs.length > 1 ? t.nextOfChanges(runs.length) : diff ? t.showTheChange : t.newFile;
   const rows = make("div");
   rows.id = "rows";
   file.lines.forEach((text, index) => {
@@ -203,7 +202,7 @@ export function drawWaypoints() {
     if (!at) continue; // The file is shorter than the link says.
     const button = make("button", "waypoint", String(number));
     button.classList.toggle("here", number === currentWaypoint());
-    button.setAttribute("aria-label", `Step ${number} of the lesson`);
+    button.setAttribute("aria-label", t.stepOfLesson(number));
     button.onclick = () => showStep(number, place);
     const others = at.querySelectorAll(".waypoint").length;
     button.style.setProperty("--others", String(others));
@@ -230,7 +229,7 @@ function drawPlaces() {
       showStep(number, place);
       row(at)?.scrollIntoView({ block: "center" });
     };
-    const label = `Step ${number} of the lesson`;
+    const label = t.stepOfLesson(number);
     return [{ row: at, kind: "step", text: String(number), label, here: number === currentWaypoint(), go }];
   });
   const theirs = asked.map(({ start, end, text }): Mark => {
@@ -238,7 +237,7 @@ function drawPlaces() {
       mark(start, end);
       row(start)?.scrollIntoView({ block: "center" });
     };
-    return { row: start, kind: "question", text: "?", label: `Your question about ${text}`, here: false, go };
+    return { row: start, kind: "question", text: "?", label: t.yourQuestionAbout(text), here: false, go };
   });
   drawMarks([...steps, ...theirs]);
 }
@@ -268,35 +267,33 @@ function showThread({ id, lines }: Thread) {
   const bar = make("div", "bar");
   const talk = make("div", "talk");
   const view = new ConversationView(id, talk);
-  const fold = make("button", "quiet", "Fold");
-  const remove = make("button", "quiet", "Remove");
+  const fold = make("button", "quiet", t.fold);
+  const remove = make("button", "quiet", t.remove);
   const form = make("form");
   const input = make("textarea");
-  const submit = make("button", "", "Ask");
+  const submit = make("button", "", t.ask);
   submit.type = "submit";
   input.rows = 1;
-  input.placeholder = "Ask a follow-up";
-  input.setAttribute("aria-label", "Ask a follow-up");
+  input.placeholder = t.askFollowUp;
+  input.setAttribute("aria-label", t.askFollowUp);
   form.append(input, submit);
   bar.append(make("span", "", rangeName(start, end, current!.numbers)), fold, remove);
   box.append(bar);
   if (!same) {
     const changed = make("details", "changed");
-    const warning = "This code has changed since you asked, so the answer may be about older lines.";
-    changed.append(make("summary", "", `${warning} Show them`), make("pre", "", lines.quote));
+    changed.append(make("summary", "", t.codeChangedSinceAsked), make("pre", "", lines.quote));
     box.append(changed);
   }
   box.append(talk, form);
   const holder = place(end, box);
-  const name = rangeName(start, end, current!.numbers);
-  asked.push({ start, end, text: name.replace(/^Line/, "line"), holder });
+  asked.push({ start, end, text: rangeName(start, end, current!.numbers), holder });
   drawPlaces();
   bar.onclick = (event) => {
     if (!(event.target instanceof HTMLButtonElement)) mark(start, end);
   };
   const drawFold = () => {
     talk.hidden = form.hidden = folded.has(id);
-    fold.textContent = talk.hidden ? "Show" : "Fold";
+    fold.textContent = talk.hidden ? t.unfold : t.fold;
   };
   fold.onclick = () => {
     if (!folded.delete(id)) folded.add(id);
@@ -338,17 +335,17 @@ function askAbout() {
   const bar = make("div", "bar");
   const form = make("form");
   const input = make("textarea");
-  const submit = make("button", "primary", "Ask");
+  const submit = make("button", "primary", t.ask);
   box.id = "asking";
   submit.type = "submit";
   submit.hidden = true;
   input.rows = 1;
-  input.placeholder = "Type a question, or choose";
-  input.setAttribute("aria-label", `Question about ${name}`);
+  input.placeholder = t.askExample;
+  input.setAttribute("aria-label", t.questionAbout(name));
   const ways = [
-    wayTo("Summarize", { type: "summary" }),
-    wayTo("Line by line", { type: "lineByLine" }),
-    wayTo("Diagram", { type: "diagram" }),
+    wayTo(t.summarize, { type: "summary" }),
+    wayTo(t.lineByLine, { type: "lineByLine" }),
+    wayTo(t.diagram, { type: "diagram" }),
   ];
   form.append(input, ...ways, submit);
   bar.append(make("span", "", name));
@@ -441,12 +438,12 @@ async function goToDefinition(name: string, from: number) {
   if (current !== file) return; // They have gone on.
   const others = found.filter(({ path, line }) => path !== file.path || rowOf(line, file.numbers) !== from);
   const open = ({ path, line }: Definition) => openFile({ path, line, end: line }).catch(report);
-  if (!found.length) report(`No definition of ${name} found in this project. It may come from a library.`);
-  else if (!others.length) report(`${name} is defined right here.`);
+  if (!found.length) report(t.noDefinition(name));
+  else if (!others.length) report(t.definedHere(name));
   else if (others.length === 1) await open(others[0]!);
   else {
-    const choices = others.map(({ path, line, text }, index) => ({ value: String(index), name: `${path}:${line}  ${text}` }));
-    await pick($("open"), `Definitions of ${name}`, async () => ({ current: null, choices }), (value) => open(others[Number(value)]!));
+    const choices = others.map(({ path, line, text }, index) => ({ value: String(index), name: `${path}:${line}  ${text || t.wholeModule}` }));
+    await pick($("open"), t.definitionsOf(name), async () => ({ current: null, choices }), (value) => open(others[Number(value)]!));
   }
 }
 
@@ -456,11 +453,11 @@ const wantsJump = (event: MouseEvent | KeyboardEvent) => (onMac ? event.metaKey 
 
 function connectJumps() {
   const backKey = onMac ? "⌘[" : "Alt+←";
-  $("jump-key").textContent = onMac ? "⌘-click" : "Ctrl-click";
+  $("jump-key").textContent = t.clickWith(onMac ? "⌘" : "Ctrl");
   $("back-key").textContent = backKey;
   $("find-key").textContent = onMac ? "⌘P" : "Ctrl+P";
   $("trail").onclick = () => $("back").click();
-  $("back").title += ` (${backKey})`;
+  $("back").title = t.withKey(t.back, backKey);
   code.addEventListener("click", (event) => {
     const under = wantsJump(event) && nameUnder(event);
     if (under) goToDefinition(under.name, under.row).catch(report);

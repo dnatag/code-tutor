@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use tutor_core::{Error, FileChange, Lines, Question, Source};
+use tutor_core::{Error, FileChange, Lines, Question, Reason, Source};
 
 use crate::app::App;
 
@@ -266,7 +266,7 @@ async fn a_frozen_change_has_everything_and_never_moves() {
         ("src/lib.rs", FileChange::Changed),
     ];
     assert_eq!(files, expected);
-    assert_eq!(change.files[0].set_aside.as_deref(), Some("lock file"));
+    assert_eq!(change.files[0].set_aside, Some(Reason::LockFile));
     assert_eq!((change.files[3].added_lines, change.files[3].removed_lines), (1, 1));
     let left_out: Vec<_> = change.left_out.iter().map(|file| file.path.as_str()).collect();
     assert_eq!(left_out, ["staged.pem", ".env"], "a secret that isn't committed yet");
@@ -295,7 +295,7 @@ async fn other_line_endings_are_not_a_change() {
     let id = app.changes().freeze(&shop, &found(&app, "main").await, None).await.unwrap();
     app.open_change(&id).await;
     let files = app.tutor.overview().change.unwrap().files;
-    assert_eq!(files[0].set_aside.as_deref(), Some("only line endings"));
+    assert_eq!(files[0].set_aside, Some(Reason::LineEndings));
     assert_eq!((files[1].added_lines, files[1].removed_lines), (1, 1));
     let file = app.tutor.read("src/lib.rs").await.unwrap();
     assert_eq!(file.lines[1..3], ["    a + b", "    a.saturating_add(b)"]);

@@ -116,12 +116,12 @@ impl Agent {
         });
 
         let Ok(ready) = timeout(START_LIMIT, ready).await else {
-            return Err(Error::AgentTimeout { name: kind.name.clone() });
+            return Err(Error::AgentTimeout(kind.name.clone()));
         };
         let Ok((connection, capabilities)) = ready else {
             let error = match running.join_next().await.expect("it was just started") {
                 Ok(Err(error)) => failure(kind, &error),
-                Ok(Ok(())) | Err(_) => Error::Agent { name: kind.name.clone(), reason: "it stopped at once".into() },
+                Ok(Ok(())) | Err(_) => Error::AgentStopped(kind.name.clone()),
             };
             return Err(error);
         };
@@ -214,7 +214,7 @@ impl Agent {
     {
         match timeout(CALL_LIMIT, self.connection.send_request(request).block_task()).await {
             Ok(answer) => answer.map_err(|error| failure(&self.kind, &error)),
-            Err(_) => Err(Error::AgentTimeout { name: self.kind.name.clone() }),
+            Err(_) => Err(Error::AgentTimeout(self.kind.name.clone())),
         }
     }
 }

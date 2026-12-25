@@ -8,7 +8,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::find::{Repository, Start, uncommitted};
 use super::git::{Git, PLAIN_DIFF};
-use super::{Change, ChangedFile, DETAILS, FileChange, LeftOut, RECORD, Source, counts, text_of, unified};
+use super::{Change, ChangedFile, DETAILS, FileChange, LeftOut, RECORD, Reason, Source, counts, text_of, unified};
+use crate::error::Action;
 use crate::project::with_slashes;
 use crate::{Error, Result};
 
@@ -53,7 +54,7 @@ pub(super) struct Plan<'a> {
 /// The folder with the repository's data, which all its worktrees share.
 pub(super) async fn home_of(repository: &Repository) -> Result<PathBuf> {
     let home = repository.git.line(&["rev-parse", "--path-format=absolute", "--git-common-dir"]).await?;
-    dunce::canonicalize(&home).map_err(Error::io("find the repository"))
+    dunce::canonicalize(&home).map_err(Error::io(Action::FindRepository))
 }
 
 /// Tells two states of the original apart: its commit, and the size and time of every file that isn't committed.
@@ -133,7 +134,7 @@ impl<'a> Plan<'a> {
                 self.start = self.repository.start(&head, self.branch.as_deref(), self.base.as_deref()).await?;
                 self.head = head;
             }
-            fs::create_dir_all(copy.join(DETAILS)).map_err(Error::io("make a folder for the copy"))?;
+            fs::create_dir_all(copy.join(DETAILS)).map_err(Error::io(Action::MakeCopyFolder))?;
             let left_out = match &self.source {
                 Source::Folder { path } => self.copy_folder(Path::new(path), &copy).await?,
                 Source::Branch { .. } => self.copy_commit(folder, &copy).await?,
@@ -146,7 +147,7 @@ impl<'a> Plan<'a> {
                 break (before, uncommitted_files, files, left_out, unsettled);
             }
             attempt += 1;
-            fs::remove_dir_all(&copy).map_err(Error::io("start the copy again"))?;
+            fs::remove_dir_all(&copy).map_err(Error::io(Action::StartCopyAgain))?;
         };
         if files.is_empty() && left_out.is_empty() {
             return Err(Error::NothingChanged);
@@ -173,7 +174,7 @@ impl<'a> Plan<'a> {
             files,
             left_out,
         };
-        let action = "save the copy";
+        let action = Action::SaveCopy;
         fs::write(copy.join(DETAILS).join("summary.md"), summary(&change, &messages)).map_err(Error::io(action))?;
         let json = serde_json::to_vec_pretty(&change).expect("a change holds only strings and numbers");
         fs::write(folder.join(RECORD), json).map_err(Error::io(action))
@@ -189,7 +190,7 @@ impl<'a> Plan<'a> {
         // Without a commit, every file counts as new. Then a secret is rather left out than copied.
         let committed = git.list(&["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]).await;
         let committed: HashSet<String> = committed.unwrap_or_default().into_iter().collect();
-        let from = dunce::canonicalize(top).map_err(Error::io("find the changed files"))?;
+        let from = dunce::canonicalize(top).map_err(Error::io(Action::FindChangedFiles))?;
         let copy = copy.to_owned();
         let copying = tokio::task::spawn_blocking(move || {
             // A file with a merge conflict is in the index three times.
@@ -198,9 +199,9 @@ impl<'a> Plan<'a> {
             for path in tracked.into_iter().chain(new).filter(|path| seen.insert(path.clone())) {
                 match copy_file(&from, &copy, &path, !committed.contains(&path)) {
                     Ok(None) => {}
-                    Ok(Some(reason)) => left_out.push(LeftOut { path, reason: reason.to_owned() }),
+                    Ok(Some(reason)) => left_out.push(LeftOut { path, reason }),
                     Err(error) if error.kind() == io::ErrorKind::NotFound => {} // Deleted meanwhile.
-                    Err(error) => return Err(Error::io(format!("copy {path}"))(error)),
+                    Err(error) => return Err(Error::Uncopied { path, reason: error.to_string() }),
                 }
             }
             leave_out_links(&copy, &mut left_out)?;
@@ -220,8 +221,10 @@ impl<'a> Plan<'a> {
             // Such as `100644 blob 1234abcd     120<tab>src/lib.rs`, without a size for another repository.
             let Some((facts, path)) = line.split_once('\t') else { continue };
             let size = facts.split_whitespace().last().and_then(|size| size.parse().ok());
-            if let Some(reason) = unwanted(path).or(if size.is_none() { Some(REPOSITORY) } else { too_large(size) }) {
-                left_out.push(LeftOut { path: path.to_owned(), reason: reason.to_owned() });
+            if let Some(reason) =
+                unwanted(path).or(if size.is_none() { Some(Reason::Repository) } else { too_large(size) })
+            {
+                left_out.push(LeftOut { path: path.to_owned(), reason });
             } else {
                 wanted.push_str(path);
                 wanted.push('\0');
@@ -284,7 +287,7 @@ impl<'a> Plan<'a> {
                 .filter_map(|(path, (change, moved_from))| compare_file(&copy, path, change, moved_from).transpose());
             files.collect::<io::Result<Vec<_>>>()
         });
-        comparing.await.expect("comparing files does not panic").map_err(Error::io("compare the files"))
+        comparing.await.expect("comparing files does not panic").map_err(Error::io(Action::CompareFiles))
     }
 
     async fn save_old_files(
@@ -293,7 +296,7 @@ impl<'a> Plan<'a> {
         old: &Path,
         found: &BTreeMap<String, (FileChange, Option<String>)>,
     ) -> Result<()> {
-        fs::create_dir_all(old).map_err(Error::io("save the old files"))?;
+        fs::create_dir_all(old).map_err(Error::io(Action::SaveOldFiles))?;
         let changed = found.iter().filter(|(_, (change, _))| *change != FileChange::Added);
         let paths = changed.map(|(path, (_, from))| from.as_ref().unwrap_or(path));
         let paths: String = paths.filter(|path| unwanted(path).is_none()).map(|path| format!("{path}\0")).collect();
@@ -303,8 +306,8 @@ impl<'a> Plan<'a> {
         let git = self.repository.git.with_index(folder.join("old-index"));
         git.run(&["read-tree", &self.start.commit]).await?;
         git.run_with(&["checkout-index", "--quiet", "--force", "-z", "--stdin", &prefix(old)], &paths).await?;
-        for link in links_in(old).map_err(Error::io("save the old files"))? {
-            fs::remove_file(old.join(link)).map_err(Error::io("save the old files"))?;
+        for link in links_in(old).map_err(Error::io(Action::SaveOldFiles))? {
+            fs::remove_file(old.join(link)).map_err(Error::io(Action::SaveOldFiles))?;
         }
         Ok(())
     }
@@ -314,27 +317,24 @@ fn prefix(folder: &Path) -> String {
     format!("--prefix={}/", with_slashes(folder))
 }
 
-const OUTSIDE: &str = "a link that leads out of the project";
-const REPOSITORY: &str = "another repository";
-
 /// Why a path can't be in a copy, whatever is in the file.
-fn unwanted(path: &str) -> Option<&'static str> {
+fn unwanted(path: &str) -> Option<Reason> {
     if path == DETAILS || path.starts_with(&format!("{DETAILS}/")) {
-        Some("code-tutor uses this name itself")
+        Some(Reason::OwnName)
     } else if path.contains(char::REPLACEMENT_CHARACTER) {
-        Some("its name isn't valid text")
+        Some(Reason::BadName)
     } else {
         None
     }
 }
 
-fn too_large(size: Option<u64>) -> Option<&'static str> {
-    size.is_some_and(|size| size > MAX_FILE).then_some("too large")
+fn too_large(size: Option<u64>) -> Option<Reason> {
+    size.is_some_and(|size| size > MAX_FILE).then_some(Reason::TooLarge)
 }
 
 /// Takes links out of a copy that lead out of it, by themselves or by way of another link.
 fn leave_out_links(copy: &Path, left_out: &mut Vec<LeftOut>) -> Result<()> {
-    let action = "check the links in the copy";
+    let action = Action::CheckLinks;
     let root = dunce::canonicalize(copy).map_err(Error::io(action))?;
     for link in links_in(copy).map_err(Error::io(action))? {
         let target = fs::read_link(copy.join(&link)).map_err(Error::io(action))?;
@@ -344,7 +344,7 @@ fn leave_out_links(copy: &Path, left_out: &mut Vec<LeftOut>) -> Result<()> {
         };
         if !good || !stays_inside(&link, &target) {
             fs::remove_file(copy.join(&link)).map_err(Error::io(action))?;
-            left_out.push(LeftOut { path: with_slashes(&link), reason: OUTSIDE.to_owned() });
+            left_out.push(LeftOut { path: with_slashes(&link), reason: Reason::Outside });
         }
     }
     Ok(())
@@ -357,7 +357,7 @@ fn is_behind_link(root: &Path, path: &str) -> bool {
 }
 
 /// Copies one file. Returns the reason when it is left out.
-fn copy_file(from: &Path, to: &Path, path: &str, is_new: bool) -> io::Result<Option<&'static str>> {
+fn copy_file(from: &Path, to: &Path, path: &str, is_new: bool) -> io::Result<Option<Reason>> {
     if let Some(reason) = unwanted(path) {
         return Ok(Some(reason));
     }
@@ -365,12 +365,12 @@ fn copy_file(from: &Path, to: &Path, path: &str, is_new: bool) -> io::Result<Opt
         return Err(io::ErrorKind::NotFound.into());
     }
     if is_new && looks_secret(path) {
-        return Ok(Some("may hold a password or key"));
+        return Ok(Some(Reason::Secret));
     }
     let source = from.join(path);
     let info = fs::symlink_metadata(&source)?;
     if info.is_dir() {
-        return Ok(Some(REPOSITORY));
+        return Ok(Some(Reason::Repository));
     }
     if let Some(reason) = too_large(Some(info.len())) {
         return Ok(Some(reason));
@@ -381,14 +381,14 @@ fn copy_file(from: &Path, to: &Path, path: &str, is_new: bool) -> io::Result<Opt
     }
     if !info.is_symlink() {
         if !info.is_file() {
-            return Ok(Some("not a file")); // Reading a pipe would never end.
+            return Ok(Some(Reason::NotAFile)); // Reading a pipe would never end.
         }
         fs::copy(&source, &copy)?;
         return Ok(None);
     }
     let target = fs::read_link(&source)?;
     if !stays_inside(Path::new(path), &target) {
-        return Ok(Some(OUTSIDE));
+        return Ok(Some(Reason::Outside));
     }
     #[cfg(unix)]
     std::os::unix::fs::symlink(&target, &copy)?;
@@ -397,10 +397,10 @@ fn copy_file(from: &Path, to: &Path, path: &str, is_new: bool) -> io::Result<Opt
         // Making a link needs special rights there, so this copies what it leads to in the end.
         let real = dunce::canonicalize(&source)?;
         if !real.starts_with(from) {
-            return Ok(Some(OUTSIDE));
+            return Ok(Some(Reason::Outside));
         }
         if looks_secret(&with_slashes(&real)) {
-            return Ok(Some("may hold a password or key"));
+            return Ok(Some(Reason::Secret));
         }
         if let Some(reason) = too_large(Some(fs::metadata(&real)?.len())) {
             return Ok(Some(reason));
@@ -486,7 +486,7 @@ fn compare_file(
     }
     let (old_text, new_text) = (text_of(&old), text_of(&new));
     let set_aside = set_aside(&path, &old, &new)
-        .or((change == FileChange::Changed && old != new && old_text == new_text).then_some("only line endings"));
+        .or((change == FileChange::Changed && old != new && old_text == new_text).then_some(Reason::LineEndings));
     let (mut added_lines, mut removed_lines) = (0, 0);
     if set_aside.is_none() {
         let diff;
@@ -497,20 +497,19 @@ fn compare_file(
         }
         fs::write(file, diff)?;
     }
-    let set_aside = set_aside.map(str::to_owned);
     Ok(Some(ChangedFile { path, moved_from, change, added_lines, removed_lines, set_aside }))
 }
 
-fn set_aside(path: &str, old: &[u8], new: &[u8]) -> Option<&'static str> {
+fn set_aside(path: &str, old: &[u8], new: &[u8]) -> Option<Reason> {
     let name = path.rsplit('/').next().unwrap_or(path);
     if LOCK_FILES.contains(&name) {
-        Some("lock file")
+        Some(Reason::LockFile)
     } else if name.contains(".min.") || name.ends_with(".map") {
-        Some("generated")
+        Some(Reason::Generated)
     } else if old.contains(&0) || new.contains(&0) {
-        Some("not text")
+        Some(Reason::NotText)
     } else if old.len().max(new.len()) > MAX_TEXT {
-        Some("too large")
+        Some(Reason::TooLarge)
     } else {
         None
     }
@@ -610,8 +609,8 @@ mod tests {
 
     #[test]
     fn sets_aside_what_teaches_nothing() {
-        assert_eq!(set_aside("app/Cargo.lock", b"", b"x"), Some("lock file"));
-        assert_eq!(set_aside("logo.png", b"", b"\0"), Some("not text"));
+        assert_eq!(set_aside("app/Cargo.lock", b"", b"x"), Some(Reason::LockFile));
+        assert_eq!(set_aside("logo.png", b"", b"\0"), Some(Reason::NotText));
         assert_eq!(set_aside("src/lock.rs", b"a", b"b"), None);
     }
 }
