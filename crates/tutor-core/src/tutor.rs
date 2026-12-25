@@ -1118,6 +1118,7 @@ impl Shared {
 
     /// This agent, started if needed.
     async fn agent(self: &Arc<Self>, id: &str) -> Result<Arc<Agent>> {
+        self.project.check_access().await?; // Agents only say that something is odd about their folder.
         let slot = Arc::clone(self.agents().entry(id.to_owned()).or_default());
         let mut slot = slot.lock().await;
         if self.state().closing {

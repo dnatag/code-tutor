@@ -324,6 +324,7 @@ export const en = {
     noProject: () => "Open a project first",
     closed: () => "The project was closed",
     noFolder: (path: string) => `There is no folder at ${path}`,
+    noAccess: (path: string) => `code-tutor isn’t allowed to read ${path}. On a Mac, allow it in System Settings > Privacy & Security > Files & Folders, then open the app again`,
     noFile: (path: string) => `There is no file at ${path}`,
     outsideProject: (path: string) => `${path} is outside this project, so it isn’t shown here`,
     notAFile: (path: string) => `${path} is not a file`,

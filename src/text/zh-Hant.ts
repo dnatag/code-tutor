@@ -361,6 +361,7 @@ export const zhHant: Texts = {
     noProject: () => "請先開啟一個專案",
     closed: () => "專案已經關閉",
     noFolder: (path) => `找不到資料夾 ${path}`,
+    noAccess: (path) => `系統不允許 code-tutor 讀取 ${path}。如果是 Mac，請在「系統設定 > 隱私權與安全性 > 檔案與檔案夾」裡允許它，再重新開啟應用程式`,
     noFile: (path) => `找不到檔案 ${path}`,
     outsideProject: (path) => `${path} 在這個專案外面，所以不在這裡顯示`,
     notAFile: (path) => `${path} 不是檔案`,

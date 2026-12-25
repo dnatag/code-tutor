@@ -361,6 +361,7 @@ export const zhHans: Texts = {
     noProject: () => "请先打开一个项目",
     closed: () => "项目已经关闭",
     noFolder: (path) => `找不到文件夹 ${path}`,
+    noAccess: (path) => `系统不允许 code-tutor 读取 ${path}。如果是 Mac，请在“系统设置 > 隐私与安全性 > 文件与文件夹”里允许它，再重新打开应用`,
     noFile: (path) => `找不到文件 ${path}`,
     outsideProject: (path) => `${path} 在这个项目外面，所以不在这里显示`,
     notAFile: (path) => `${path} 不是文件`,

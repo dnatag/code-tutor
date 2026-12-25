@@ -58,7 +58,7 @@ On macOS the app goes to your Applications folder, on Linux to `~/Applications` 
 
 The app isn't signed with a certificate from Apple or Microsoft, so your system may warn you, after installing and again after each update:
 
-- **macOS** blocks it. Try to open it, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+- **macOS** blocks it. Try to open it, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. When your project is on another drive or in Documents, Desktop or Downloads, macOS also asks whether code-tutor may read it, and again after each update. If you said no, allow it under **Files & Folders** on the same page and open the app again. If that doesn't help, quit the app and run `tccutil reset All io.github.dnatag.code-tutor`, and macOS asks again.
 - **Windows** may show a blue window. Click **More info**, then **Run anyway**.
 - **Linux** doesn't warn. If you downloaded the `.AppImage` yourself, make it executable first: `chmod +x code-tutor-linux-*.AppImage`.
 

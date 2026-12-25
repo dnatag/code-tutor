@@ -155,6 +155,22 @@ async fn a_crashed_agent_is_reported_and_started_again() {
     assert_eq!(app.say("lesson", "Next").await, "Answered with the small model.");
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_project_that_the_app_may_not_read_is_named() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    let allow = |mode| fs::set_permissions(app.path("shop"), fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o311); // As macOS does it: the files are there, but the folder can't be listed.
+    app.tutor.check_lesson("lesson").unwrap();
+    app.settled().await;
+    let check = app.tutor.conversation("lesson").check;
+    fs::set_permissions(app.path("shop"), fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(matches!(check, Some(FactCheck::Done { problem: Some(Error::NoAccess(_)), .. })), "{check:?}");
+}
+
 #[tokio::test]
 async fn an_agent_that_needs_a_sign_in_says_so() {
     let mut app = App::new("--sign-in").await;
