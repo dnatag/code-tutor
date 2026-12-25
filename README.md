@@ -131,7 +131,7 @@ The bin removes a course, with its lessons, chats, notes and your questions abou
 
 When a coding agent has worked for a while, click **Changes** to understand its work before you review it. The app lists unfinished work in every branch and worktree of the repository: everything since the branch began, with uncommitted files. Click **since main** to compare with another branch. On `main` or `develop`, only uncommitted work counts.
 
-You get one short lesson: what is different, a diagram of how it is built, one example before and after, what was decided without asking you, and what to look at before review. Click a box in the diagram to see its code, with the old and new lines together. The bar at the top says how many of the changed files the lesson mentions. Click it to see them all, those it leaves out first.
+You get one short lesson: what is different, a diagram of how it is built, one example before and after, what was decided without asking you, what happens if the change is wrong and how you would notice, and what to look at before review. Click a box in the diagram to see its code, with the old and new lines together. The bar at the top says how many of the changed files the lesson mentions. Click it to see them all, those it leaves out first.
 
 ![A lesson about a branch. A diagram marks the parts that changed, and the code shows old and new lines together.](docs/pictures/change.webp)
 

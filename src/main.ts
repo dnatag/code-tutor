@@ -36,7 +36,7 @@ async function showCourse(project: Overview) {
   if (isChange) {
     $("to-lessons").querySelector("span")!.textContent = "Files";
     $("welcome-title").textContent = "Learn what changed";
-    $("welcome-text").textContent = "One short lesson: how it is built, what is different, and what to look at before review.";
+    $("welcome-text").textContent = "One short lesson: how it is built, what is different, and what happens if it is wrong.";
     $("start").textContent = "Teach me this change";
   }
   setThreads(project.threads);

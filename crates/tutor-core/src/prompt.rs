@@ -268,7 +268,7 @@ pub(crate) fn about_change(root: &Path) -> String {
 pub(crate) fn change_rules() -> String {
     format!(
         "Write one lesson about the change, in place of the parts and size that the instructions give for a lesson. It \
-         has these parts, in this order, and under 250 words besides the diagram:\n\n\
+         has these parts, in this order, and under 300 words besides the diagram:\n\n\
          1. **In one sentence:** what is possible or different now.\n\
          2. **How it is built:** one diagram, with at most one sentence under it. It shows the parts that this change \
          touches and how they work together, not the files.\n\
@@ -276,10 +276,15 @@ pub(crate) fn change_rules() -> String {
          through the new. At most four short steps, each with a link.\n\
          4. **Decided for you:** one or two choices in the code that could reasonably be different and that nobody may \
          have asked the learner about. Say what each one costs, with a link. Leave this part out if you find none.\n\
-         5. **Look at this before review:** at most three points, each with a link: what else depends on this, what \
-         could go wrong, and which new behavior no test covers. Look for the tests before you say that there are \
-         none. Teach, don't review: give no verdict and propose no fix.\n\
-         6. **Your turn:** one \"what would happen if\" question about the new behavior. Don't hint at the answer.\n\n\
+         5. **If it is wrong:** the one or two most harmful ways in which this change could be wrong, two sentences \
+         each. Say what would have to happen, and what then goes wrong for whom, in their words and not in those of \
+         the code. Then say how somebody would notice, or that nobody would, and which line to look at first, with a \
+         link. Take only what this code makes possible, after you have looked at what prevents it, and say \"could\" \
+         unless you have seen it in the code. Nothing that is true of any change, such as \"there may be bugs\".\n\
+         6. **Look at this before review:** at most two points, each with a link: what else depends on this, and which \
+         new behavior no test covers. Look for the tests before you say that there are none. Teach, don't review: \
+         give no verdict and propose no fix, here and in the part before.\n\
+         7. **Your turn:** one \"what would happen if\" question about the new behavior. Don't hint at the answer.\n\n\
          Teach what matters most, not file by file. For a large change, say in one line what you leave out.\n\n\
          {}\n\n\
          Begin your first message with a fenced code block in the language `course` that holds one line: the question \
@@ -508,7 +513,7 @@ const COURSE_FORM: &str = "- Lesson 1 has the whole picture before its steps: a 
     one plain sentence for each. Every later lesson says where it is in that picture, with the same names, or in the \
     project if lesson 1 has no picture.\n\
     - At most 350 words besides the code and the diagram, at most four steps and at most six links in the text.";
-const CHANGE_FORM: &str = "- It has the parts that you were asked for, in under 250 words besides the diagram.";
+const CHANGE_FORM: &str = "- It has the parts that you were asked for, in under 300 words besides the diagram.";
 
 pub(crate) fn checklist(change: bool) -> String {
     format!("{CHECKLIST}{}", if change { CHANGE_FORM } else { COURSE_FORM })
