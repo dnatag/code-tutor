@@ -1,5 +1,6 @@
 //! Reading the project's files. Nothing here writes to the project.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -74,9 +75,23 @@ impl Project {
         name.to_string_lossy().into_owned()
     }
 
+    /// Fails when the system keeps the app out of the project. macOS then still tells that its files are there. It may
+    /// ask the learner first, and does so again for every new version of the app.
+    pub(crate) async fn check_access(&self) -> Result<()> {
+        match tokio::fs::read_dir(&self.root).await {
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => {
+                Err(Error::NoAccess(self.root.display().to_string()))
+            }
+            _ => Ok(()), // Anything else is for the agent to say.
+        }
+    }
+
     /// The real path of a file in the project. Symlinks are followed before checking.
     pub(crate) fn locate(&self, path: &str) -> Result<PathBuf> {
-        let real = dunce::canonicalize(self.root.join(path)).map_err(|_| Error::NoFile(path.to_owned()))?;
+        let real = dunce::canonicalize(self.root.join(path)).map_err(|error| match error.kind() {
+            ErrorKind::PermissionDenied => Error::unreadable(path)(error),
+            _ => Error::NoFile(path.to_owned()),
+        })?;
         if !real.starts_with(&self.root) {
             return Err(Error::OutsideProject(path.to_owned()));
         }

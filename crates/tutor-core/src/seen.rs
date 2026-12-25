@@ -4,6 +4,7 @@
 //! It keeps a short hash of each line and not the text, so that no copy of the code lies in the saved lessons.
 
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -67,8 +68,10 @@ pub(crate) struct Files {
 enum Found {
     Lines(Vec<String>),
     Gone,
-    /// It is too large now, or can't be read.
-    Unknown,
+    /// It isn't code any more, such as when it is too large now.
+    Other,
+    /// The system doesn't let the app read it, so nobody knows whether it has changed.
+    Unreadable,
 }
 
 impl Files {
@@ -119,8 +122,11 @@ impl Seen {
         let text = map_links(text, |link| {
             let place = self.links.get(&key_of(&files.project, link).1)?;
             let Some(moves) = moves.get(place.path.as_str()) else {
-                let gone = matches!(files.found.get(&place.path), Some(Found::Gone));
-                if gone { &mut since.gone } else { &mut since.changed }.push(link.to_owned());
+                match files.found.get(&place.path) {
+                    Some(Found::Gone) => since.gone.push(link.to_owned()),
+                    Some(Found::Unreadable) => {}
+                    _ => since.changed.push(link.to_owned()),
+                }
                 return None;
             };
             let (start, same) = moves.follow(place, last_of(link).is_none())?;
@@ -214,14 +220,16 @@ fn read(project: &Project, path: &str) -> Found {
     let file = match project.locate(path) {
         Ok(file) => file,
         Err(Error::NoFile(_)) => return Found::Gone,
-        Err(_) => return Found::Unknown,
+        Err(Error::Unreadable { .. }) => return Found::Unreadable,
+        Err(_) => return Found::Other,
     };
     let is_code = std::fs::metadata(&file).is_ok_and(|info| info.is_file() && info.len() <= MAX_BYTES);
     match std::fs::read(file) {
         Ok(bytes) if is_code => {
             Found::Lines(String::from_utf8_lossy(&bytes).lines().map(|line| line.trim_end().to_owned()).collect())
         }
-        _ => Found::Unknown,
+        Err(error) if error.kind() == ErrorKind::PermissionDenied => Found::Unreadable,
+        _ => Found::Other,
     }
 }
 
@@ -434,6 +442,17 @@ mod tests {
             assert_eq!(since.gone, ["a.rs#L9-L11", "a.rs:3"]);
         }
         assert_eq!(Seen::now(&mut Files::new(&project), LESSON, None), Seen::default());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_the_app_may_not_read_has_not_changed() {
+        use std::os::unix::fs::PermissionsExt;
+        let (folder, project) = project(CODE);
+        let seen = Seen::now(&mut Files::new(&project), LESSON, None);
+        fs::set_permissions(folder.path().join("a.rs"), fs::Permissions::from_mode(0o000)).unwrap();
+        assert_eq!(seen.compare(&mut Files::new(&project), LESSON), (LESSON.to_owned(), Since::default()));
+        assert_eq!(Seen::now(&mut Files::new(&project), LESSON, Some(&seen)), seen, "it isn't forgotten");
     }
 
     #[test]

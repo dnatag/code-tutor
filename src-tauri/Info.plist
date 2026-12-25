@@ -9,5 +9,16 @@
     <string>zh-Hans</string>
     <string>zh-Hant</string>
   </array>
+  <!-- What macOS shows when it asks whether the app may read a project there. -->
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>code-tutor reads the project that you want to learn. It never changes it.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>code-tutor reads the project that you want to learn. It never changes it.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>code-tutor reads the project that you want to learn. It never changes it.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>code-tutor reads the project that you want to learn. It never changes it.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>code-tutor reads the project that you want to learn. It never changes it.</string>
 </dict>
 </plist>
