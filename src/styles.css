@@ -478,7 +478,9 @@ dialog::backdrop { background: none; }
 .choice:is(:hover, .at) { background: var(--hover); }
 .choice.current { color: var(--ink); font-weight: 700; }
 #assistants { position: fixed; inset: auto; width: min(640px, calc(100vw - 16px)); height: min(400px, 60vh); margin: 0; overflow: hidden; }
-#assistants[open] { display: flex; }
+#assistants[open] { display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr) auto; }
+#assistants footer { display: flex; grid-column: 1 / -1; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-top: 1px solid var(--rule); }
+#in-use { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--soft); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 #assistants.busy { cursor: progress; }
 #assistants.busy > * { opacity: 0.6; pointer-events: none; }
 :is(#agents, #levels) { flex: none; width: 128px; padding: 6px 0; overflow: auto; }
@@ -488,7 +490,7 @@ dialog::backdrop { background: none; }
 #agents .used::after { content: " ●"; color: var(--ink); font-size: 9px; vertical-align: 1px; }
 #agents [aria-pressed="true"] { background: var(--hover); font-weight: 700; }
 :is(#models [aria-selected="true"], #levels [aria-pressed="true"]) { color: var(--ink); font-weight: 700; }
-#found-models { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+#found-models { display: flex; grid-column: 2; flex-direction: column; min-width: 0; }
 #find-model { width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--rule); background: none; }
 #find-model:focus-visible { outline: none; }
 #models { flex: 1; overflow: auto; }

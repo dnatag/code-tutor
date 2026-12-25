@@ -138,7 +138,16 @@ describe("a course", () => {
     await $("#agents").$("button*=Favorites").click();
     await expect($$("#models .offer")).toBeElementsArrayOfSize(1);
     await browser.saveScreenshot(join(import.meta.dirname, "output", "assistants.png"));
+    await expect($("#in-use")).toHaveText("In use: scripted-agent · Large · Max");
+    await lookAt("assistants");
+    await browser.setWindowSize(760, 600);
+    const isInside = () => document.querySelector("#done-assistants")!.getBoundingClientRect().right <= innerWidth;
+    await browser.waitUntil(() => browser.execute(isInside), { timeoutMsg: "a smaller window cuts off the button" });
+    await browser.setWindowSize(1360, 860);
     await $("#models").$("button*=Large").click(); // The one in use, so there is nothing more to choose.
+    await expect($("#assistants")).not.toBeDisplayed();
+    await $("#assistant").click();
+    await $("#done-assistants").click();
     await expect($("#assistants")).not.toBeDisplayed();
   });
 

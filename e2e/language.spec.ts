@@ -114,7 +114,7 @@ describe("Chinese", () => {
     await expect($("#models .offer.at")).toBeDisplayed();
     expect(await english(...NAMES)).toEqual([]);
     await browser.saveScreenshot("e2e/output/chinese-assistants.png");
-    await browser.execute(() => document.querySelector<HTMLDialogElement>("#assistants")!.close());
+    await $("#done-assistants").click();
   });
 
   it("can be changed under You, and the lesson stays", async () => {
