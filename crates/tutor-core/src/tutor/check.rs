@@ -204,12 +204,27 @@ impl State {
         })
     }
 
+    /// Begins the checks again that are under way or that failed, for another agent or model: the old one may have no
+    /// quota left. A lesson that was checked before keeps that check when a later one fails. Also returns the sessions
+    /// to cancel.
+    pub fn begin_checks_again(&mut self) -> (Vec<BegunCheck>, Vec<(Arc<Agent>, String)>) {
+        let is_open = |(id, check): &(&String, &Checking)| {
+            matches!(check, Checking::Running { .. }) || self.talk(id).is_some_and(|talk| talk.corrections.is_none())
+        };
+        let lessons: Vec<String> = self.checks.iter().filter(is_open).map(|(id, _)| id.clone()).collect();
+        let dropped = self.take_checks(|lesson, _| lessons.iter().any(|id| id == lesson));
+        (lessons.iter().filter_map(|id| self.begin_check_again(id)).collect(), dropped)
+    }
+
     /// Forgets the check of a lesson that is written again, and of lessons that are gone. Returns their sessions,
     /// which are no longer open, so that nobody waits for them.
     pub fn drop_checks(&mut self, rebuilt: &str) -> Vec<(Arc<Agent>, String)> {
+        self.take_checks(|lesson, saved| lesson == rebuilt || !saved.talks.iter().any(|talk| talk.id == lesson))
+    }
+
+    fn take_checks(&mut self, goes: impl Fn(&str, &Saved) -> bool) -> Vec<(Arc<Agent>, String)> {
         let Self { checks, open, saved, .. } = self;
-        let goes = |lesson: &str| lesson == rebuilt || !saved.talks.iter().any(|talk| talk.id == lesson);
-        let dropped = checks.extract_if(|lesson, _| goes(lesson));
+        let dropped = checks.extract_if(|lesson, _| goes(lesson, saved));
         dropped
             .filter_map(|(_, check)| {
                 let Checking::Running { session: Some(session), .. } = check else { return None };
@@ -290,6 +305,17 @@ impl Tutor {
 }
 
 impl Shared {
+    /// Lets the agent and model that answer now do the checks that aren't done.
+    pub(super) fn check_again(self: &Arc<Self>) {
+        let (begun, dropped) = self.state().begin_checks_again();
+        for (agent, session) in dropped {
+            agent.cancel(&session).ok(); // Then it goes on for nothing, but nobody reads it.
+        }
+        for check in begun {
+            self.launch_check(Some(check));
+        }
+    }
+
     pub(super) fn launch_check(self: &Arc<Self>, begun: Option<BegunCheck>) {
         let Some(begun) = begun else { return };
         let shared = Arc::clone(self);

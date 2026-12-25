@@ -608,6 +608,44 @@ async fn a_check_that_fails_can_be_done_again() {
     assert_eq!(check(&app), Some(FactCheck::Running));
 }
 
+/// The old agent may have no quota left, and changing it is how the learner fixes that.
+#[tokio::test]
+async fn checks_go_to_the_agent_that_the_learner_changes_to() {
+    // The old agent would find a mistake, and the new one has no such option.
+    for options in ["--slow-check --wrong", "--no-check --wrong"] {
+        let mut app = App::new(options).await;
+        fs::create_dir_all(app.state_folder()).unwrap();
+        app.add_agent("mine", "small");
+        app.restart().await;
+        app.start().await;
+        app.until("the end of the first check", |tutor| {
+            let failed = matches!(tutor.conversation("lesson").check, Some(FactCheck::Missing { problem: Some(_) }));
+            !tutor.overview().planning && (failed || options.starts_with("--slow-check"))
+        })
+        .await;
+        app.tutor.choose("mine", None, None).await.unwrap();
+        app.settled().await;
+        let check = app.tutor.conversation("lesson").check;
+        assert_eq!(check, Some(FactCheck::Done { corrections: vec![], problem: None }), "{options}");
+        assert_eq!(app.progress(), [Progress::Started, Progress::Ready], "{options}");
+    }
+}
+
+#[tokio::test]
+async fn a_check_under_way_begins_again_with_another_model_but_not_with_other_thinking() {
+    let mut app = App::new("--slow-check").await;
+    app.start().await;
+    app.until("the plan", |tutor| !tutor.overview().planning).await;
+    let agent = app.tutor.overview().agent;
+    app.tutor.choose(&agent, None, Some("low")).await.unwrap();
+    app.tutor.choose(&agent, Some("small"), None).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await; // Until a new check would have ended.
+    assert_eq!(app.tutor.conversation("lesson").check, Some(FactCheck::Running), "it has this model already");
+    app.tutor.choose(&agent, Some("large"), None).await.unwrap();
+    app.settled().await;
+    assert_eq!(app.tutor.conversation("lesson").check, Some(FactCheck::Done { corrections: vec![], problem: None }));
+}
+
 #[tokio::test]
 async fn questions_asked_before_the_check_hear_about_it_too() {
     let mut app = App::new("--no-check --wrong").await;

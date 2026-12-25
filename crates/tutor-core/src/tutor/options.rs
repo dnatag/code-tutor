@@ -79,7 +79,7 @@ impl State {
         model.is_some_and(|model| frontier.includes(&model.current) || frontier.includes(&model.name_of(None)))
     }
 
-    /// The sessions of an agent that a choice is for. A check under way ends as it began.
+    /// The sessions of an agent that a choice is for. A check under way begins again when it needs the choice.
     fn sessions_of(&self, agent: &Arc<Agent>) -> Vec<String> {
         let own = self.open.keys().filter(|session| self.is_open(session, agent) && !self.is_check(session));
         own.cloned().collect()
@@ -98,11 +98,21 @@ impl Tutor {
         if !self.shared.kinds.iter().any(|kind| kind.id == agent) {
             return Err(Error::UnknownAgent);
         }
+        let answers = || {
+            let state = self.shared.state();
+            let kind = self.shared.kinds.iter().find(|kind| kind.id == state.saved.agent);
+            kind.map(|kind| (kind.id.clone(), state.in_use(kind).0))
+        };
+        let before = answers();
         let idle = |state: &State| if state.is_answering_learner() { Err(Error::AgentBusy) } else { Ok(()) };
         let changed = match self.shared.pause(idle).await {
             Ok(_pause) => self.shared.change(agent, model, thinking).await,
             Err(error) => Err(error),
         };
+        // Another thinking level is no reason to pay for a check twice.
+        if changed.is_ok() && answers() != before {
+            self.shared.check_again();
+        }
         self.shared.work_ahead(); // Also with the old choice, when the change failed.
         changed?;
         self.shared.save().await
