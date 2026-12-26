@@ -213,6 +213,18 @@ export const en = {
   fileGone: "This file is gone",
   linkOutdated: "This code has changed since the lesson was written or checked",
 
+  // The lab
+  lab: "Lab",
+  labTopics: "Suggest some experiments",
+  labOwn: "Your own “what if”…",
+  labChange: "What would you change, and how?",
+  labExample: "What if this returned an error instead of stopping?",
+  labGuess: "What do you expect to happen, and why?",
+  labHint: "You can leave this empty, but a wrong guess teaches you the most.",
+  labStart: "See what happens",
+  /** The experiment, and what the learner expects if they guessed. */
+  forTheLab: (note: string, guess: string | null) => `Lab: ${note}${guess ? `\nMy guess: ${guess}` : ""}`,
+
   // Writing again
   writeAgain: "Write it again",
   writeAgainPromise: "From the code as it is now. If this fails or you stop it, you keep what you have.",

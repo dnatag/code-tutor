@@ -344,3 +344,81 @@ async fn checks_a_lesson_again() {
     println!("\n=== {:#?} {:#?}\n\n{}", lesson.check, lesson.since, lesson.messages[1].text);
     tutor.close().await.unwrap();
 }
+
+/// Prints the experiments that an agent suggests about a small project, does the first one and one of the learner's own,
+/// and prints the notes file. It asks a real model:
+/// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents does_experiments -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "asks a real model"]
+async fn does_experiments_in_the_lab() {
+    let folder = tempfile::tempdir().unwrap();
+    let project = folder.path().join("till");
+    std::fs::create_dir(&project).unwrap();
+    let code = "\"\"\"Adds up what a customer pays.\"\"\"\nimport json\n\nFREE_DELIVERY_FROM = 50\nDELIVERY = 5\n\n\n\
+        def discount(price, is_member):\n    if is_member:\n        return price * 0.9\n    return price\n\n\n\
+        def total(prices, is_member):\n    goods = sum(discount(price, is_member) for price in prices)\n    \
+        if goods >= FREE_DELIVERY_FROM:\n        return goods\n    return goods + DELIVERY\n\n\n\
+        def save(path, prices, is_member):\n    with open(path, \"w\") as file:\n        \
+        json.dump({\"total\": total(prices, is_member)}, file)\n";
+    std::fs::write(project.join("till.py"), code).unwrap();
+    let search_path = shell_path().await;
+    let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
+    if let Ok(wanted) = std::env::var("CODE_TUTOR_TRY") {
+        agents.retain(|agent| agent.id == wanted);
+    }
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let settings = Settings {
+        agents,
+        frontier: Frontier::default(),
+        store: Store::new(folder.path().join("state")),
+        notes: folder.path().join("notes"),
+        search_path,
+        on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
+    };
+    let tutor = Tutor::open(Project::open(&project).unwrap(), settings).await.unwrap();
+    tutor.use_profile(&Profile::parse("Python, some SQL")).await.unwrap();
+    tutor.start().await.unwrap();
+    let id = tutor.overview().course[0].id.clone();
+    while tutor.conversation(&id).live.is_some() {
+        events.recv().await.unwrap();
+    }
+    let started = std::time::Instant::now();
+    tutor.lab_topics(&id).await.unwrap();
+    while tutor.conversation(&id).live.is_some() {
+        events.recv().await.unwrap();
+    }
+    let topics = tutor.conversation(&id).messages.last().unwrap().text.clone();
+    println!("\n=== topics after {:?}\n{topics}", started.elapsed());
+    assert!(topics.starts_with("```lab\n"), "the page would show no buttons");
+    let first = topics.lines().nth(1).unwrap();
+    let labs = [
+        (first, "Only the price changes, nothing else notices."),
+        ("What if saving never lost the old total? I'd catch the error and write the old total back.", ""),
+    ];
+    for (topic, guess) in labs {
+        let started = std::time::Instant::now();
+        tutor.lab(&id, topic, guess).await.unwrap();
+        while tutor.conversation(&id).live.is_some() {
+            events.recv().await.unwrap();
+        }
+        let answer = tutor.conversation(&id).messages.last().unwrap().text.clone();
+        println!("\n=== {topic} {guess} after {:?}\n{answer}", started.elapsed());
+        assert!(answer.contains("```diff"), "an experiment changes the code");
+    }
+    // The agent saves the notes again after an answer, and must not lose what the labs found.
+    tutor
+        .say(&id, "They pay the same, I think. And the total is only added up when it is saved, right?")
+        .await
+        .unwrap();
+    while tutor.conversation(&id).live.is_some() {
+        events.recv().await.unwrap();
+    }
+    println!("\n=== later\n{}", tutor.conversation(&id).messages.last().unwrap().text);
+    tutor.close().await.unwrap();
+    let files = std::fs::read_dir(folder.path().join("notes")).unwrap();
+    let notes: String = files.map(|file| std::fs::read_to_string(file.unwrap().path()).unwrap()).collect();
+    println!("\n=== notes\n{notes}");
+    let saved = notes.split_once("## Lab").map_or("", |(_, rest)| rest).split("\n## ").next().unwrap_or_default();
+    assert_eq!(saved.matches("(read)").count().max(saved.matches("`read`").count()), 2, "an experiment is missing");
+    assert_eq!(std::fs::read_to_string(project.join("till.py")).unwrap(), code);
+}

@@ -45,6 +45,7 @@ describe("a change", () => {
   });
 
   it("explains changed lines", async () => {
+    await expect($("#to-lab")).not.toBeDisplayed(); // A change has no notes to save to.
     await $(".row.removed b").click();
     await $("#explain").click();
     await expect($("#asking .bar")).toHaveText("Line 2 of the old version");

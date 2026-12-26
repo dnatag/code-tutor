@@ -48,6 +48,10 @@ pub enum Note {
     Summary,
     LineByLine,
     Diagram,
+    /// They want experiments to choose from.
+    LabTopics,
+    /// The message is the experiment that the learner does. With what they expect, unless they didn't guess.
+    Lab(Option<String>),
     Stopped,
     Failed(Error),
     /// Writing the lesson again failed, so the earlier one is back.
@@ -65,7 +69,9 @@ pub enum Note {
 impl fmt::Display for Note {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Summary | Self::LineByLine | Self::Diagram => Ok(()),
+            Self::Summary | Self::LineByLine | Self::Diagram | Self::LabTopics => Ok(()),
+            Self::Lab(Some(guess)) => write!(out, "(An experiment in the lab. What they expected: {guess})"),
+            Self::Lab(None) => out.write_str("(An experiment in the lab. They didn't guess.)"),
             Self::Stopped => out.write_str("*Stopped.*"),
             Self::Failed(error) => write!(out, "**That didn't work.** {error}."),
             Self::Restored(error) => write!(
@@ -343,6 +349,15 @@ mod tests {
         let note = Note::Failed(Error::Io { action: crate::error::Action::SaveLessons, reason: "full".to_owned() });
         assert_eq!(serde_json::to_string(&note).unwrap(), saved);
         assert_eq!(serde_json::from_str::<Note>(saved).unwrap(), note);
+    }
+
+    #[test]
+    fn experiments_are_saved_with_what_the_learner_expected() {
+        for (saved, guess) in
+            [(r#"{"type":"lab","about":"It stops"}"#, Some("It stops")), (r#"{"type":"lab","about":null}"#, None)]
+        {
+            assert_eq!(serde_json::from_str::<Note>(saved).unwrap(), Note::Lab(guess.map(str::to_owned)));
+        }
     }
 
     #[tokio::test]

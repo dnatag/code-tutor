@@ -40,12 +40,16 @@ export function explain(error: unknown): string {
 }
 
 /** What the app itself says in a conversation, as Markdown. */
-export function noteText(note: Note): string {
+export function noteText(note: Note, text = ""): string {
   switch (note.type) {
     case "summary":
     case "lineByLine":
     case "diagram":
       return t.asked[note.type];
+    case "labTopics":
+      return t.labTopics;
+    case "lab":
+      return t.forTheLab(text, note.about);
     case "stopped":
     case "listOnly":
     case "unanswered":

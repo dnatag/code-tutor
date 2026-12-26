@@ -47,6 +47,14 @@ const LESSON: &str = "```course\nWhat does add do?\n```\n# Lesson 1: What does `
     1. **Add them.** The two numbers become one. [lib.rs:2](src/lib.rs:2)\n\n\
     **Your turn:** what would happen with a very large number?";
 
+const TOPICS: &str = "```lab\nWhat if `add` said which numbers were too large, and somebody buys for 200 and 100?\n\
+    What if a total could be larger than 255, and an old receipt is read?\n```";
+const LAB: &str = "**Example:** the prices 200 and 100.\n\n```diff\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1,3 +1,3 @@\n fn add(a: u8, b: u8) -> u8 {\n\
+    -    a + b\n+    a.checked_add(b).unwrap_or_else(|| panic!(\"the sum of {a} and {b} is larger than the largest number\"))\n }\n```\n\n\
+    | | Before | After |\n|---|---|---|\n| 200 + 100 | stops | stops, and says why |\n\n\
+    1. **Add them.** 300 is more than 255. [lib.rs:2](src/lib.rs:2)\n\n\
+    **What you expected:** wrong, the program stops.\n\n**What to remember:** a clearer message costs one longer line.\n\n**How sure:** read, not run.";
+
 const CHECKLIST: &str = "(From the code-tutor app.) Before you send the lesson, go through this list";
 const WRONG: &str = "SAYS: it adds two numbers.\nWRONG BECAUSE: they have to be small (src/lib.rs:1).\n\
     INSTEAD: it adds two small numbers.\n\nSAYS: Add them.\nWRONG BECAUSE: a mistake of the reviewer\n\
@@ -292,6 +300,9 @@ fn main() -> io::Result<()> {
                     // Without the app's note about diagrams, agents draw with characters.
                     "draw it" if prompt.contains("`mermaid`") => say(session, SEQUENCE)?,
                     "draw it" => say(session, "```\n+-----+\n| add |\n+-----+\n```")?,
+                    "Suggest experiments." => say(session, TOPICS)?,
+                    "Do this lab." if prompt.contains("> echo") => say(session, prompt)?,
+                    "Do this lab." => say(session, LAB)?,
                     "make it long" => say(session, LONG)?,
                     "Teach me this change." => {
                         let bad = has("--bad-diagram") || has("--hopeless-diagram");

@@ -8,6 +8,7 @@ import { $, report } from "./dom";
 import { followJourney, goTo, waypointOf } from "./journey";
 import { placeOf } from "./links";
 import { pick } from "./picker";
+import { connectLab } from "./lab";
 import { connectRebuild } from "./rebuild";
 import { connectSwitcher, showHome } from "./projects";
 import { LearnerForm } from "./learner";
@@ -51,6 +52,7 @@ async function showCourse(project: Overview) {
     const text = languages[project.language][button.dataset.t as "lost" | "workItOut"];
     button.onclick = () => api.say(openLesson()!, text).catch(report);
   }
+  connectLab();
   connectCourse();
   connectChanges(project.change);
   connectRebuild(project.change);

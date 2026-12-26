@@ -4,4 +4,4 @@ import type { Problem } from "./Problem";
 /**
  * What the app itself says in a conversation. The page puts it into the learner's language.
  */
-export type Note = { "type": "summary" } | { "type": "lineByLine" } | { "type": "diagram" } | { "type": "stopped" } | { "type": "failed", "about": Problem } | { "type": "restored", "about": Problem } | { "type": "listOnly" } | { "type": "notSaved", "about": Problem } | { "type": "problem", "about": Problem } | { "type": "unanswered" };
+export type Note = { "type": "summary" } | { "type": "lineByLine" } | { "type": "diagram" } | { "type": "labTopics" } | { "type": "lab", "about": string | null } | { "type": "stopped" } | { "type": "failed", "about": Problem } | { "type": "restored", "about": Problem } | { "type": "listOnly" } | { "type": "notSaved", "about": Problem } | { "type": "problem", "about": Problem } | { "type": "unanswered" };

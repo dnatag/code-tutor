@@ -260,6 +260,17 @@ export const zhHant: Texts = {
   fileGone: "這個檔案已經不在了",
   linkOutdated: "寫完或檢查完這一課後，這段程式碼改過",
 
+  // The lab
+  lab: "實驗",
+  labTopics: "幫我出幾個實驗",
+  labOwn: "我自己的「如果……會怎樣」",
+  labChange: "你想改什麼？怎麼改？",
+  labExample: "如果這裡回傳一個錯誤，而不是直接停下，會怎樣？",
+  labGuess: "你覺得會發生什麼？為什麼？",
+  labHint: "可以不填，不過猜錯的時候，學到的最多。",
+  labStart: "看看會發生什麼",
+  forTheLab: (note, guess) => `實驗：${note}${guess ? `\n我的猜測：${guess}` : ""}`,
+
   writeAgain: "重寫",
   writeAgainPromise: "依現在的程式碼重寫。如果失敗或者你中途停止，原來的內容會保留。",
   wholeCourse: "整個課程",

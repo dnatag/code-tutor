@@ -143,6 +143,7 @@ async function show(id: string) {
     begun = false;
     forgetJourney();
     $("talk").replaceChildren();
+    $("experiment").hidden = true; // It was about the other lesson.
     view = new ConversationView(id, $("talk"), drawTalk, whyOpen);
   }
   showContents(false);

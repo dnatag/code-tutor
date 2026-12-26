@@ -38,6 +38,8 @@ test("problems from Rust are put into words, and other errors stay as they are",
   expect(explain("plain")).toBe("plain");
   speak("zh-Hans");
   expect(explain({ type: "io", about: { action: "save your lessons", reason: "disk full." } })).toBe("没能保存课程：disk full");
+  expect(noteText({ type: "lab", about: "会停下" }, "数字很大")).toBe("实验：数字很大\n我的猜测：会停下");
+  expect(noteText({ type: "lab", about: null }, "数字很大")).toBe("实验：数字很大");
   expect(noteText({ type: "failed", about: { type: "agentTimeout", about: "Pi" } })).toBe("**没有成功。** Pi 没有及时回答。");
 });
 

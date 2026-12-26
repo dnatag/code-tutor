@@ -260,6 +260,17 @@ export const zhHans: Texts = {
   fileGone: "这个文件已经不在了",
   linkOutdated: "写完或检查完这一课后，这段代码改过",
 
+  // The lab
+  lab: "实验",
+  labTopics: "给我出几个实验",
+  labOwn: "我自己的“如果……会怎样”",
+  labChange: "你想改什么？怎么改？",
+  labExample: "如果这里返回一个错误，而不是直接停下，会怎样？",
+  labGuess: "你觉得会发生什么？为什么？",
+  labHint: "可以不填，不过猜错的时候，学到的最多。",
+  labStart: "看看会发生什么",
+  forTheLab: (note, guess) => `实验：${note}${guess ? `\n我的猜测：${guess}` : ""}`,
+
   writeAgain: "重写",
   writeAgainPromise: "按现在的代码重写。如果失败或者你中途停止，原来的内容会保留。",
   wholeCourse: "整个课程",
