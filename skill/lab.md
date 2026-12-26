@@ -32,7 +32,7 @@ For each experiment, ask what they expect to happen, and why. Then stop and wait
 
 ## Show them
 
-Under 250 words besides the diff, in this order:
+Under 300 words besides the diff, in this order:
 
 1. **The change:** the smallest diff that does it, at most 20 lines, in a `diff` block. Only show it, never apply it. When they said how they would do it, do it their way, or say why that doesn't work. When only the input is different and not the code, say so and leave the diff out.
 2. **How it works after the change:** take the case that they name, or an ordinary one, and follow it through the parts, step by step, with a link to each line in the project. Say why each step leads to the next. Give most room to what the kind asks about: the values for a case, the order and who hands over for a workflow, the inside of the part for a mechanism, what is gained and lost for a design. Put the steps before and after side by side in a small table. Say what else uses the changed code and would notice, such as a test.
