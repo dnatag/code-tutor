@@ -10,6 +10,21 @@ cargo run -p tutor-evals -- compare evals/baseline/claude target/evals/mine
 
 `compare` fails when something is clearly worse. With one folder it shows that folder. `--only huey-expert` takes one learner, `--only ""` takes all four, and `--agent`, `--model` and `--thinking` choose who teaches. What is already in a folder isn't done again, so use a new folder for each change.
 
+## The lab
+
+After a change to `skill/lab.md`, or to `lab_topics` and `lab` in `prompt.rs`, run this instead. It takes a few minutes and costs much less than a course, because it starts from lessons in the baseline: the app suggests experiments about the second lesson of each and does all of them, and the judge reads the answers.
+
+```sh
+cargo run -p tutor-evals -- lab target/evals/my-lab --times 2     # does the experiments and grades them
+cargo run -p tutor-evals -- compare evals/baseline/claude-lab target/evals/my-lab
+```
+
+`--times 2` uses two recorded lessons of each learner, as the baseline does, because one against one says nothing about chance. The learner always expects the same: that one place has to change and nothing else notices.
+
+Counted are the kinds of experiments, their length and code names, the diffs, the links, the length of the answers, and whether the results reached the course notes. The judge finds poor suggestions (not of the kind they say, no change to the code, a result that the lesson or the suggestion tells, unclear, or not to be settled by reading) and wrong statements, each confirmed in a second session. It doesn't say whether an experiment is interesting, so read the suggestions yourself.
+
+`test-lab-judge` puts poor suggestions and wrong sentences into recorded labs. After changing that judge, raise `VERSION` in `lab.rs` and run `lab evals/baseline/claude-lab --times 2` to grade the baseline again.
+
 ## What is taught
 
 `projects/` has a file for each project, with the commit, two learners and an answer key. One learner is an expert in the project's languages, and the other has never used them. The baseline has each of them at least three times, because a model never writes the same thing twice. A run is the course, the first two lessons, one diagram and one explanation of some lines.

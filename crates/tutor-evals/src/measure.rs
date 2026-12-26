@@ -18,7 +18,7 @@ pub enum Better {
 }
 
 /// Everything that is measured, in the order in which it is shown.
-pub const MEASURES: [(&str, Better); 24] = [
+pub const MEASURES: [(&str, Better); 37] = [
     ("runs that failed", Better::Less),
     ("choice: critical parts taught, %", Better::More),
     ("choice: critical parts taught or offered, %", Better::More),
@@ -43,6 +43,19 @@ pub const MEASURES: [(&str, Better); 24] = [
     ("time: seconds to the first lesson", Better::Less),
     ("time: seconds to the course", Better::Less),
     ("form: words around the diagram", Better::Neither),
+    ("lab: experiments suggested", Better::Neither),
+    ("lab: different kinds suggested", Better::More),
+    ("lab: poor suggestions", Better::Less),
+    ("lab: suggestions that are too long", Better::Less),
+    ("lab: code names in the suggestions", Better::Less),
+    ("lab: wrong in the answers", Better::Less),
+    ("lab: answers without a diff", Better::Less),
+    ("lab: words in an answer", Better::Neither),
+    ("lab: answers over a limit", Better::Less),
+    ("lab: links to the code", Better::Neither),
+    ("lab: links that lead nowhere", Better::Less),
+    ("lab: results not in the notes", Better::Less),
+    ("lab: seconds to the suggestions", Better::Less),
 ];
 
 pub type Values = BTreeMap<String, f64>;
@@ -56,7 +69,7 @@ const DRAWN: &str = "diagram";
 pub static LINK: LazyLock<Regex> = LazyLock::new(|| pattern(r"\]\((/[^)\s]+?):(\d+)(?:-\d+)?\)"));
 static TARGET: LazyLock<Regex> = LazyLock::new(|| pattern(r"\]\([^)]*\)"));
 /// A name from the code in the text, such as `begin_ahead`, `Tutor::open` or `sendAll()`.
-static NAME: LazyLock<Regex> =
+pub static NAME: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"`[A-Za-z_][\w.]*(?:_\w+|::\w+|\(\)|[a-z][A-Z]\w*)[\w.:]*(?:\(\))?`"));
 
 #[expect(clippy::expect_used, reason = "the patterns are constants, and the tests use each of them")]
@@ -66,7 +79,7 @@ fn pattern(text: &str) -> Regex {
 
 /// A text, taken apart.
 #[derive(Debug, Default)]
-struct Parts<'a> {
+pub struct Parts<'a> {
     prose: Vec<&'a str>,
     /// The lines of code blocks, without diagrams.
     code: Vec<&'a str>,
@@ -74,7 +87,7 @@ struct Parts<'a> {
 }
 
 impl<'a> Parts<'a> {
-    fn of(text: &'a str) -> Self {
+    pub fn of(text: &'a str) -> Self {
         let mut parts = Self::default();
         let mut block = None;
         for line in text.lines() {
@@ -92,7 +105,7 @@ impl<'a> Parts<'a> {
         parts
     }
 
-    fn words(&self) -> usize {
+    pub fn words(&self) -> usize {
         let text = self.prose.join("\n");
         let text = TARGET.replace_all(&text, "");
         text.split_whitespace().filter(|word| word.chars().any(char::is_alphanumeric)).count()
@@ -120,6 +133,11 @@ fn untrue_places(text: &str, root: &Path) -> (Vec<String>, Vec<String>) {
         !is_cut && !real.iter().any(|other| other.contains(line.as_str()))
     });
     (lost, made_up.collect())
+}
+
+/// The links in a text that lead nowhere.
+pub fn lost_links(text: &str, root: &Path) -> Vec<String> {
+    untrue_places(text, root).0
 }
 
 /// Everything that can be counted. `root` is the project's folder.

@@ -67,6 +67,9 @@ pub fn show(before: &Path, after: Option<&Path>, only: &[String]) -> Result<bool
 fn show_one(cases: &Cases) {
     println!("{:46} {}", "", cases.keys().map(|case| format!("{case:>22}")).collect::<String>());
     for (measure, _) in MEASURES {
+        if cases.values().all(|grades| values(grades, measure).is_empty()) {
+            continue; // Courses and labs have measures of their own.
+        }
         let cells = cases.values().map(|grades| {
             let values = values(grades, measure);
             let (least, most) =
