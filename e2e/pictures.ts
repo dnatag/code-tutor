@@ -70,6 +70,23 @@ describe("the pictures for the README", () => {
     await take("ask");
   });
 
+  it("does an experiment in the lab", async () => {
+    await $("#to-lab").click();
+    await $("#talk [data-topic]:first-child").waitForExist({ timeout: 5 * MINUTES });
+    await $("#talk .working").waitForExist({ timeout: 5 * MINUTES, reverse: true });
+    await $("#talk [data-topic]:first-child").click();
+    await $("#lab-guess").setValue("Only this one place changes. Nothing else notices.");
+    await $("#experiment button[type=submit]").click();
+    await $("#talk .language-diff").waitForExist({ timeout: 5 * MINUTES });
+    await $("#talk .working").waitForExist({ timeout: 5 * MINUTES, reverse: true });
+    await browser.execute(() => {
+      const links = document.querySelectorAll<HTMLElement>("#talk > :last-child a.file");
+      links[0]?.click(); // So that the code beside it is what the answer is about.
+      document.querySelector("#talk .language-diff")!.scrollIntoView({ block: "center" });
+    });
+    await take("lab");
+  });
+
   it("teaches a change", async () => {
     await $("#changed").click();
     await expect($("#found .change b")).toHaveText("whole-picture");

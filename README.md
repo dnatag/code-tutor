@@ -14,6 +14,7 @@ Tests can't give you that, and you don't have to read every line for it. You nee
 - **What is critical, not everything.** Each lesson says why it is there, and you decide what stays in the course.
 - **Made for what you know.** Lessons skip what you know well and explain what is new to you by comparing it with that.
 - **Ask about any line.** Select code to get an explanation, a summary or a diagram, right under the lines.
+- **Try a change on paper.** In the lab, guess what a change to the code would do, then see how it plays out.
 - **Checked against the code.** A second agent session looks for mistakes in every lesson, and a third has to agree with each correction. When the code changes later, the lesson says so.
 - **Learn what changed.** Get one short lesson about unfinished work in a branch, before you review it.
 
@@ -113,7 +114,15 @@ The round arrow at the top writes the open lesson, or the whole course, again fr
 
 ### Try it in the lab
 
-After a lesson, as after a physics class, you can experiment. Click **Lab**, and the tutor suggests two or three changes to the code of the lesson, such as “What if this returned an error instead of stopping?”. They are of different kinds: a case to predict, the order of the steps, how one part works inside, or another design. Pick any of them, or add your own, and say what you expect to happen. The tutor then shows the change as a diff, follows one case through the code before and after, and says where you were right and what you didn’t think of. What to remember goes into your course notes. The lab is on paper: the tutor reads the code instead of running it, and changes nothing in your project. When reading can’t settle something, such as what is left after a crash, it says so. Its answers are not checked, like the others in the chat.
+After a lesson, as after a physics class, you can experiment: change something in the code, on paper, and see what happens.
+
+1. **Choose an experiment.** Click **Lab**, and the tutor suggests two or three changes to the code of the lesson. They are of different kinds: a case to predict, the order of the steps, how one part works inside, or another design. Pick any of them, or add your own “what if”.
+2. **Say what you expect,** and why. You can leave this empty, but a wrong guess teaches you the most.
+3. **See what happens.** The tutor shows the change as a diff, follows it through the code before and after, and says where you were right and what you didn’t think of. What to remember goes into your course notes.
+
+![An experiment in the lab: the learner's guess, the change as a diff, and a table of what happens before and after. Beside it, the code that would change.](docs/pictures/lab.webp)
+
+The tutor reads the code instead of running it, and changes nothing in your project. When reading can’t settle something, such as what is left after a crash, it says so. Its answers are not checked, like the others in the chat.
 
 ### Ask about the code
 
@@ -141,7 +150,7 @@ When a coding agent has worked for a while, click **Changes** to understand its 
 
 You get one short lesson: what is different, a diagram of how it is built, one example before and after, what was decided without asking you, what happens if the change is wrong and how you would notice, and what to look at before review. Click a box in the diagram to see its code, with the old and new lines together. The bar at the top says how many of the changed files the lesson mentions. Click it to see them all, those it leaves out first.
 
-![A lesson about a branch. A diagram marks the parts that changed, and the code shows old and new lines together.](docs/pictures/change.webp)
+![A lesson about a branch. A diagram marks the parts that changed, and new lines are marked in the code.](docs/pictures/change.webp)
 
 The lesson is about a copy, so the agent can keep working. The app says when the work has moved on. Files that Git ignores, and uncommitted ones that look like secrets, are not copied. Delete a lesson to delete its copy.
 
