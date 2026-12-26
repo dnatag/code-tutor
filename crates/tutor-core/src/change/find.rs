@@ -83,13 +83,11 @@ impl Repository {
             other => other?,
         };
         // Some commands read paths from the folder they run in, and the project may be a folder inside the repository.
-        let git = match git.line(&["rev-parse", "--show-toplevel"]).await {
-            Ok(top) => git.at(Path::new(&top)),
-            Err(Error::Git(_)) => git, // A bare repository has no checkout.
-            Err(error) => return Err(error),
-        };
+        let has_checkout = git.line(&["rev-parse", "--is-inside-work-tree"]).await? == "true";
+        let git =
+            if has_checkout { git.at(Path::new(&git.line(&["rev-parse", "--show-toplevel"]).await?)) } else { git };
         let worktrees = worktrees(&git.run(&["worktree", "list", "--porcelain"]).await?);
-        let default = git.line(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).await.ok();
+        let default = git.find(&["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).await?;
         let default = default.and_then(|name| Some(name.strip_prefix("origin/")?.to_owned()));
         let names: Vec<&str> =
             default.as_deref().into_iter().filter(|name| !MAIN_BRANCHES.contains(name)).chain(MAIN_BRANCHES).collect();
@@ -149,11 +147,7 @@ impl Repository {
     /// The last commit that two branches have in common. A branch such as `gh-pages` often has none.
     async fn shared(&self, base: &str, head: &str) -> Result<Option<String>> {
         let base = self.git.line(&["rev-parse", "--verify", "--end-of-options", &format!("{base}^{{commit}}")]).await?;
-        match self.git.line(&["merge-base", &base, head]).await {
-            Ok(commit) => Ok(Some(commit)),
-            Err(Error::Git(_)) => Ok(None), // Both commits exist, so nothing else is wrong.
-            Err(error) => Err(error),
-        }
+        self.git.find(&["merge-base", &base, head]).await
     }
 
     async fn count(&self, base: &str, head: &str, options: &[&str]) -> Result<usize> {

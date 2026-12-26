@@ -1014,8 +1014,6 @@ impl Shared {
         };
         let (next, new_course, restored, check) = next;
         let mut problem = self.save().await.err().map(Note::NotSaved);
-        // The notes are about the course that was replaced. After saving, because until then it may come back, and
-        // before the plan, which reads them.
         if new_course && problem.is_none() {
             problem = self.clear_notes().await.err().map(Note::Problem);
         }
@@ -1087,10 +1085,9 @@ impl Shared {
                 ];
                 news.into_iter().flatten().collect::<Vec<_>>().join("\n\n")
             };
-            // Before the answer, because the answer may change the course.
             let talk = state.talk_mut(id).ok_or(Error::NoConversation)?;
             talk.course = told;
-            // Also before it, because a check may end meanwhile and find something new.
+            // Before the answer, because a check may end meanwhile and find something new.
             (prompt, background, std::mem::take(&mut talk.untold))
         };
         (self.on_event)(Event::Changed { talk: id.to_owned() });

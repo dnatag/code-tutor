@@ -236,7 +236,7 @@ impl State {
     fn end_check(&mut self, BegunCheck { id, lesson, .. }: &BegunCheck, checked: Result<Checked>) {
         self.checks.remove(id);
         if self.lesson_text(id) != Some(lesson) {
-            return; // It was replaced, which should have ended the check.
+            return;
         }
         let Checked { text, mut corrections, seen } = match checked {
             Ok(checked) => checked,
@@ -309,7 +309,7 @@ impl Shared {
     pub(super) fn check_again(self: &Arc<Self>) {
         let (begun, dropped) = self.state().begin_checks_again();
         for (agent, session) in dropped {
-            agent.cancel(&session).ok(); // Then it goes on for nothing, but nobody reads it.
+            agent.cancel(&session).ok(); // Fails only when the agent has gone, and the check with it.
         }
         for check in begun {
             self.launch_check(Some(check));
@@ -323,8 +323,6 @@ impl Shared {
             (shared.on_event)(Event::Changed { talk: begun.id.clone() });
             let mut current = begun.look(&shared.project);
             if begun.is_new {
-                // Before the check, because that takes a while, and it can fail. Not for an old lesson: its code may
-                // have changed already, and only a check can tell.
                 let seen = begun.see(&shared.project, &mut current.files, &current.text);
                 {
                     let mut state = shared.state();

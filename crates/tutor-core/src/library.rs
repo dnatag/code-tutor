@@ -54,7 +54,6 @@ impl Library {
     pub async fn courses(&self) -> Result<Vec<Course>> {
         let mut courses = Vec::new();
         for file in self.store.files().await? {
-            // One broken file must not hide the other courses. Opening that project reports it.
             let Ok(mut saved) = file.load().await else { continue };
             let Ok(used) = file.modified().await else { continue };
             saved.restore();
@@ -82,7 +81,7 @@ impl Library {
 
     /// Undoes a removal.
     pub async fn bring_back(&self, root: &Path) -> Result<()> {
-        if self.course_at(root).await.is_ok() {
+        if self.has_course(root).await? {
             return Err(Error::HasCourse(name_of(root)));
         }
         match self.removed_at(root).await? {
@@ -101,9 +100,8 @@ impl Library {
 
     async fn forget(&self, removed: SaveFile) -> Result<()> {
         // A file that can't be read doesn't say whose notes to clear.
-        // When this is a later attempt, the project may have a new course, and the notes are about that one.
         if let Ok(saved) = removed.load().await
-            && self.course_at(&saved.root).await.is_err()
+            && !self.has_course(&saved.root).await?
         {
             notes::forget(&self.notes, &name_of(&saved.root), &saved.root).await?;
         }
@@ -114,7 +112,7 @@ impl Library {
     pub async fn check_move(&self, from: &Path, to: &Path) -> Result<Project> {
         let project = Project::open(to)?;
         self.course_at(from).await?;
-        if project.root() != from && self.course_at(project.root()).await.is_ok() {
+        if project.root() != from && self.has_course(project.root()).await? {
             return Err(Error::HasCourse(project.name()));
         }
         Ok(project)
@@ -127,7 +125,6 @@ impl Library {
         if project.root() == saved.root {
             return Ok(());
         }
-        // Its notes would be taken for those of the course that comes here, and be cleared later.
         if let Some(removed) = self.removed_at(project.root()).await? {
             self.forget(removed).await?;
         }
@@ -148,7 +145,6 @@ impl Library {
             notes::add(old, &new, |text| moved(text, from, project.root())).await?;
         }
         file.save(&saved).await?;
-        // Last, so that they are never lost. A new project in the old folder must not find them.
         match old {
             Some(old) => notes::clear(&old, from).await,
             None => Ok(()),
@@ -171,6 +167,14 @@ impl Library {
             }
         }
         Ok(None)
+    }
+
+    async fn has_course(&self, root: &Path) -> Result<bool> {
+        match self.course_at(root).await {
+            Ok(_) => Ok(true),
+            Err(Error::NoCourse(_)) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     async fn course_at(&self, root: &Path) -> Result<(SaveFile, Saved)> {

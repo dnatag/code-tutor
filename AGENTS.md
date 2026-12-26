@@ -4,6 +4,8 @@ code-tutor is a desktop app for people who want to understand their own codebase
 
 Use the rust-best-practices skill for all Rust work.
 
+A comment may state a fact from outside the code, such as what Windows or an agent does. It never excuses what the code does: change the code instead. When it states a rule, write a test that fails without it, and keep the comment only where a test can't show it. Drop an error only when the code names the one harmless case, tries something else, or reports another error instead.
+
 ## Layout
 
 This is a standard Tauri 2 project in a Cargo workspace.

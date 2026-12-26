@@ -361,7 +361,6 @@ impl Changes {
         };
         let mut records = Vec::new();
         while let Some(entry) = entries.next_entry().await.map_err(Error::io(action))? {
-            // One broken lesson must not hide the others.
             if Path::new(&entry.file_name()).extension().is_none()
                 && let Ok(change) = read_record(&entry.path()).await
             {

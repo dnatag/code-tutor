@@ -81,12 +81,19 @@ async fn state_of(git: &Git, source: &Source) -> Result<(String, String, usize)>
 }
 
 pub(super) async fn is_current(change: &Change, search_path: &str) -> Result<bool> {
-    // The worktree may be gone, but then the original certainly isn't as it was.
-    match state_of(&Git::new(&change.repository, search_path), &change.source).await {
-        Ok((_, state, _)) => Ok(state == change.state),
-        Err(Error::Git(_)) => Ok(false),
-        Err(error) => Err(error),
+    let git = Git::new(&change.repository, search_path);
+    let is_there = change.repository.is_dir()
+        && match &change.source {
+            Source::Branch { name } => {
+                git.find(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{name}")]).await?.is_some()
+            }
+            Source::Folder { path } => Path::new(path).is_dir(),
+        };
+    if !is_there {
+        return Ok(false);
     }
+    let (_, state, _) = state_of(&git, &change.source).await?;
+    Ok(state == change.state)
 }
 
 impl<'a> Plan<'a> {
@@ -187,9 +194,8 @@ impl<'a> Plan<'a> {
         let git = git.at(Path::new(&top));
         let tracked = git.list(&["ls-files", "-z", "--cached"]).await?;
         let new = git.list(&["ls-files", "-z", "--others", "--exclude-standard"]).await?;
-        // Without a commit, every file counts as new. Then a secret is rather left out than copied.
-        let committed = git.list(&["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]).await;
-        let committed: HashSet<String> = committed.unwrap_or_default().into_iter().collect();
+        let committed = git.list(&["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]).await?;
+        let committed: HashSet<String> = committed.into_iter().collect();
         let from = dunce::canonicalize(top).map_err(Error::io(Action::FindChangedFiles))?;
         let copy = copy.to_owned();
         let copying = tokio::task::spawn_blocking(move || {

@@ -173,7 +173,7 @@ impl Tutor {
         let mut state = self.shared.state();
         let request = state.begin_again(id, whole)?;
         for (agent, session) in state.drop_checks(id) {
-            agent.cancel(&session).ok(); // Then it goes on for nothing, but nobody reads it.
+            agent.cancel(&session).ok(); // Fails only when the agent has gone, and the check with it.
         }
         Ok(request)
     }

@@ -107,7 +107,6 @@ impl State {
     /// may leave that missing calls this, and it does nothing when it is there or under way.
     pub fn begin_ahead(&mut self) -> Option<Begun> {
         let reading = self.reading()?;
-        // The next lesson can't build on one that is still being written, and that one's end calls this again.
         if self.closing
             || self.paused
             || self.one_lesson
@@ -120,11 +119,9 @@ impl State {
         if self.saved.planned != Some(true) {
             return self.begin_plan();
         }
-        // They may still move or skip the next one. `Tutor::choose_lessons` calls this when they are done.
         if self.choosing {
             return None;
         }
-        // The next lesson builds on this one, so mistakes must be out of it first.
         if self.is_checking(&reading.id) {
             return None;
         }
