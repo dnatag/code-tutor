@@ -29,11 +29,11 @@ pub const MODEL: &str = "claude-opus-5-6";
 /// Raise this with every change to what the judge is asked or how its answers are counted.
 const VERSION: u32 = 1;
 const LIMIT: Duration = Duration::from_secs(20 * 60);
-const READ_CODE: &str = "Read,Grep,Glob";
+pub const READ_CODE: &str = "Read,Grep,Glob";
 const NO_TOOLS: &str = "";
 
 pub struct Judge {
-    model: String,
+    pub model: String,
     search_path: String,
 }
 
@@ -70,15 +70,15 @@ struct Placed {
 }
 
 #[derive(Debug, Deserialize)]
-struct Found {
-    found: Vec<Claim>,
+pub struct Found {
+    pub found: Vec<Claim>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Claim {
-    kind: String,
-    says: String,
-    because: String,
+pub struct Claim {
+    pub kind: String,
+    pub says: String,
+    pub because: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -96,7 +96,13 @@ impl Judge {
     }
 
     /// Asks in a new session, without anyone's own instructions. Once more when that fails.
-    async fn ask<T: DeserializeOwned>(&self, prompt: &str, schema: &Value, tools: &str, folder: &Path) -> Result<T> {
+    pub async fn ask<T: DeserializeOwned>(
+        &self,
+        prompt: &str,
+        schema: &Value,
+        tools: &str,
+        folder: &Path,
+    ) -> Result<T> {
         match self.ask_once(prompt, schema, tools, folder).await {
             Ok(answer) => Ok(answer),
             Err(_) => self.ask_once(prompt, schema, tools, folder).await,
@@ -204,7 +210,16 @@ impl Judge {
 
     /// Statements that the code shows to be wrong, each confirmed in a second session that hasn't made up its mind.
     async fn wrong(&self, record: &Record, root: &Path) -> Result<Vec<Claim>> {
-        let text = whole(record, root);
+        self.wrong_in(&whole(record, root), &["lesson", "reason", "explanation"], root).await
+    }
+
+    /// The same in a text whose sections have these names.
+    pub async fn wrong_in(&self, text: &str, sections: &[&str], root: &Path) -> Result<Vec<Claim>> {
+        let names: Vec<String> = sections.iter().map(|name| format!("`{name}`")).collect();
+        let names = match names.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+            _ => names.concat(),
+        };
         let prompt = format!(
             "Below is what somebody is taught about the code in this folder. They can't tell when it is wrong. Check it \
              like a skeptical reviewer.\n\n\
@@ -213,13 +228,12 @@ impl Judge {
              not comments or documents. List every statement that the code shows to be wrong or misleading.\n\n\
              Don't list matters of style, small gaps, simplifications that mislead nobody, made-up examples, or \
              anything that you couldn't check in the code. If everything is right, the list is empty.\n\n\
-             For each, give the `kind` of the section it is in (`lesson`, `reason` or `explanation`), in `says` one \
+             For each, give the `kind` of the section it is in ({names}), in `says` one \
              sentence copied exactly from the text, and in `because` what the code does instead, with file and \
              line.\n\n{text}"
         );
-        let mut found: Vec<Claim> =
-            self.ask::<Found>(&prompt, &claims(&["lesson", "reason", "explanation"]), READ_CODE, root).await?.found;
-        found.retain(|claim| is_in(&text, &claim.says));
+        let mut found: Vec<Claim> = self.ask::<Found>(&prompt, &claims(sections), READ_CODE, root).await?.found;
+        found.retain(|claim| is_in(text, &claim.says));
         if found.is_empty() {
             return Ok(found);
         }
@@ -280,7 +294,7 @@ const KINDS: [(&str, &str); 5] = [
     ("new", "learner: new and not explained"),
 ];
 
-fn claims(kinds: &[&str]) -> Value {
+pub fn claims(kinds: &[&str]) -> Value {
     json!({
         "type": "object", "required": ["found"], "additionalProperties": false,
         "properties": { "found": { "type": "array", "items": {
@@ -356,7 +370,7 @@ fn whole(record: &Record, root: &Path) -> String {
 }
 
 /// Whether the judge copied this from the text. Spaces and marks for bold may differ.
-fn is_in(text: &str, says: &str) -> bool {
+pub fn is_in(text: &str, says: &str) -> bool {
     let plain = |text: &str| -> String {
         text.chars().filter(|one| one.is_alphanumeric()).flat_map(char::to_lowercase).collect()
     };
@@ -364,7 +378,7 @@ fn is_in(text: &str, says: &str) -> bool {
     !says.is_empty() && plain(text).contains(&says)
 }
 
-fn grades_of(record: &Path) -> PathBuf {
+pub fn grades_of(record: &Path) -> PathBuf {
     record.with_extension("grades.json")
 }
 
@@ -379,7 +393,7 @@ pub fn records(folder: &Path, only: &[String]) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-fn subject<'a>(subjects: &'a [Subject], record: &Record) -> Result<&'a Subject> {
+pub fn subject<'a>(subjects: &'a [Subject], record: &Record) -> Result<&'a Subject> {
     let found = subjects.iter().find(|subject| subject.name == record.project);
     found.with_context(|| format!("There is no project {}", record.project))
 }

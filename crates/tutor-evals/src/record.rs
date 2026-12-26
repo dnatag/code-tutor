@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
+use clap::Args;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 use tokio::sync::Semaphore;
@@ -21,16 +22,21 @@ use crate::project::{Learner, Selection, Subject};
 
 /// Stands for the project's folder in what is kept, so that it is the same on every computer.
 pub const ROOT: &str = "/project";
-const LIMIT: Duration = Duration::from_secs(45 * 60);
+pub const LIMIT: Duration = Duration::from_secs(45 * 60);
 /// How many lessons are kept. The second one is the first that the app writes from its own plan.
 const LESSONS: usize = 2;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Args)]
 pub struct Teacher {
+    #[arg(long, default_value = "claude")]
     pub agent: String,
+    #[arg(long)]
     pub model: Option<String>,
+    #[arg(long)]
     pub thinking: Option<String>,
 }
+
+pub type Events = UnboundedReceiver<Event>;
 
 /// What one learner was taught.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -131,12 +137,12 @@ pub async fn all(
 }
 
 /// Whether the agent's account is used up, which says nothing about the lessons.
-fn is_limit(problem: &str) -> bool {
+pub fn is_limit(problem: &str) -> bool {
     let problem = problem.to_lowercase();
     ["hit your", "usage limit", "rate limit", "quota"].iter().any(|sign| problem.contains(sign))
 }
 
-async fn app() -> Result<String> {
+pub async fn app() -> Result<String> {
     let run = async |arguments: &[&str]| -> Result<String> {
         let done = Command::new("git").args(arguments).output().await.context("Can't run Git")?;
         Ok(String::from_utf8_lossy(&done.stdout).trim().to_owned())
@@ -158,25 +164,32 @@ async fn one(mut record: Record, root: PathBuf, learner: &Learner, lines: &Selec
     record
 }
 
-async fn teach(record: &mut Record, root: &Path, learner: &Learner, lines: &Selection) -> Result<()> {
-    let folder = tempfile::tempdir()?;
+/// Opens a project as the app does, with its state and notes in `folder`.
+pub async fn open(teacher: &Teacher, root: &Path, folder: &Path) -> Result<(Tutor, Events)> {
     let search_path = shell_path().await;
     let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
-    agents.retain(|agent| agent.id == record.agent);
-    let agent = agents.first_mut().with_context(|| format!("{} isn't installed", record.agent))?;
-    agent.model = record.model.clone().or(agent.model.take());
-    agent.thinking = record.thinking.clone().or(agent.thinking.take());
-    let (sender, mut events) = unbounded_channel();
+    agents.retain(|agent| agent.id == teacher.agent);
+    let agent = agents.first_mut().with_context(|| format!("{} isn't installed", teacher.agent))?;
+    agent.model = teacher.model.clone().or(agent.model.take());
+    agent.thinking = teacher.thinking.clone().or(agent.thinking.take());
+    let (sender, events) = unbounded_channel();
     let settings = Settings {
         agents,
         frontier: Frontier::default(),
-        store: Store::new(folder.path().join("state")),
-        notes: folder.path().join("notes"),
+        store: Store::new(folder.join("state")),
+        notes: folder.join("notes"),
         search_path,
         // Nobody listens any more once the lesson has ended.
         on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
     };
-    let tutor = Tutor::open(Project::open(root)?, settings).await?;
+    Ok((Tutor::open(Project::open(root)?, settings).await?, events))
+}
+
+async fn teach(record: &mut Record, root: &Path, learner: &Learner, lines: &Selection) -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let teacher =
+        Teacher { agent: record.agent.clone(), model: record.model.clone(), thinking: record.thinking.clone() };
+    let (tutor, mut events) = open(&teacher, root, folder.path()).await?;
     let taught = timeout(LIMIT, lessons(record, &tutor, &mut events, learner, lines)).await;
     // Also after too long a time, because otherwise the agent goes on.
     let closed = tutor.close().await;
@@ -187,7 +200,7 @@ async fn teach(record: &mut Record, root: &Path, learner: &Learner, lines: &Sele
 async fn lessons(
     record: &mut Record,
     tutor: &Tutor,
-    events: &mut UnboundedReceiver<Event>,
+    events: &mut Events,
     learner: &Learner,
     lines: &Selection,
 ) -> Result<()> {
@@ -237,7 +250,7 @@ async fn lessons(
 }
 
 /// Waits for the end of an answer.
-async fn answer(tutor: &Tutor, events: &mut UnboundedReceiver<Event>, id: &str) -> Result<String> {
+pub async fn answer(tutor: &Tutor, events: &mut Events, id: &str) -> Result<String> {
     until(events, || tutor.conversation(id).live.is_none()).await?;
     let answer = tutor.conversation(id).messages.pop().context("there is no answer")?;
     if matches!(answer.note, Some(Note::Failed(_) | Note::Restored(_))) {
@@ -246,7 +259,7 @@ async fn answer(tutor: &Tutor, events: &mut UnboundedReceiver<Event>, id: &str) 
     Ok(answer.whole())
 }
 
-async fn until(events: &mut UnboundedReceiver<Event>, done: impl Fn() -> bool) -> Result<()> {
+async fn until(events: &mut Events, done: impl Fn() -> bool) -> Result<()> {
     while !done() {
         events.recv().await.context("the tutor is gone")?;
     }

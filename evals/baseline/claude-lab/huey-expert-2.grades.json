@@ -1,0 +1,20 @@
+{
+  "judge": "claude-opus-5-6, lab version 1",
+  "values": {
+    "lab: answers over a limit": 0.0,
+    "lab: answers without a diff": 0.0,
+    "lab: code names in the suggestions": 0.0,
+    "lab: different kinds suggested": 3.0,
+    "lab: experiments suggested": 3.0,
+    "lab: links that lead nowhere": 0.0,
+    "lab: links to the code": 15.0,
+    "lab: poor suggestions": 0.0,
+    "lab: results not in the notes": 0.0,
+    "lab: seconds to the suggestions": 14.0,
+    "lab: suggestions that are too long": 0.0,
+    "lab: words in an answer": 268.0,
+    "lab: wrong in the answers": 0.0,
+    "runs that failed": 0.0
+  },
+  "findings": []
+}
