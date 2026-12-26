@@ -96,7 +96,7 @@ async fn copy(name: &str, source: &str, commit: &str) -> Result<PathBuf> {
         fs::remove_dir_all(new.path().join(".git"))?;
         fs::rename(new.keep(), &root)?;
     }
-    Ok(root.canonicalize()?)
+    Ok(dunce::canonicalize(root)?) // As the app writes it, also on Windows.
 }
 
 async fn git(folder: &Path, arguments: &[&str]) -> Result<()> {

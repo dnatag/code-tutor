@@ -441,7 +441,7 @@ mod tests {
     #[tokio::test]
     async fn the_app_can_open_the_recorded_lessons() {
         let folder = tempfile::tempdir().unwrap();
-        let root = folder.path().canonicalize().unwrap();
+        let root = dunce::canonicalize(folder.path()).unwrap();
         let lesson = |title: &str| Written {
             title: title.to_owned(),
             text: format!("# {title}\n\n[a](/project/a.rs:1)"),
