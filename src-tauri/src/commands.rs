@@ -173,6 +173,16 @@ pub async fn say(app: AppHandle, desktop: State<'_, Desktop>, talk: &str, text: 
 }
 
 #[tauri::command]
+pub async fn lab_topics(app: AppHandle, desktop: State<'_, Desktop>, talk: &str) -> Result<()> {
+    desktop.tutor(&app).await?.lab_topics(talk).await
+}
+
+#[tauri::command]
+pub async fn lab(app: AppHandle, desktop: State<'_, Desktop>, talk: &str, topic: &str, guess: &str) -> Result<()> {
+    desktop.tutor(&app).await?.lab(talk, topic, guess).await
+}
+
+#[tauri::command]
 pub async fn explain(
     app: AppHandle,
     desktop: State<'_, Desktop>,

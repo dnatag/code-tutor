@@ -681,6 +681,33 @@ impl Tutor {
         self.answer(id, prompt).await
     }
 
+    /// Asks for experiments about a lesson, for the learner to choose from.
+    pub async fn lab_topics(&self, id: &str) -> Result<()> {
+        {
+            let mut state = self.shared.state();
+            state.check_not_paused()?;
+            let asked = Message::new(Speaker::You, "Suggest some experiments for the lab");
+            state.begin(id, Message { note: Some(Note::LabTopics), ..asked })?;
+        }
+        self.answer(id, prompt::lab_topics()).await
+    }
+
+    /// Does an experiment in the chat of a lesson, one of the agent's or the learner's own. An empty guess means that
+    /// they skipped it.
+    pub async fn lab(&self, id: &str, topic: &str, guess: &str) -> Result<()> {
+        let (topic, guess) = (topic.trim(), Some(guess.trim()).filter(|guess| !guess.is_empty()));
+        if topic.is_empty() {
+            return Err(Error::EmptyMessage);
+        }
+        {
+            let mut state = self.shared.state();
+            state.check_not_paused()?;
+            let about = Some(Note::Lab(guess.map(str::to_owned)));
+            state.begin(id, Message { note: about, ..Message::new(Speaker::You, topic) })?;
+        }
+        self.answer(id, prompt::lab(topic, guess)).await
+    }
+
     /// Asks about some lines, while a lesson is open.
     ///
     /// The lines come with their text, because the file may have changed since the learner opened it.

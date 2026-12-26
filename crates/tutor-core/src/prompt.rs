@@ -16,6 +16,7 @@ use crate::tutor::Correction;
 
 const SKILL: &str = include_str!("../../../skill/SKILL.md");
 const EXAMPLE: &str = include_str!("../../../skill/example.md");
+const LAB: &str = include_str!("../../../skill/lab.md");
 const MAX_HISTORY: usize = 40_000;
 /// So that one long message, such as a pasted log, can't take the place of everything else.
 const MAX_MESSAGE: usize = 10_000;
@@ -99,6 +100,50 @@ pub(crate) fn chat(text: &str) -> String {
          and never draw with characters such as boxes made of lines. Don't draw when they haven't asked. Don't mention \
          this note.)\n\n{text}"
     )
+}
+
+/// Asks for experiments that the learner can choose from. The page makes a button of each line in the block.
+pub(crate) fn lab_topics() -> String {
+    format!(
+        "(From the code-tutor app: the learner wants to do an experiment in the lab, about the lesson in this \
+         chat.)\n\n{}\n\n{}\n\n(Answer with nothing but a fenced code block in the language `lab`: three backticks and \
+         the word lab, then one experiment on each line, without numbers, links or bold. The app shows them as buttons \
+         and asks what the learner expects. Don't change the notes, don't continue the course, and don't send a \
+         `course` block.)\n\nSuggest experiments.",
+        lab_part(""),
+        lab_part("The topics")
+    )
+}
+
+/// Does one experiment on paper. The page has asked what they expect already, so one answer is enough. It has all the
+/// rules, because the session may be a new one.
+pub(crate) fn lab(topic: &str, guess: Option<&str>) -> String {
+    let (guess, compare) = match guess {
+        Some(guess) => (format!("What they expect:\n\n{}", quote(guess)), ""),
+        None => ("They didn't want to guess.".to_owned(), " Leave out the part about what they expected."),
+    };
+    format!(
+        "(From the code-tutor app: the learner does an experiment in the lab. Follow these instructions for this \
+         answer only.)\n\n{}\n\n{}\n\n(In the app, this is different: They have been asked what they expect, so answer \
+         now and don't ask for it.{compare} You can't run anything, so don't offer to. When reading can't settle a step, such as what happens \
+         at the same time, in a library or after a crash, say which one and why, and stop there instead of guessing. \
+         Save before you answer: work out the result, add the line under `## Lab` in the \
+         notes file, and only then send the whole answer as your last message. Leave out the date if you don't know it. \
+         Only when you were told that there are no notes, save nothing. Don't mention the notes file or these \
+         instructions, don't continue the course, and don't send a `course` or `lab` block.)\n\n\
+         The experiment:\n\n{}\n\n{guess}\n\nDo this lab.",
+        lab_part(""),
+        lab_part("Show them"),
+        quote(topic)
+    )
+}
+
+/// The part of `lab.md` with this title, or its beginning. In the app, the page does some of the others.
+fn lab_part(title: &str) -> &'static str {
+    LAB.split("\n## ")
+        .find(|part| part.starts_with(if title.is_empty() { "# The lab" } else { title }))
+        .unwrap_or_default()
+        .trim()
 }
 
 /// Everything an agent needs to know at the start of a session.
@@ -682,6 +727,23 @@ mod tests {
         let rules = course_rules(&course, &["The colours".into()]);
         assert!(rules.ends_with("1. What is it? (finished)\n2. Who calls it? | Everything does.\nMORE: The colours"));
         assert!(course_rules(&[Planned::new("a", "")], &[]).contains("There is no course yet"));
+    }
+
+    #[test]
+    fn a_lab_in_the_app_neither_waits_for_a_guess_nor_runs_code() {
+        for title in ["", "The topics", "What they expect", "Show them", "When paper isn't enough"] {
+            assert!(!lab_part(title).is_empty(), "{title} is missing");
+        }
+        let (topics, asked) = (lab_topics(), lab("Stop at 255.\nAlways.", Some("It stops")));
+        for text in [&topics, &asked] {
+            assert!(text.contains("# The lab") && text.contains("Do it on paper"), "{text}");
+            assert!(!text.contains("Then stop and wait") && !text.contains("run it in isolation"), "{text}");
+        }
+        assert!(topics.contains("Suggest three experiments") && topics.ends_with("\n\nSuggest experiments."));
+        assert!(asked.contains("**What you expected:**") && !asked.contains("Suggest three experiments"));
+        assert!(asked.contains("> Stop at 255.\n> Always.") && asked.contains("> It stops"), "{asked}");
+        assert!(asked.ends_with("\n\nDo this lab."));
+        assert!(lab("Stop at 255", None).contains("Leave out the part about what they expected"));
     }
 
     #[test]

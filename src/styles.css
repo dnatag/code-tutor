@@ -268,6 +268,10 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 .tutor code { font: 0.85em var(--mono); font-variant-ligatures: none; }
 .tutor :not(pre) > code { padding: 1px 5px; border-radius: 4px; background: var(--raised); }
 .tutor pre { padding: 12px 16px; overflow: auto; border-radius: 10px; background: var(--ground); line-height: 1.6; }
+.tutor pre code.language-diff { display: block; width: max-content; min-width: 100%; }
+.language-diff span { display: block; }
+.language-diff .added { background: var(--added); }
+.language-diff .removed { background: var(--removed); }
 .tutor a { color: var(--go); text-underline-offset: 3px; }
 .tutor a:hover { background: var(--hover); }
 .tutor a.file { font: 500 0.8em var(--mono); text-decoration-style: dotted; text-underline-offset: 4px; }
@@ -297,7 +301,18 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 .composer:focus-within { border-color: var(--go); }
 .composer textarea { display: block; min-height: 46px; }
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-.ready-reply { border-radius: 17px; }
+:is(.ready-reply, #to-lab) { border-radius: 17px; }
+/* The lab */
+:is(#talk[hidden] ~ #experiment, #experiment:not([hidden]) ~ #say) { display: none; }
+#experiment { padding: 14px 18px; }
+#experiment .field + .field { margin-top: 12px; }
+#experiment .actions { flex-wrap: wrap; margin-top: 12px; }
+#lesson:has(#experiment:not([hidden])) #next { display: none; } /* The topics need the room. */
+.topics { display: grid; gap: 8px; margin: 14px 0; }
+.topics button { padding: 10px 14px; font: 15px/1.5 var(--sans); text-align: left; white-space: normal; }
+.topics .own { color: var(--soft); }
+.topics .done { border-color: var(--done); }
+.topics .done::before { content: "✓ "; color: var(--done); font-weight: 700; }
 #assistant { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
 .tools .send { flex: none; width: 40px; height: 40px; border-radius: 50%; }
 

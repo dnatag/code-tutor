@@ -108,6 +108,16 @@ describe("Chinese", () => {
     await $("#done-choosing").click();
   });
 
+  it("offers the lab", async () => {
+    await $("#to-lab").click();
+    await $("#talk .topics .own").click();
+    await expect($("#talk .topics .own")).toHaveText("我自己的“如果……会怎样”");
+    await expect($("#experiment .primary")).toHaveText("看看会发生什么");
+    expect(await english(...NAMES)).toEqual([]);
+    await browser.saveScreenshot("e2e/output/chinese-lab.png");
+    await $("#leave-lab").click();
+  });
+
   it("shows who answers", async () => {
     await $("#assistant").click();
     await expect($("#levels")).toHaveText(expect.stringContaining("思考时间"));

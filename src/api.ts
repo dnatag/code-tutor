@@ -87,6 +87,10 @@ export const api = {
   chooseLessons: (open: boolean) => invoke<void>("choose_lessons", { open }),
   rebuildCourse: () => invoke<void>("rebuild_course"),
   say: (talk: string, text: string) => invoke<void>("say", { talk, text }),
+  /** Asks for experiments to choose from, in the chat of a lesson. */
+  labTopics: (talk: string) => invoke<void>("lab_topics", { talk }),
+  /** Does one of them, or one of the learner's own. The guess can be empty. */
+  lab: (talk: string, topic: string, guess: string) => invoke<void>("lab", { talk, topic, guess }),
   explain: (lines: Lines, question: Question, lesson: string | null) =>
     invoke<Thread>("explain", { lines, question, lesson }),
   stop: (talk: string) => invoke<void>("stop", { talk }),

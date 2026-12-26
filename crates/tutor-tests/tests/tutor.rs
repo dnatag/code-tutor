@@ -10,8 +10,8 @@ mod library;
 use std::fs;
 
 use tutor_core::{
-    Aim, Angle, Doing, Error, FactCheck, Familiarity, Language, Lines, Profile, Progress, Question, Reading, Refusal,
-    Search, Since, Speaker, Tutor,
+    Aim, Angle, Doing, Error, FactCheck, Familiarity, Language, Lines, Note, Profile, Progress, Question, Reading,
+    Refusal, Search, Since, Speaker, Tutor,
 };
 
 use crate::app::App;
@@ -68,6 +68,36 @@ async fn a_new_session_gets_the_instructions_and_the_transcript() {
     {
         assert!(told.contains(part), "{part} is missing");
     }
+}
+
+#[tokio::test]
+async fn an_experiment_is_suggested_and_done_in_the_chat_of_the_lesson() {
+    let mut app = App::new("").await;
+    app.start().await;
+    app.settled().await;
+    let course = app.tutor.overview().course.len();
+    app.tutor.lab_topics("lesson").await.unwrap();
+    assert!(app.answer("lesson").await.starts_with("```lab\nWhat if"));
+    assert_eq!(app.tutor.conversation("lesson").messages[2].note, Some(Note::LabTopics));
+    assert!(matches!(app.tutor.lab("lesson", " ", "It stops").await, Err(Error::EmptyMessage)));
+
+    app.tutor.lab("lesson", " echo ", " It stops\nat 255 ").await.unwrap();
+    let told = app.answer("lesson").await;
+    for part in ["# The lab", "Show them", "> echo", "> It stops\n> at 255"] {
+        assert!(told.contains(part), "{part} is missing: {told}");
+    }
+    let asked = &app.tutor.conversation("lesson").messages[4];
+    assert_eq!((asked.text.as_str(), &asked.note), ("echo", &Some(Note::Lab(Some("It stops\nat 255".into())))));
+
+    app.tutor.lab("lesson", "What if it said why?", "").await.unwrap();
+    assert!(app.answer("lesson").await.contains("```diff\n"));
+    assert_eq!(app.tutor.overview().course.len(), course);
+
+    // A new session hears what was tried and what they expected.
+    app.restart().await;
+    assert_eq!(app.tutor.conversation("lesson").messages[6].note, Some(Note::Lab(None)));
+    let told = app.say("lesson", "echo").await;
+    assert!(told.contains("What they expected: It stops") && told.contains("They didn't guess"), "{told}");
 }
 
 #[tokio::test]

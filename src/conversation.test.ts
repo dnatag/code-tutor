@@ -85,3 +85,27 @@ test("news that comes while the page asks for the conversation isn't lost", asyn
   expect(page.querySelector(".working a")?.textContent).toBe("lib.rs");
   view.close();
 });
+
+test("a diff shows what was removed and added", () => {
+  const node = tutorSaid("```diff\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n same\n--- SQL\n+<b>\n\n```");
+  expect([...node.querySelectorAll("span")].map((line) => [line.className, line.textContent])).toEqual([
+    ["", "--- a/x\n"], ["", "+++ b/x\n"], ["", "@@ -1 +1 @@\n"], ["", " same\n"], ["removed", "--- SQL\n"], ["added", "+<b>\n"], ["", "\n"],
+  ]);
+});
+
+test("suggested experiments are buttons, beside one for the learner's own", () => {
+  const topics = (text: string) => [...tutorSaid(text).querySelectorAll<HTMLElement>(".topics [data-topic]")];
+  const all = topics("```lab\n1. What if `add` <img src=x> [stopped](a.rs:1)?\n\n- And this?\n```");
+  expect(all.map(({ dataset }) => dataset.topic)).toEqual(["What if `add` <img src=x> [stopped](a.rs:1)?", "And this?", ""]);
+  expect(all[0]!.innerHTML).toBe("What if <code>add</code>  stopped?");
+  expect(topics("```lab\nWhat if")).toHaveLength(2); // While the agent is still writing.
+});
+
+test("an experiment that was done is marked", async () => {
+  const you = { from: "you" as const, text: "What if?", note: { type: "lab" as const, about: null } };
+  const tutor = { from: "tutor" as const, text: "```lab\nWhat if?\nWhat else?\n```" };
+  vi.spyOn(api, "conversation").mockResolvedValue({ messages: [tutor, you], live: null, check: null, since: null });
+  const talk = document.createElement("div");
+  await new ConversationView("lab", talk).refresh();
+  expect([...talk.querySelectorAll(".topics .done")].map(({ textContent }) => textContent)).toEqual(["What if?"]);
+});

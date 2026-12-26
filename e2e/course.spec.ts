@@ -439,6 +439,38 @@ describe("a course", () => {
     await $("#talk a.file").click();
   });
 
+  it("does an experiment in the lab", async () => {
+    await $("#to-lab").click();
+    await expect($$("#talk .topics button")).toBeElementsArrayOfSize(3);
+    await $("#talk .topics").$("button*=too large").click();
+    await expect($("#say")).not.toBeDisplayed();
+    await expect($("#lab-topic")).toHaveValue(expect.stringContaining("What if `add` said"));
+    await $("#lab-guess").setValue("It starts again at 0");
+    await browser.saveScreenshot("e2e/output/lab-form.png");
+    await lookAt("lab-form");
+    await $("#experiment .primary").click();
+    await expect($("#experiment")).not.toBeDisplayed();
+    await expect($("#say")).toBeDisplayed();
+    await expect($("#talk .language-diff .removed")).toHaveText(expect.stringContaining("a + b"));
+    await expect($$("#talk .topics .done")).toBeElementsArrayOfSize(1);
+    await expect($("#talk")).toHaveText(expect.stringContaining("My guess: It starts again at 0"));
+    await browser.saveScreenshot("e2e/output/lab.png");
+    await browser.execute(() => document.querySelector("#talk .topics")!.scrollIntoView());
+    await lookAt("lab");
+    await $("#talk .topics .own").click();
+    await expect($("#lab-topic")).toHaveValue("");
+    await expect($("#lab-guess")).toHaveValue("");
+    // The form doesn't cover the list of lessons, and doesn't follow to another lesson.
+    await $("#place").click();
+    await expect($("#experiment")).not.toBeDisplayed();
+    await $("#lessons li:nth-child(2) button").click();
+    await expect($("#say")).toBeDisplayed();
+    await expect($("#experiment")).not.toBeDisplayed();
+    await $("#place").click();
+    await $("#lessons li:first-child button").click();
+    await expect($("#talk h1")).toHaveText("What does add do?");
+  });
+
   it("writes the lesson again", async () => {
     await $("#rebuild").click();
     await expect($("#rebuild-lesson b")).toHaveText("Lesson 1: What does add do?");

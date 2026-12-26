@@ -111,6 +111,10 @@ Code goes on changing after a lesson was written. When you open a lesson or come
 
 The round arrow at the top writes the open lesson, or the whole course, again from the code as it is now. The old version goes only when the new one is complete. Your questions about the code stay, unless you start the whole course again.
 
+### Try it in the lab
+
+After a lesson, as after a physics class, you can experiment. Click **Lab**, and the tutor suggests two or three changes to the code of the lesson, such as “What if this returned an error instead of stopping?”. They are of different kinds: a case to predict, the order of the steps, how one part works inside, or another design. Pick any of them, or add your own, and say what you expect to happen. The tutor then shows the change as a diff, follows one case through the code before and after, and says where you were right and what you didn’t think of. What to remember goes into your course notes. The lab is on paper: the tutor reads the code instead of running it, and changes nothing in your project. When reading can’t settle something, such as what is left after a crash, it says so. Its answers are not checked, like the others in the chat.
+
 ### Ask about the code
 
 Lessons give the ideas and leave the details to you. Select lines in the code and click **Explain** to ask about them. Type a question, or choose **Summarize**, **Line by line** or **Diagram**. The answer appears under the lines and moves with them when the file changes. If the lines themselves have changed, it says so. The lessons written after that know what you asked. In a diagram, click a box or a step to go to its line. In the chat, ask for a diagram in your own words.

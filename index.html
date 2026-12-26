@@ -108,11 +108,20 @@
       <div id="talk" class="talk"></div>
       <p id="look-over" hidden><span data-t="courseReady"></span> <button type="button" data-t="lookItOver"></button></p>
       <button id="next" type="button" hidden></button>
+      <form id="experiment" class="composer" hidden>
+        <label class="field"><span data-t="labChange"></span><textarea id="lab-topic" rows="2" required data-t-placeholder="labExample"></textarea></label>
+        <label class="field"><span data-t="labGuess"></span><textarea id="lab-guess" rows="2" data-t-placeholder="labHint"></textarea></label>
+        <div class="actions">
+          <button id="leave-lab" type="button" data-t="cancel"></button>
+          <button class="primary" type="submit" data-t="labStart"></button>
+        </div>
+      </form>
       <form id="say" class="composer">
         <textarea id="reply" rows="2" data-t-label="yourReply" data-t-placeholder="replyExample"></textarea>
         <div class="tools">
           <button class="ready-reply" type="button" data-t="lost"></button>
           <button class="ready-reply" type="button" data-t="workItOut"></button>
+          <button id="to-lab" class="course-only" type="button" data-t="lab"></button>
           <button id="assistant" class="quiet" type="button" data-t-title="chooseAssistant" aria-haspopup="dialog"></button>
           <button class="send" type="submit" data-t-label="send">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 19V5" /></svg>

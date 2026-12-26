@@ -92,7 +92,7 @@ export class ConversationView {
     const place = view.scrollTop;
     const atEnd = toEnd || view.scrollHeight - view.scrollTop - view.clientHeight < 60;
     const nodes: HTMLElement[] = now.messages.map(({ from, text, note }) => {
-      const said = note ? noteText(note) : "";
+      const said = note ? noteText(note, text) : "";
       // A question that was asked with a button has the same words in English.
       if (from === "you") return make("div", "you", said || text);
       const node = tutorSaid(text);
@@ -103,7 +103,15 @@ export class ConversationView {
       }
       return node;
     });
-    if (now.live?.text) nodes.push(tutorSaid(now.live.text));
+    if (now.live?.text) {
+      const node = tutorSaid(now.live.text);
+      for (const topic of node.querySelectorAll<HTMLButtonElement>("[data-topic]")) topic.disabled = true; // It may be half a sentence.
+      nodes.push(node);
+    }
+    const tried = new Set(now.messages.filter(({ note }) => note?.type === "lab").map(({ text }) => text));
+    for (const topic of nodes.flatMap((node) => [...node.querySelectorAll<HTMLElement>("[data-topic]")])) {
+      topic.classList.toggle("done", tried.has(topic.dataset.topic!));
+    }
     this.wait(now.live);
     const lesson = this.why && nodes.find((node) => node.classList.contains("tutor"));
     if (lesson) {
@@ -154,6 +162,8 @@ export function tutorSaid(text: string) {
   for (const link of node.querySelectorAll("a")) {
     link.classList.toggle("file", placeOf(link.getAttribute("href") ?? "") !== null);
   }
+  for (const code of node.querySelectorAll("code.language-diff")) code.replaceChildren(...diffLines(code.textContent));
+  for (const code of node.querySelectorAll("code.language-lab")) code.parentElement!.replaceWith(topicsOf(code.textContent));
   for (const code of node.querySelectorAll("code.language-diagram")) {
     const source = code.textContent.trim();
     // From Rust, which has checked it. While the agent is still writing it, there is nothing in it.
@@ -162,6 +172,37 @@ export function tutorSaid(text: string) {
     else if (!source) code.parentElement!.replaceWith(make("p", "drawing", t.drawing));
   }
   return node;
+}
+
+/** A button for each experiment that the agent suggests, and one for the learner's own. `lab.ts` opens them. */
+function topicsOf(lines: string) {
+  const list = make("div", "topics");
+  for (const line of lines.split("\n")) {
+    const topic = line.trim().replace(/^([-*]|\d+[.)])\s+/, "");
+    if (!topic) continue;
+    const button = make("button");
+    button.type = "button";
+    button.dataset.topic = topic;
+    button.innerHTML = DOMPurify.sanitize(marked.parseInline(topic, { async: false }), { ALLOWED_TAGS: ["code", "em", "strong"], ALLOWED_ATTR: [] });
+    list.append(button);
+  }
+  const own = make("button", "own", t.labOwn);
+  own.type = "button";
+  own.lang = language;
+  own.dataset.topic = "";
+  list.append(own);
+  return list;
+}
+
+/** The lines of a diff, the removed and added ones in their colours. */
+function diffLines(diff: string) {
+  const lines = diff.replace(/\n$/, "").split("\n");
+  return lines.map((line, at) => {
+    // The two lines with file names begin with the same marks. A removed line can do that too, but never above an added one like it.
+    const names = (line.startsWith("--- ") && lines[at + 1]?.startsWith("+++ ")) || (line.startsWith("+++ ") && lines[at - 1]?.startsWith("--- "));
+    const kind = names ? "" : line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : "";
+    return make("span", kind, `${line}\n`);
+  });
 }
 
 /** Keeps every conversation on the page up to date, and says when the list of lessons changed. */
