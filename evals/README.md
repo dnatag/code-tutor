@@ -23,7 +23,7 @@ cargo run -p tutor-evals -- compare evals/baseline/claude-lab target/evals/my-la
 
 Counted are the kinds of experiments, their length and code names, the diffs, the links, the length of the answers, and whether the results reached the course notes. The judge finds poor suggestions (not of the kind they say, no change to the code, a result that the lesson or the suggestion tells, unclear, or not to be settled by reading) and wrong statements, each confirmed in a second session. It doesn't say whether an experiment is interesting, so read the suggestions yourself.
 
-`test-lab-judge` puts poor suggestions and wrong sentences into recorded labs. After changing that judge, raise `VERSION` in `lab.rs` and run `lab evals/baseline/claude-lab` to grade the baseline again.
+`test-lab-judge` puts poor suggestions and wrong sentences into recorded labs. After changing that judge, raise `VERSION` in `lab.rs` and run `lab evals/baseline/claude-lab --times 2` to grade the baseline again.
 
 ## What is taught
 
