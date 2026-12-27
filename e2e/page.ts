@@ -10,6 +10,10 @@ export async function reload() {
   await expect($("html[data-old]")).not.toExist();
 }
 
+/** What the system shows as the name of the window, which no screenshot of the page has. */
+export const windowTitle = () =>
+  browser.execute(() => (window as any).__TAURI_INTERNALS__.invoke("plugin:window|title", { label: "main" }) as Promise<string>);
+
 /** Saves the page in light colours and in the smallest window. A person looks at these; no test compares them. */
 export async function lookAt(name: string) {
   // The build turns light-dark() into these two variables, and only the system's own setting changes them.

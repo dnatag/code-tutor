@@ -1,11 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, $$, browser, expect } from "@wdio/globals";
-import { diagramFits, lookAt, reload } from "./page";
+import { diagramFits, lookAt, reload, windowTitle } from "./page";
 
 describe("a course", () => {
   it("asks what the learner knows and starts lesson 1", async () => {
     await expect($("#welcome h1")).toHaveText("Learn shop");
+    await browser.waitUntil(async () => (await windowTitle()) === "shop · Know-Why");
     const heights = await browser.execute(() => [innerHeight, document.body.clientHeight]);
     expect(heights[0]).toBe(heights[1]); // The page fills the window.
     // Only macOS keeps an agent from changing the project, so the others must say so before it starts.

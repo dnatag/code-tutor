@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { $, $$, browser, expect } from "@wdio/globals";
-import { diagramFits, lookAt, reload } from "./page";
+import { diagramFits, lookAt, reload, windowTitle } from "./page";
 
 // Runs last, without a project on the command line. The course on `shop` is there already, in English.
 
@@ -36,6 +36,7 @@ describe("Chinese", () => {
     await choose("#home-language", "zh-Hans");
     await expect($("#home-title")).toHaveText("你的课程");
     await expect($("html")).toHaveAttribute("lang", "zh-Hans");
+    await browser.waitUntil(async () => (await windowTitle()) === "所以然");
     const root = await $$("#course-list small").map((folder) => folder.getText());
     const lessons = await $$("#latest-lessons li").map((lesson) => lesson.getText());
     const why = await $("#latest-why").getText();

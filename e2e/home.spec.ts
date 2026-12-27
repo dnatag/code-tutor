@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
-import { lookAt, reload } from "./page";
+import { lookAt, reload, windowTitle } from "./page";
 
 // Runs after course.spec.ts, without a project on the command line.
 const agents = (text: string) => {
@@ -77,5 +77,6 @@ describe("the home page", () => {
     await $("#to-courses").click();
     await expect($("#course-list .open")).toHaveText("shop");
     await expect($("#rail")).not.toBeDisplayed();
+    await browser.waitUntil(async () => (await windowTitle()) === "Know-Why");
   });
 });
