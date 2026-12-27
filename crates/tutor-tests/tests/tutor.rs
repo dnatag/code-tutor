@@ -680,12 +680,14 @@ async fn the_notes_stay_when_the_new_course_cannot_be_saved() {
     let notes = app.path("notes/shop.md");
     let text = format!("{}They know what add does.\n", fs::read_to_string(&notes).unwrap());
     fs::write(&notes, &text).unwrap();
+    app.write("hold", ""); // Otherwise the correction can be over before anybody looks.
     app.tutor.rebuild_course().await.unwrap();
     let drawing = |tutor: &Tutor| tutor.conversation("lesson").live.is_some_and(|live| live.doing == Doing::Redrawing);
     app.until("the end of the new lesson", drawing).await;
     let state = app.state_folder();
     let allow = |mode| fs::set_permissions(&state, fs::Permissions::from_mode(mode)).unwrap();
     allow(0o500);
+    fs::remove_file(app.path("shop/hold")).unwrap();
     app.answer("lesson").await;
     app.settled().await;
     allow(0o700);

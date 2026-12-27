@@ -2,7 +2,7 @@
 //!
 //! - `Teach me this project.` answers with a short lesson that has a diagram of the whole and links to `src/lib.rs`.
 //! - `Teach me this change.` answers with a lesson about a change to `src/lib.rs`, with a diagram.
-//! - `Send the corrected diagrams.` answers with that diagram.
+//! - `Send the corrected diagrams.` answers with that diagram, but not while the project has a file `hold`.
 //! - `Check this lesson.` finds nothing wrong.
 //! - `Judge these corrections.` accepts the first and the third.
 //! - `Plan the rest of the course.` adds a second lesson.
@@ -318,7 +318,12 @@ fn main() -> io::Result<()> {
                         say(session, &format!("{CHANGE}{diagram}{CHANGE_END}"))?;
                     }
                     "Send the corrected diagrams." if has("--hopeless-diagram") => say(session, BAD_DIAGRAM)?,
-                    "Send the corrected diagrams." => say(session, DIAGRAM)?,
+                    "Send the corrected diagrams." => {
+                        while std::fs::exists(std::path::Path::new(&folder).join("hold"))? {
+                            std::thread::sleep(std::time::Duration::from_millis(10));
+                        }
+                        say(session, DIAGRAM)?;
+                    }
                     "Teach me this project." if chinese => say(session, CHINESE_LESSON)?,
                     "Teach me this project." => {
                         say(session, "Let me look at the code.")?;
