@@ -32,7 +32,6 @@ pub enum Question {
     Summary,
     LineByLine,
     Diagram,
-    /// In their own words.
     Own(String),
 }
 

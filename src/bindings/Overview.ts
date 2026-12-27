@@ -10,14 +10,7 @@ import type { Profile } from "./Profile";
 import type { Search } from "./Search";
 import type { Thread } from "./Thread";
 
-/**
- * What the page needs to show a project.
- */
-export type Overview = { name: string, 
-/**
- * The language that the course is written in.
- */
-language: Language, 
+export type Overview = { name: string, language: Language, 
 /**
  * The project's folder, with forward slashes, as in links.
  */

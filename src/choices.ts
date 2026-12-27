@@ -12,7 +12,6 @@ type Filter = Angle | Refusal | null;
 let shown: Shown = { course: [], offers: [], ideas: [], profile: { skills: [], about: "" }, search: { state: "idle" }, planning: false };
 let open: string | null = null;
 let filter: Filter = null;
-/** The lessons whose code has changed. */
 let outdated: string[] = [];
 /** The question that was sent, until its answer is here. */
 let asked = "";
@@ -193,7 +192,6 @@ export function connectChoices(reload: () => Promise<void>) {
   $("more-lessons").onclick = () => void find("");
 }
 
-/** Says which lessons may be out of date. */
 export function showOutdated(lessons: string[]) {
   outdated = lessons;
   for (const old of document.querySelectorAll("#lessons .outdated")) old.remove();
@@ -203,7 +201,6 @@ export function showOutdated(lessons: string[]) {
 }
 const outdatedNote = () => make("p", "outdated", t.codeChanged);
 
-/** Draws the page again, with the lesson that is open. */
 export function drawChoices(overview: Shown, lesson: string | null, show: (id: string) => void) {
   shown = overview;
   open = lesson;

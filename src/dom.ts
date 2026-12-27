@@ -10,7 +10,6 @@ export function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = 
 }
 
 let problemTimer = 0;
-/** Shows what went wrong for a few seconds. */
 export function report(error: unknown) {
   const problem = $("problem");
   problem.textContent = explain(error);

@@ -10,7 +10,6 @@ use ts_rs::TS;
 
 use crate::Project;
 
-/// A language or framework that the project uses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct Technology {

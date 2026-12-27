@@ -49,7 +49,6 @@ export async function changeLanguage(chosen: Language) {
   location.reload();
 }
 
-/** Lets a button open what the app knows about the learner, to change it. */
 export function connectLearner(
   button: HTMLElement,
   load: () => Promise<About>,

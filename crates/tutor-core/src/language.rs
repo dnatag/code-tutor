@@ -87,7 +87,6 @@ impl Language {
         serde_json::from_value(tag.trim().into()).ok()
     }
 
-    /// Saves it as the learner's choice.
     pub async fn write(self, state: &Path) -> Result<()> {
         let tag = serde_json::to_value(self).expect("a language is saved as its tag");
         let action = Action::SaveLanguage;

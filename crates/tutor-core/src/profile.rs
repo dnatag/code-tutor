@@ -18,7 +18,6 @@ const MAX_CHARACTERS: usize = 10_000;
 pub(crate) const UNKNOWN: &str =
     "They haven't said what they know. Don't ask, and don't assume a language: compare with everyday things.";
 
-/// How well the learner knows something.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
@@ -41,7 +40,6 @@ impl Level {
     }
 }
 
-/// A language, a tool or an idea.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Skill {
@@ -58,7 +56,6 @@ pub struct Profile {
     pub about: String,
 }
 
-/// How the learner stands to one project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]

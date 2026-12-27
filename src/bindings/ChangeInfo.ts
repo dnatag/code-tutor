@@ -3,9 +3,6 @@ import type { FileInChange } from "./FileInChange";
 import type { LeftOut } from "./LeftOut";
 import type { Source } from "./Source";
 
-/**
- * The change that is open, for the page.
- */
 export type ChangeInfo = { id: string, 
 /**
  * The folder to go back to.

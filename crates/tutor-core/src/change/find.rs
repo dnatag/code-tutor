@@ -20,7 +20,6 @@ const MAX_BRANCHES: usize = 100;
 /// How many copies of Git run at the same time.
 const AT_ONCE: usize = 8;
 
-/// Where a change is.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "lowercase")]
 #[ts(export)]
@@ -31,7 +30,6 @@ pub enum Source {
     Branch { name: String },
 }
 
-/// Work that can be taught.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct FoundChange {
@@ -49,7 +47,6 @@ pub struct FoundChange {
     pub here: bool,
 }
 
-/// The starting point of a change.
 pub(super) struct Start {
     /// The branch it is compared with. None when only uncommitted work counts.
     pub base: Option<String>,
@@ -156,7 +153,6 @@ impl Repository {
         count.parse().map_err(|_| Error::Git(format!("it counted {count:?} commits")))
     }
 
-    /// The branches a change can be compared with.
     pub async fn branches(&self) -> Result<Vec<String>> {
         let format = ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"];
         let all = self.git.run(&format).await?;

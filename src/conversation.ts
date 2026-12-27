@@ -39,7 +39,6 @@ export class ConversationView {
     return this.now.live !== null;
   }
 
-  /** Stops following the conversation. */
   close() {
     this.refreshes++;
     shown.delete(this.id);
@@ -194,7 +193,6 @@ function topicsOf(lines: string) {
   return list;
 }
 
-/** The lines of a diff, the removed and added ones in their colours. */
 function diffLines(diff: string) {
   const lines = diff.replace(/\n$/, "").split("\n");
   return lines.map((line, at) => {

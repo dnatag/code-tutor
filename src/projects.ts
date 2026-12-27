@@ -52,7 +52,6 @@ export function placeIn({ lessons, reading }: Course): number {
   return reading ?? lessons.findIndex(({ done }) => !done);
 }
 
-/** Where the learner is, in a few words. */
 export function stateOf(course: Course): string {
   const { lessons, missing } = course;
   if (missing) return t.folderMissing;

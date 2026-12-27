@@ -11,7 +11,6 @@ use crate::course::{Offer, Planned, Refusal};
 use crate::store::Talk;
 use crate::{Error, Message, Result, Speaker, prompt};
 
-/// Whether the agent is looking for more lessons.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "state", content = "problem", rename_all = "lowercase")]
 #[ts(export)]
@@ -49,7 +48,6 @@ impl State {
         Ok(())
     }
 
-    /// Puts an offer at the end of the course.
     fn add(&mut self, id: &str) -> Result<()> {
         let at = self.saved.offers.iter().position(|offer| offer.id == id).ok_or(Error::NoLesson)?;
         self.choices += 1;
@@ -96,7 +94,6 @@ impl Tutor {
         self.shared.save().await
     }
 
-    /// Takes a lesson that the learner hasn't opened off the course.
     pub async fn refuse_lesson(&self, id: &str, refusal: Refusal) -> Result<()> {
         {
             let mut state = self.shared.state();

@@ -9,7 +9,6 @@ use crate::language::Language;
 use crate::store::{Saved, Talk};
 use crate::{Error, Message, Result, Speaker, prompt};
 
-/// What a rebuild replaces.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Replaced {
     /// The lesson being written. When it is complete, the rest of this isn't needed any more.

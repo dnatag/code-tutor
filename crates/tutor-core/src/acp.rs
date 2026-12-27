@@ -30,7 +30,6 @@ const CALL_LIMIT: Duration = Duration::from_secs(90);
 const STOP_LIMIT: Duration = Duration::from_secs(3);
 const CRASH_LIMIT: Duration = Duration::from_millis(500);
 
-/// Something the agent did during a turn.
 pub(crate) enum Progress {
     Text {
         message: Option<String>,
@@ -48,7 +47,6 @@ pub(crate) enum Progress {
 /// Called with the session it happened in. It runs between messages, so it must be quick.
 pub(crate) type OnProgress = Arc<dyn Fn(&str, Progress) + Send + Sync>;
 
-/// Where an agent works.
 pub(crate) struct Workplace<'a> {
     pub root: &'a Path,
     /// The only folder it may write. None when it has nothing to write.

@@ -71,12 +71,10 @@ pub struct Idea {
     pub why: String,
 }
 
-/// Why the learner took a lesson off the course.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum Refusal {
-    /// They don't want it.
     Skipped,
     /// They know it already, so other lessons can build on it.
     Known,
@@ -119,7 +117,6 @@ pub(crate) struct Planned {
     pub prepared: bool,
 }
 
-/// How far a lesson is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
@@ -129,7 +126,6 @@ pub enum Progress {
     Writing,
     /// Written, and not opened yet.
     Ready,
-    /// The learner has opened it.
     Started,
     Done,
 }
@@ -448,7 +444,6 @@ fn offered(line: &str) -> Option<&str> {
     after_word(line, &OFFERED)
 }
 
-/// The rest of a line that begins with one of these words.
 fn after_word<'a>(line: &'a str, words: &[&str]) -> Option<&'a str> {
     words.iter().find_map(|word| {
         // Agents that write Chinese may use its wide colon.

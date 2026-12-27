@@ -12,7 +12,6 @@ use crate::project::{MAX_BYTES, Project};
 const MAX_FOUND: usize = 100;
 const MAX_TEXT: usize = 160;
 
-/// A line that defines a name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct Definition {

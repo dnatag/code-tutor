@@ -17,9 +17,8 @@ const define = $<HTMLButtonElement>("define");
 const hop = $<HTMLButtonElement>("hop");
 const visited: { path: string; start: number; end: number; line: number }[] = [];
 let threads: Thread[] = [];
-/** The questions under the file that is open. */
 let questions: ConversationView[] = [];
-/** Where they are, for the map. */
+/** Where the questions are, for the map. */
 let asked: { start: number; end: number; text: string; holder: HTMLElement }[] = [];
 let current: SourceFile | null = null;
 /** The marked rows, counted from 1. They are the lines of the file, unless it has removed lines between them. */
@@ -318,7 +317,6 @@ function showThread({ id, lines }: Thread) {
   return holder;
 }
 
-/** Opens the question box under the marked lines. */
 function askAbout() {
   if (!current || !selected) return;
   const { start, end } = selected;

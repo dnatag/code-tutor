@@ -37,7 +37,6 @@ pub struct Judge {
     search_path: String,
 }
 
-/// What was measured in one record.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Grades {
     /// Who judged, and how. Only grades from the same judge can be compared.

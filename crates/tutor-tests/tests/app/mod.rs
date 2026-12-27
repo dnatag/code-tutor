@@ -73,12 +73,10 @@ impl App {
         self.reopen().await;
     }
 
-    /// Opens the project again after it was closed.
     pub async fn reopen(&mut self) {
         (self.tutor, self.events) = open(&self.folder, self.options).await;
     }
 
-    /// Opens another folder beside the project.
     pub async fn reopen_at(&mut self, folder: &str) {
         let project = Project::open(&self.path(folder)).unwrap();
         (self.tutor, self.events) =
@@ -109,7 +107,6 @@ impl App {
         timeout(Duration::from_secs(20), waiting).await.unwrap_or_else(|_| panic!("waited too long for {what}"));
     }
 
-    /// Waits for the answer in a conversation and returns it.
     pub async fn answer(&mut self, talk: &str) -> String {
         self.until("an answer", |tutor| tutor.conversation(talk).live.is_none()).await;
         let last = self.tutor.conversation(talk).messages.pop().unwrap();

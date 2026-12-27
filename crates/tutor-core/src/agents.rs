@@ -9,7 +9,6 @@ use serde::Deserialize;
 
 use crate::{Error, Result};
 
-/// An agent that speaks the Agent Client Protocol, and how to start it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentKind {
     pub id: String,
@@ -93,13 +92,10 @@ pub struct AgentConfig {
     pub frontier: Frontier,
     default: Option<String>,
     hide: Vec<String>,
-    /// Changes to built-in agents.
     changed: Vec<Entry>,
-    /// Agents that aren't built in.
     added: Vec<AgentKind>,
 }
 
-/// The file as it is written.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ConfigFile {
@@ -122,7 +118,6 @@ struct Entry {
 }
 
 impl AgentConfig {
-    /// Reads the file, if there is one.
     pub async fn read(file: &Path) -> Result<Self> {
         let text = match tokio::fs::read_to_string(file).await {
             Ok(text) => text,

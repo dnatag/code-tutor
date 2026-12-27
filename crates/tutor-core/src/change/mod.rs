@@ -31,7 +31,6 @@ const RECORD: &str = "change.json";
 /// How long finding the smallest difference between two versions of a file may take. After that it may be larger.
 const DIFF_LIMIT: Duration = Duration::from_secs(2);
 
-/// What happened to a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
@@ -41,11 +40,9 @@ pub enum FileChange {
     Removed,
 }
 
-/// A file in a frozen change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ChangedFile {
     pub path: String,
-    /// Its earlier path, when it was moved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved_from: Option<String>,
     pub change: FileChange,
@@ -73,7 +70,6 @@ phrases! {
     }
 }
 
-/// A file that isn't in the copy.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LeftOut {
@@ -106,7 +102,6 @@ pub(crate) struct Change {
     pub left_out: Vec<LeftOut>,
 }
 
-/// A lesson about a change, for the list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct ChangeLesson {
@@ -118,7 +113,6 @@ pub struct ChangeLesson {
     pub taken_at: u64,
 }
 
-/// What the learner can choose from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct ChangeList {
@@ -292,7 +286,6 @@ impl Changes {
         finished.map(|()| id)
     }
 
-    /// Opens a frozen change as a project, with the store for its lesson.
     pub async fn open(&self, id: &str) -> Result<(Project, Store)> {
         let folder = self.folder_of(id)?;
         let change = read_record(&folder).await?;
@@ -341,7 +334,6 @@ impl Changes {
         Ok(())
     }
 
-    /// Deletes a lesson about a change with its copy.
     pub async fn delete(&self, id: &str) -> Result<()> {
         tokio::fs::remove_dir_all(self.folder_of(id)?).await.map_err(Error::io(Action::DeleteChange))
     }
@@ -405,7 +397,6 @@ async fn read_record(folder: &Path) -> Result<Change> {
     serde_json::from_slice(&bytes).map_err(broken)
 }
 
-/// What the learner is told about a file in the change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct FileInChange {
@@ -415,11 +406,9 @@ pub struct FileInChange {
     pub added_lines: usize,
     pub removed_lines: usize,
     pub set_aside: Option<Reason>,
-    /// Whether the lesson links to it.
     pub in_lesson: bool,
 }
 
-/// The change that is open, for the page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct ChangeInfo {

@@ -33,7 +33,6 @@ pub struct Correction {
     pub applied: bool,
 }
 
-/// How far the check of a lesson is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type", rename_all = "lowercase")]
 #[ts(export)]
