@@ -33,8 +33,20 @@ export function comparisonIn(messages: Messages) {
   if (at < 0) return null;
   const request = messages.findLastIndex((message, index) => index < at && isRequest(message));
   const from = messages.findLastIndex((message, index) => index < at && message.from === "you");
-  const said = messages.slice(request, at).filter((message) => message.from === "you" && message.text);
-  return { request, from, at, text: messages[at]!.text.trim(), asked: said.map(({ text }) => text).join("\n\n") };
+  const next = messages.findIndex((message, index) => index > at && isRequest(message));
+  const said = (start: number, end?: number) =>
+    messages.slice(start, end).flatMap(({ from, text }) => (from === "you" && text ? [text] : [])).join("\n\n");
+  return {
+    request,
+    from,
+    at,
+    text: messages[at]!.text.trim(),
+    asked: said(request, at),
+    // An answer in a few words may have changed B too.
+    later: said(at + 1, next < 0 ? undefined : next),
+    /** Whether something newer brought no comparison, so that they may take the buttons for its own. */
+    isOlder: next >= 0 || messages.slice(at + 1).some(({ from, note }) => from === "tutor" && note),
+  };
 }
 
 /** Code in a fence that it can't close. */
@@ -60,6 +72,7 @@ export class AnotherWay {
   private readonly wish = make("textarea");
   private readonly compare = make("button", "primary", t.anotherWayCompare);
   private readonly ways = make("div", "ways");
+  private readonly older = make("p", "older", t.anotherWayOlder);
   private readonly keep = button(t.anotherWayKeep, () => this.choose("a"));
   private readonly change = button(t.anotherWayChange, () => this.choose("b"));
   private readonly hand = make("div", "hand");
@@ -120,7 +133,7 @@ export class AnotherWay {
     this.prompt.tabIndex = 0;
     this.read.append(make("summary", "", t.anotherWayRead), this.prompt);
     this.hand.append(this.reason, this.copy, this.read);
-    this.node.append(this.start, this.form, this.ways, this.hand);
+    this.node.append(this.start, this.form, this.older, this.ways, this.hand);
     this.draw();
   }
 
@@ -148,18 +161,17 @@ export class AnotherWay {
 
   /** Folds what came before the comparison, its diff, and all of it once they keep the code as it is. */
   private fold(nodes: HTMLElement[]) {
-    const { messages, comparison, answering } = this;
-    const newest = messages.findLastIndex(isRequest);
-    // Until something has come, they can go on reading what is there.
-    const hasCome = newest >= 0 && nodes.slice(newest + 1).some((node) => node.classList.contains("tutor"));
-    const isNewer = hasCome && (!comparison || (answering && newest > comparison.at));
-    const from = isNewer ? newest : (comparison?.from ?? -1);
+    const { comparison } = this;
+    const first = this.messages.findIndex(isRequest);
     this.compared = null;
-    if (from < 0) return;
-    this.wrap("before", messages.findIndex(isRequest) === from ? t.anotherWayBefore : t.anotherWayEarlier, nodes.slice(0, from));
-    const diffs = nodes.slice(from).flatMap((node) => [...node.querySelectorAll<HTMLElement>("pre:has(> code.language-diff)")]);
+    if (first < 0) return;
+    const diffs = nodes.slice(first).flatMap((node) => [...node.querySelectorAll<HTMLElement>("pre:has(> code.language-diff)")]);
     diffs.forEach((diff, index) => this.wrap(`diff ${index}`, t.anotherWayDiff, [diff]));
-    if (comparison && !isNewer) this.compared = this.wrap("compared", t.anotherWayKept, nodes.slice(from, comparison.at + 1));
+    // Until the comparison is complete, they can go on reading what is there.
+    if (!comparison) return;
+    const { from, at } = comparison;
+    this.wrap("before", first === from ? t.anotherWayBefore : t.anotherWayEarlier, nodes.slice(0, from));
+    this.compared = this.wrap("compared", t.anotherWayKept, nodes.slice(from, at + 1));
   }
 
   private wrap(name: string, title: string, nodes: HTMLElement[]) {
@@ -231,13 +243,14 @@ export class AnotherWay {
     this.reply.hidden = asking;
     this.compare.disabled = !this.wish.value.trim();
     this.ways.hidden = asking || answering || !comparison || !compared?.open;
+    this.older.hidden = this.ways.hidden || !comparison?.isOlder;
     this.keep.setAttribute("aria-pressed", String(kept));
     this.change.setAttribute("aria-pressed", String(memory.chosen === "b"));
     this.hand.hidden = asking || answering || !comparison || memory.chosen !== "b";
     this.node.hidden = [this.start, this.form, this.ways, this.hand].every((part) => part.hidden);
     if (!comparison) return;
-    const { text, asked } = comparison;
-    const prompt = t.anotherWayPrompt({ place: this.place, quote: fenced(this.quote), asked, reason: memory.reason.trim(), comparison: text });
+    const { text, asked, later } = comparison;
+    const prompt = t.anotherWayPrompt({ place: this.place, quote: fenced(this.quote), asked, later, reason: memory.reason.trim(), comparison: text });
     if (prompt === this.prompt.textContent) return;
     this.prompt.textContent = prompt;
     this.copy.textContent = t.anotherWayCopy; // What they copied is out of date.

@@ -490,6 +490,16 @@ describe("a course", () => {
     writeFileSync(file, old);
     await comeBack();
     await expect($("#rows")).not.toHaveText(expect.stringContaining("// New"));
+
+    // Another request that they stop leaves this comparison, and the page says which one the buttons are about.
+    await box.$("button=Try a different one").click();
+    await box.$(".wish textarea").setValue("wait");
+    await box.$("button=Compare").click();
+    await box.$(".working button").click();
+    await expect(box.$(".older")).toBeDisplayed();
+    await expect(box.$("button=Choose B")).toHaveAttribute("aria-pressed", "true");
+    await browser.saveScreenshot("e2e/output/another-way-older.png");
+    await lookAt("another-way-older");
     await box.$("button=Remove").click();
     await expect($$(".thread")).toBeElementsArrayOfSize(before);
     await $("#talk a.file").click();

@@ -44,6 +44,7 @@ function box(place = "src/lib.rs, Lines 2–3", quote = "a + b\n}") {
     wish: way.node.querySelector<HTMLTextAreaElement>(".wish textarea")!,
     reason: way.node.querySelector<HTMLTextAreaElement>(".reason")!,
     prompt: way.node.querySelector("pre")!,
+    older: way.node.querySelector<HTMLElement>(".older")!,
     folded: () => [...talk.querySelectorAll("details")].filter((one) => !one.open).map((one) => one.firstChild!.textContent),
   };
 }
@@ -57,9 +58,9 @@ test("finds the newest whole comparison, and nothing in other questions", () => 
   expect(comparisonIn([you("Why?"), tutor(diff)])).toBeNull();
   expect(comparisonIn([asked, tutor("It does that already.")])).toBeNull();
   expect(comparisonIn([asked, { ...tutor(diff), note: { type: "stopped" } }])).toBeNull();
-  expect(comparisonIn([asked, tutor(diff), you("Thanks"), tutor("Sure.")])).toEqual({ request: 0, from: 0, at: 1, text: diff.trim(), asked: "I want an error" });
+  expect(comparisonIn([asked, tutor(diff), you("Thanks"), tutor("Sure.")])).toEqual({ request: 0, from: 0, at: 1, text: diff.trim(), asked: "I want an error", later: "Thanks", isOlder: false });
   const newer = comparisonIn([asked, tutor(diff), you("Log it too"), tutor(`Again. ${diff}`)]);
-  expect(newer).toEqual({ request: 0, from: 2, at: 3, text: `Again. ${diff.trim()}`, asked: "I want an error\n\nLog it too" });
+  expect(newer).toEqual({ request: 0, from: 2, at: 3, text: `Again. ${diff.trim()}`, asked: "I want an error\n\nLog it too", later: "", isOlder: false });
 });
 
 test("another way is offered once the lines are explained, and asks what they want", async () => {
@@ -99,12 +100,12 @@ test("a wish that couldn't be sent isn't lost", async () => {
   send.mockRestore();
 });
 
-test("the explanation folds when the comparison begins, and the diff is folded", () => {
+test("the explanation folds once the comparison is there, and the diff is folded", () => {
   const { draw, folded, buttons } = box();
   draw([...explained, asked], true);
   expect(folded()).toEqual([]); // They can go on reading while they wait.
   draw([...explained, asked, tutor("Two")], true);
-  expect(folded()).toEqual(["What these lines do"]);
+  expect(folded()).toEqual([]);
   draw([...explained, asked, tutor(diff)]);
   expect(folded()).toEqual(["What these lines do", "Show the diff"]);
   expect(buttons()).toEqual(WAYS);
@@ -112,7 +113,7 @@ test("the explanation folds when the comparison begins, and the diff is folded",
   expect(folded()).toEqual(["What these lines do", "Show the diff"]); // Not everything again while they wait.
   expect(buttons()).toEqual([]);
   draw([...explained, asked, tutor(diff), asked, tutor(diff)]);
-  expect(folded()).toEqual(["What came before", "Show the diff"]);
+  expect(folded()).toEqual(["What came before", "Show the diff", "Show the diff"]);
 });
 
 test("a new comparison is shown from its beginning, and later news leaves them where they read", () => {
@@ -134,23 +135,85 @@ test("a follow-up that changes B takes the place of the comparison before it", (
   draw([...first, you("Log it too"), tutor(`Again. ${diff}`)]);
   expect([...talk.querySelectorAll(".compared > div")].map((node) => node.className)).toEqual(["you", "tutor"]);
   expect(talk.querySelector(".compared")!.textContent).toContain("Log it too");
-  expect(folded()).toEqual(["What came before", "Show the diff"]);
+  expect(folded()).toEqual(["What came before", "Show the diff", "Show the diff"]);
   click("Choose B");
   expect(prompt.textContent).toContain("Again.");
 });
 
 test("a second request that brings nothing leaves the first comparison", () => {
-  const { draw, buttons, folded, talk } = box();
+  const { draw, buttons, folded, talk, older } = box();
   const first = [...explained, asked, tutor(diff)];
   const stopped: Messages[number] = { ...tutor(diff), note: { type: "stopped" } };
   for (const nothing of [stopped, tutor("No other way is reasonable.")]) {
-    draw([...first, asked, tutor("Two")], true);
-    expect(folded()).toEqual(["What came before"]);
+    draw(first);
+    expect(older.hidden).toBe(true);
     draw([...first, asked, nothing]);
     expect(buttons()).toEqual(WAYS);
+    expect(older.hidden).toBe(false); // Or they would take the buttons for the newer one.
     expect(folded()).toContain("What these lines do");
     expect(talk.lastElementChild!.closest("details")).toBeNull(); // They see why there is no other one.
   }
+});
+
+test("the prompt has what they said after the comparison, but not for a different way", () => {
+  const { draw, click, prompt, older } = box();
+  const first = [...explained, asked, tutor(diff), you("It must also log"), tutor("Then B logs it.")];
+  draw(first);
+  expect(older.hidden).toBe(true);
+  click("Choose B");
+  expect(prompt.textContent).toContain("It must also log");
+  draw([...first, { ...asked, text: "Retry it" }, tutor("It does that already.")]);
+  expect(prompt.textContent).toContain("It must also log");
+  expect(prompt.textContent).not.toContain("Retry it");
+  draw([...first.slice(0, 5), { ...tutor(diff), note: { type: "stopped" } }]);
+  expect(older.hidden).toBe(false);
+});
+
+test("Enter sends the wish, and the keys of an unfinished word do nothing", () => {
+  const send = vi.spyOn(api, "anotherWay").mockResolvedValue(undefined);
+  HTMLFormElement.prototype.requestSubmit = function () {
+    this.dispatchEvent(new Event("submit", { cancelable: true }));
+  };
+  const { draw, click, wish, buttons } = box();
+  draw(explained);
+  click("Another way");
+  write(wish, "报错");
+  const press = (key: string, isComposing: boolean) => wish.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing, cancelable: true }));
+  press("Escape", true);
+  press("Enter", true);
+  expect(buttons()).toContain("Compare");
+  expect(send).not.toHaveBeenCalled();
+  press("Enter", false);
+  expect(send).toHaveBeenCalledWith(id, "报错");
+  send.mockRestore();
+});
+
+test("keeping A folds what they had opened, and a new comparison begins folded", async () => {
+  const { draw, click, talk, folded, buttons } = box();
+  const first = [...explained, asked, tutor(diff)];
+  draw(first);
+  click("Keep A");
+  expect(document.activeElement).toBe(talk.querySelector(".compared summary"));
+  const line = talk.querySelector<HTMLDetailsElement>(".compared")!;
+  line.open = true;
+  await vi.waitFor(() => expect(buttons()).toEqual(WAYS));
+  click("Keep A");
+  expect(line.open).toBe(false);
+  const open = talk.querySelector<HTMLDetailsElement>(".before")!;
+  const opened = new Promise((resolve) => open.addEventListener("toggle", resolve));
+  open.open = true;
+  await opened;
+  draw(first);
+  expect(folded()).not.toContain("What these lines do");
+  draw([...first, asked, tutor(`Other. ${diff}`)]);
+  expect(folded()).toEqual(["What came before", "Show the diff", "Show the diff"]);
+});
+
+test("a comparison that was there already leaves them where they read", () => {
+  const { draw, talk } = box();
+  talk.scrollTop = 200;
+  draw([...explained, asked, tutor(diff)]);
+  expect(talk.scrollTop).toBe(200);
 });
 
 test("the reason stays when B is changed, and goes when they ask for a different one", () => {
@@ -251,7 +314,7 @@ test("the choice is still there when the file is shown again, until the comparis
 });
 
 test("copies exactly what it shows, or opens and selects it when that isn't allowed", async () => {
-  const { draw, click, buttons, prompt } = box();
+  const { draw, click, buttons, prompt, reason } = box();
   draw([...explained, asked, tutor(diff)]);
   click("Choose B");
   const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("no"));
@@ -260,7 +323,9 @@ test("copies exactly what it shows, or opens and selects it when that isn't allo
   await vi.waitFor(() => expect(buttons()).toContain("Copied"));
   expect(writeText).toHaveBeenCalledWith(prompt.textContent);
   expect(prompt.closest("details")!.open).toBe(false);
-  click("Copied");
+  write(reason, "Faster");
+  expect(buttons()).toContain("Copy prompt"); // What they copied is out of date.
+  click("Copy prompt");
   await vi.waitFor(() => expect(buttons()).toContain("Selected, now copy it"));
   expect(prompt.closest("details")!.open).toBe(true); // Nothing in a closed one can be selected.
   expect(getSelection()!.toString()).toBe(prompt.textContent);
@@ -273,11 +338,11 @@ test("code can't close its fence", () => {
 });
 
 test("every language says the same parts, and leaves out what is empty", () => {
-  const parts = { place: "PLACE", quote: "QUOTE", asked: "ASKED", reason: "REASON", comparison: "COMPARISON" };
+  const parts = { place: "PLACE", quote: "QUOTE", asked: "ASKED", later: "LATER", reason: "REASON", comparison: "COMPARISON" };
   for (const { anotherWayPrompt } of Object.values(languages)) {
     const full = anotherWayPrompt(parts);
-    for (const part of ["PLACE", "QUOTE", "ASKED", "REASON", "COMPARISON"]) expect(full).toContain(part);
-    const short = anotherWayPrompt({ ...parts, asked: "", reason: "" });
-    expect(full.split("\n\n").length - short.split("\n\n").length).toBe(2);
+    for (const part of ["PLACE", "QUOTE", "ASKED", "LATER", "REASON", "COMPARISON"]) expect(full).toContain(part);
+    const short = anotherWayPrompt({ ...parts, asked: "", later: "", reason: "" });
+    expect(full.split("\n\n").length - short.split("\n\n").length).toBe(3);
   }
 });

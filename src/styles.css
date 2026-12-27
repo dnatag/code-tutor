@@ -388,6 +388,7 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--soft);
 .another-way .wish label { display: block; font-weight: 600; }
 .another-way textarea { display: block; width: 100%; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 8px; font-weight: 400; }
 .another-way .wish textarea { margin: 8px 0 10px; }
+.another-way .older { margin: 0 0 8px; color: var(--soft); font-size: 13.5px; }
 .another-way .ways { display: flex; flex-wrap: wrap; gap: 8px; }
 .another-way .ways .quiet { margin-left: auto; }
 .another-way .ways [aria-pressed="true"] { border-color: var(--done); background: var(--added); }

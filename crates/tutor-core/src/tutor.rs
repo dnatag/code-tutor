@@ -674,7 +674,7 @@ impl Tutor {
             let has_compared =
                 talk.is_some_and(|talk| talk.messages.iter().any(|said| said.note == Some(Note::AnotherWay)));
             match talk {
-                Some(_) if has_compared => format!("{text}{}{}", prompt::COMPARISON_RULE, prompt::side_rules(true)),
+                Some(_) if has_compared => format!("{text}{}{}", prompt::side_rules(true), prompt::COMPARISON_RULE),
                 Some(_) => format!("{text}{}", prompt::side_rules(true)),
                 None => prompt::chat(text),
             }

@@ -10,7 +10,8 @@
 //! - `Find more lessons.` offers one, unless the learner wants `nothing like this`.
 //! - `add a lesson` makes it a course of three lessons, and `make it long` one of five.
 //! - `Show these lines as a diagram, …` answers with a sequence diagram.
-//! - `Compare these lines with another way.` answers with two ways and a diff.
+//! - `Compare these lines with another way.` answers with two ways and a diff, which it ends only when it is
+//!   cancelled if the learner wants to `wait`.
 //! - `draw it` does too, if the message says how the app wants diagrams.
 //! - `echo` answers with the whole prompt, to show what an agent is told.
 //! - `wait` answers only when it is cancelled.
@@ -349,6 +350,13 @@ fn main() -> io::Result<()> {
                     // After a question about some lines, the app adds rules of its own.
                     _ if prompt.lines().any(|line| line.starts_with("Show these lines as a diagram,")) => {
                         say(session, SEQUENCE)?;
+                    }
+                    _ if prompt.lines().any(|line| line == "Compare these lines with another way.")
+                        && prompt.contains("> wait") =>
+                    {
+                        say(session, ANOTHER_WAY)?;
+                        waiting = Some(id);
+                        continue;
                     }
                     _ if prompt.lines().any(|line| line == "Compare these lines with another way.") => {
                         say(session, if prompt.contains("> echo") { prompt } else { ANOTHER_WAY })?;

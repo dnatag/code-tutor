@@ -81,8 +81,9 @@ pub(crate) fn another_way(root: &Path, lines: &Lines, wish: &str) -> String {
 }
 
 /// Added to what is said after a comparison, because the session may be a new one.
-pub(crate) const COMPARISON_RULE: &str = "\n\n(When they change B, answer with the whole comparison again, with all its parts \
-    one `diff` block from A to B and no diagram, because their coding agent gets only the last one. Otherwise send no `diff` block.)";
+pub(crate) const COMPARISON_RULE: &str = "\n\n(When they change B, answer with the whole comparison again, with all its parts, \
+    including one `diff` block from A to B, and without a diagram, because their coding \
+    agent gets only the last one. Otherwise send no `diff` block.)";
 
 /// Added to every message about some lines.
 pub(crate) fn side_rules(can_draw: bool) -> String {
