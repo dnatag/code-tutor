@@ -339,6 +339,47 @@ async fn notices_when_the_original_moves_on() {
 }
 
 #[tokio::test]
+async fn finds_branches_in_a_repository_without_a_checkout() {
+    let app = repository("").await;
+    let shop = app.path("shop");
+    git(&shop, &["switch", "--quiet", "-c", "rounding"]);
+    app.write("src/lib.rs", NEW);
+    commit(&shop, "Round");
+    git(&shop, &["clone", "--quiet", "--bare", ".", "../bare.git"]);
+    let list = app.changes().list(&app.path("bare.git")).await.unwrap();
+    assert_eq!(list.found.iter().map(|change| change.name.as_str()).collect::<Vec<_>>(), ["rounding"]);
+}
+
+#[tokio::test]
+async fn a_broken_lesson_does_not_hide_the_others() {
+    let (app, _) = lesson("").await;
+    let broken = app.path("state/changes/broken");
+    fs::create_dir(&broken).unwrap();
+    fs::write(broken.join("change.json"), "{").unwrap();
+    assert_eq!(app.changes().list(&app.path("shop")).await.unwrap().lessons.len(), 1);
+}
+
+#[tokio::test]
+async fn an_original_that_is_gone_is_not_as_it_was() {
+    let mut app = repository("").await;
+    let shop = app.path("shop");
+    git(&shop, &["switch", "-c", "rounding"]);
+    app.write("src/lib.rs", NEW);
+    commit(&shop, "Round");
+    git(&shop, &["switch", "main"]);
+    let id = app.changes().freeze(&shop, &Source::Branch { name: "rounding".into() }, None).await.unwrap();
+    app.open_change(&id).await;
+    assert!(app.changes().is_current(app.tutor.project()).await.unwrap());
+    git(&shop, &["branch", "-D", "rounding"]);
+    assert!(!app.changes().is_current(app.tutor.project()).await.unwrap());
+
+    fs::write(shop.join(".git/HEAD"), "broken").unwrap();
+    app.changes().is_current(app.tutor.project()).await.unwrap_err();
+    fs::remove_dir_all(&shop).unwrap();
+    assert!(!app.changes().is_current(app.tutor.project()).await.unwrap());
+}
+
+#[tokio::test]
 async fn a_change_can_be_taught_from_a_subfolder() {
     let mut app = repository("").await;
     let (shop, inner) = (app.path("shop"), app.path("shop/src"));

@@ -1,5 +1,6 @@
 // The list of lessons, the lesson that is open, and the way to the next one. The agent plans the
 // course and writes one lesson ahead while the learner reads.
+import type { Problem } from "./bindings/Problem";
 import { api, type ChangeInfo, type Lesson, type Overview } from "./api";
 import { drawFiles } from "./change";
 import { connectChoices, drawChoices, showOutdated } from "./choices";
@@ -114,6 +115,11 @@ function draw() {
   drawNext();
 }
 
+/** For files that the learner didn't ask for. */
+function ignoreMissingFile(error: unknown) {
+  if ((error as Partial<Problem> | null)?.type !== "noFile") throw error;
+}
+
 /** Shows the code of the lesson's first step, unless the learner is already reading code while the lesson is written. */
 function begin() {
   if (!view || begun) return;
@@ -125,7 +131,7 @@ function begin() {
   const first = firstWaypoint();
   if (!first) return;
   goTo(first.number);
-  openFile(first.place).catch(() => {}); // They didn't ask for it, so a file that is gone is no problem to report.
+  openFile(first.place).catch(ignoreMissingFile).catch(report);
 }
 
 const whyOpen = () => course.lessons.find((lesson) => lesson.id === open)?.why ?? "";
@@ -147,7 +153,7 @@ async function show(id: string) {
     view = new ConversationView(id, $("talk"), drawTalk, whyOpen);
   }
   showContents(false);
-  await reloadCourse(); // First, because the lesson says why it is in the course.
+  await reloadCourse();
   await view!.refresh();
   // A lesson that is already written is read from its start.
   if (!view!.answering && $("talk").querySelectorAll(".you").length === 1) $("talk").scrollTop = 0;
@@ -189,7 +195,7 @@ async function lookForChanges() {
   try {
     await lookOver();
     await view?.look();
-    await refreshFile().catch(() => {}); // They didn't ask for it, so a file that is gone is no problem to report.
+    await refreshFile().catch(ignoreMissingFile);
   } catch (error) {
     report(error);
   }

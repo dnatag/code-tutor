@@ -4,7 +4,7 @@ import type { Lesson, Progress } from "./api";
 
 document.body.innerHTML = (await import("../index.html?raw")).default;
 const { api } = await import("./api");
-const { aheadOf, continueCourse, nextStep, openLesson, reloadCourse } = await import("./course");
+const { aheadOf, connectCourse, continueCourse, nextStep, openLesson, reloadCourse } = await import("./course");
 
 const lesson = (id: string, progress: Progress): Lesson => ({ id, title: `About ${id}`, why: "", angle: null, builds_on: [], progress });
 const course = (planning: boolean, ...lessons: Lesson[]) => ({ lessons, planning, planned: lessons.length > 1 });
@@ -34,6 +34,17 @@ test("says what the agent does ahead", () => {
   expect(aheadOf(course(false, first, lesson("b", "new")), "a").text).toBe("");
 });
 
+test("says why the lesson is in the course", async () => {
+  const course = [{ ...lesson("why", "started"), why: "Everything depends on it" }];
+  const overview = { agents: [], agent: "a", course, offers: [], ideas: [], profile: { skills: [], about: "" }, search: { state: "idle" }, planning: false, planned: true, reading: "why", change: null };
+  vi.spyOn(api, "overview").mockImplementation(async () => overview as never);
+  vi.spyOn(api, "openLesson").mockResolvedValue(undefined as never);
+  const messages = [{ from: "you", text: "Teach me", note: null }, { from: "tutor", text: "# Lesson 1: Why\n\nIt adds.", note: null }];
+  vi.spyOn(api, "conversation").mockResolvedValue({ messages, live: null, check: null, since: null } as never);
+  await continueCourse();
+  expect(document.getElementById("talk")!.textContent).toContain("Everything depends on it");
+});
+
 test("opens the first lesson although news about the course arrives meanwhile", async () => {
   const course = [lesson("a", "started")];
   const overview = { agents: [], agent: "a", course, offers: [], ideas: [], profile: { skills: [], about: "" }, search: { state: "idle" }, planning: false, planned: true, reading: "a", change: null };
@@ -45,4 +56,25 @@ test("opens the first lesson although news about the course arrives meanwhile", 
   expect(await starting).toBe(true);
   await news;
   expect(openLesson()).toBe("a");
+});
+
+test("says why the open file can't be read again, but not that it is gone", async () => {
+  const { openFile } = await import("./code");
+  Element.prototype.scrollIntoView = () => {}; // jsdom has no layout.
+  const read = vi.spyOn(api, "readFile").mockResolvedValueOnce({ path: "a.rs", lines: ["a"], numbers: null } as never);
+  vi.spyOn(api, "outdatedLessons").mockResolvedValue([] as never);
+  await openFile({ path: "a.rs", line: 1, end: 1 });
+  connectCourse();
+  const problem = document.getElementById("problem")!;
+  const comeBack = async (error: unknown) => {
+    read.mockClear();
+    read.mockRejectedValueOnce(error);
+    dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  await comeBack({ type: "noFile", about: "a.rs" });
+  expect(problem.hidden).toBe(true);
+  await comeBack({ type: "tooLarge", about: "a.rs" });
+  expect(problem.hidden).toBe(false);
 });

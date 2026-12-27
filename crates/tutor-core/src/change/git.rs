@@ -2,7 +2,7 @@
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Output, Stdio};
 
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
@@ -62,6 +62,24 @@ impl Git {
 
     /// Runs Git with some text as its input.
     pub async fn run_with(&self, arguments: &[&str], input: &str) -> Result<String> {
+        let (written, output) = self.output(arguments, input).await?;
+        let said = said(&output)?;
+        written.map_err(Error::io(Action::RunGit))?;
+        Ok(said)
+    }
+
+    /// The first line of what a command finds. Only for commands that exit with 1 when there is nothing to find, and
+    /// with another code when something is wrong.
+    pub async fn find(&self, arguments: &[&str]) -> Result<Option<String>> {
+        let (_, output) = self.output(arguments, "").await?;
+        if output.status.code() == Some(1) {
+            return Ok(None);
+        }
+        Ok(Some(first_line(&said(&output)?)))
+    }
+
+    /// What Git answered, and whether it took all of the input.
+    async fn output(&self, arguments: &[&str], input: &str) -> Result<(std::io::Result<()>, Output)> {
         let mut command = self.command(arguments);
         if !input.is_empty() {
             command.stdin(Stdio::piped());
@@ -79,19 +97,12 @@ impl Git {
         };
         // At the same time, because Git may answer before it has read everything.
         let (written, output) = tokio::join!(write, process.wait_with_output());
-        let output = output.map_err(Error::io(Action::RunGit))?;
-        if !output.status.success() {
-            let problem = String::from_utf8_lossy(&output.stderr);
-            let reason = problem.lines().next().unwrap_or("it gave no reason").to_owned();
-            return Err(Error::Git(reason));
-        }
-        written.map_err(Error::io(Action::RunGit))?;
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        Ok((written, output.map_err(Error::io(Action::RunGit))?))
     }
 
     /// The first line of the output.
     pub async fn line(&self, arguments: &[&str]) -> Result<String> {
-        Ok(self.run(arguments).await?.lines().next().unwrap_or_default().to_owned())
+        Ok(first_line(&self.run(arguments).await?))
     }
 
     /// The parts of an output that separates them with a zero byte.
@@ -99,4 +110,16 @@ impl Git {
         let output = self.run(arguments).await?;
         Ok(output.split('\0').filter(|part| !part.is_empty()).map(str::to_owned).collect())
     }
+}
+
+fn said(output: &Output) -> Result<String> {
+    if !output.status.success() {
+        let problem = String::from_utf8_lossy(&output.stderr);
+        return Err(Error::Git(problem.lines().next().unwrap_or("it gave no reason").to_owned()));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+fn first_line(text: &str) -> String {
+    text.lines().next().unwrap_or_default().to_owned()
 }

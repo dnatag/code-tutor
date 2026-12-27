@@ -636,6 +636,30 @@ async fn the_course_can_start_again() {
     assert!(!fs::read_to_string(&notes).unwrap().contains("They know"));
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn the_notes_stay_when_the_new_course_cannot_be_saved() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (mut app, _) = App::studied("--bad-diagram").await;
+    let notes = app.path("notes/shop.md");
+    let text = format!("{}They know what add does.\n", fs::read_to_string(&notes).unwrap());
+    fs::write(&notes, &text).unwrap();
+    app.tutor.rebuild_course().await.unwrap();
+    let drawing = |tutor: &Tutor| tutor.conversation("lesson").live.is_some_and(|live| live.doing == Doing::Redrawing);
+    app.until("the end of the new lesson", drawing).await;
+    let state = app.state_folder();
+    let allow = |mode| fs::set_permissions(&state, fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o500);
+    app.answer("lesson").await;
+    app.settled().await;
+    allow(0o700);
+    let messages = app.tutor.conversation("lesson").messages;
+    assert!(messages.iter().any(|message| matches!(message.note, Some(Note::NotSaved(_)))), "{messages:?}");
+    assert!(app.tutor.overview().threads.is_empty(), "the new course has begun");
+    assert_eq!(fs::read_to_string(&notes).unwrap(), text);
+}
+
 #[tokio::test]
 async fn a_crash_while_writing_again_loses_nothing() {
     let (mut app, _) = App::studied("").await;
@@ -1085,6 +1109,16 @@ async fn let_go(app: &mut App) {
     let thread =
         app.tutor.explain(lines, &Question::Own("let go".into()), Some("lesson")).await.expect("it can be asked");
     app.answer(&thread.id).await;
+}
+
+#[tokio::test]
+async fn the_next_lesson_waits_for_the_answer_in_this_one() {
+    let mut app = App::new("--held-plan").await;
+    app.start().await;
+    app.tutor.say("lesson", "wait").await.unwrap();
+    let_go(&mut app).await;
+    app.until("the plan", |tutor| tutor.overview().planned).await;
+    assert_eq!(app.progress(), [Progress::Started, Progress::New]);
 }
 
 #[tokio::test]

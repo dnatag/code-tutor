@@ -136,6 +136,47 @@ async fn a_course_keeps_its_notes_where_another_was_removed() {
 }
 
 #[tokio::test]
+async fn a_new_course_keeps_its_notes_when_the_removed_one_is_forgotten_late() {
+    let (mut app, _) = App::studied("").await;
+    app.tutor.close().await.unwrap();
+    let library = library(&app);
+    library.remove(&app.path("shop")).await.unwrap();
+    app.reopen().await;
+    app.start().await;
+    app.tutor.close().await.unwrap();
+    let text = format!("{}\nAbout the new course\n", app.path("shop").display());
+    fs::write(app.path("notes/shop.md"), &text).unwrap();
+    library.forget_removed().await.unwrap();
+    assert_eq!(fs::read_to_string(app.path("notes/shop.md")).unwrap(), text);
+}
+
+#[tokio::test]
+async fn a_broken_file_does_not_hide_the_other_courses() {
+    let (app, _) = App::studied("").await;
+    app.tutor.close().await.unwrap();
+    fs::write(app.path("state/broken-1.v2.json"), "{").unwrap();
+    assert_eq!(library(&app).courses().await.unwrap().len(), 1);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_course_that_cannot_be_moved_keeps_its_notes() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (app, _) = App::studied("").await;
+    app.tutor.close().await.unwrap();
+    fs::create_dir(app.path("market")).unwrap();
+    let text = format!("{}\nAbout the shop\n", app.path("shop").display());
+    fs::write(app.path("notes/shop.md"), &text).unwrap();
+    let allow = |mode| fs::set_permissions(app.state_folder(), fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o500);
+    let moved = library(&app).move_course(&app.path("shop"), &app.path("market")).await;
+    allow(0o700);
+    moved.unwrap_err();
+    assert_eq!(fs::read_to_string(app.path("notes/shop.md")).unwrap(), text);
+}
+
+#[tokio::test]
 async fn notes_that_the_skill_wrote_stay_when_a_course_moves_there() {
     let (app, _) = App::studied("").await;
     app.tutor.close().await.unwrap();
