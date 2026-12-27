@@ -39,6 +39,10 @@ export class ConversationView {
     return this.now.live !== null;
   }
 
+  get messages() {
+    return this.now.messages;
+  }
+
   close() {
     this.refreshes++;
     shown.delete(this.id);

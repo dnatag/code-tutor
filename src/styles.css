@@ -261,7 +261,7 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 .tutor hr { height: 0; margin: 24px 0; border: 0; border-top: 1px solid var(--rule); }
 .tutor blockquote { padding: 10px 16px; border-radius: 10px; background: var(--raised); }
 .tutor table { border-collapse: collapse; font: 14.5px/1.5 var(--sans); }
-.tutor :is(th, td) { padding: 7px 14px 7px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.tutor :is(th, td) { overflow-wrap: break-word; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
 /* Chinese has no italics, and a slanted copy of its characters is hard to read. */
 :lang(zh) em { font-style: normal; font-weight: 600; }
 :lang(zh) .later em { color: var(--soft); font-weight: 400; }
@@ -382,6 +382,22 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--soft);
 .box form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 8px 8px 18px; border-top: 1px solid var(--rule); }
 .box form textarea { flex: 1 1 200px; }
 #asking .bar { padding-bottom: 6px; }
+.another-way { padding: 12px 18px; border-top: 1px solid var(--rule); }
+.another-way:has(> .start:not([hidden])) { padding-top: 0; border-top: 0; }
+.another-way .wish { display: block; padding: 0; border: 0; }
+.another-way .wish label { display: block; font-weight: 600; }
+.another-way textarea { display: block; width: 100%; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 8px; font-weight: 400; }
+.another-way .wish textarea { margin: 8px 0 10px; }
+.another-way .ways { display: flex; flex-wrap: wrap; gap: 8px; }
+.another-way .ways .quiet { margin-left: auto; }
+.another-way .ways [aria-pressed="true"] { border-color: var(--done); background: var(--added); }
+.another-way .hand { margin-top: 12px; }
+.another-way .hand > button { margin: 10px 0; }
+.another-way pre { max-height: 180px; margin: 8px 0 0; padding: 10px 14px; overflow: auto; border-radius: 10px; background: var(--ground); font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.folded > summary { width: fit-content; color: var(--soft); font: 14px/1.5 var(--sans); cursor: pointer; }
+.hand > details > summary { color: var(--soft); cursor: pointer; }
+.folded.compared:not(.kept) > summary { display: none; }
+.folded.before + .folded.kept { margin-top: 8px; }
 .box > .changed { padding: 0 18px 6px; color: var(--warning); font-size: 14px; }
 .changed > summary { cursor: pointer; }
 .changed > pre { margin: 6px 0 0; overflow-x: auto; color: var(--ink); font: 12.5px/1.6 var(--mono); }

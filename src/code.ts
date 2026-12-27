@@ -1,5 +1,6 @@
 // The code on the right: opening files, marking lines, and the questions under them.
 import { findAgain, surroundings } from "./anchor";
+import { AnotherWay } from "./another-way";
 import { api, type Definition, type Lines, type Numbers, type Question, type SourceFile, type Thread } from "./api";
 import { connectReply, ConversationView } from "./conversation";
 import { openLesson } from "./course";
@@ -104,7 +105,7 @@ export async function refreshFile() {
   // It takes a moment, in which they can open another file or begin to type.
   const isTyping = () =>
     document.getElementById("asking") !== null ||
-    [...code.querySelectorAll("textarea")].some((input) => input.value || input === document.activeElement);
+    [...code.querySelectorAll("textarea")].some((input) => input === document.activeElement || (input.value && !input.matches(".reason")));
   if (current !== old) return;
   const isSame = file.lines.join("\n") === old.lines.join("\n");
   // The steps know only the lines of the new version.
@@ -265,10 +266,10 @@ function showThread({ id, lines }: Thread) {
   const box = make("div", "box");
   const bar = make("div", "bar");
   const talk = make("div", "talk");
-  const view = new ConversationView(id, talk);
+  const name = rangeName(start, end, current!.numbers);
   const fold = make("button", "quiet", t.fold);
   const remove = make("button", "quiet", t.remove);
-  const form = make("form");
+  const form = make("form", "reply");
   const input = make("textarea");
   const submit = make("button", "", t.ask);
   submit.type = "submit";
@@ -276,23 +277,28 @@ function showThread({ id, lines }: Thread) {
   input.placeholder = t.askFollowUp;
   input.setAttribute("aria-label", t.askFollowUp);
   form.append(input, submit);
-  bar.append(make("span", "", rangeName(start, end, current!.numbers)), fold, remove);
+  const anotherWay = new AnotherWay(id, `${lines.path}, ${name}`, lines.quote, talk, form);
+  anotherWay.node.classList.add("course-only"); // A change is a frozen copy, which nobody edits.
+  const view = new ConversationView(id, talk, () => anotherWay.follow(view.messages, view.answering));
+  bar.append(make("span", "", name), fold, remove);
   box.append(bar);
   if (!same) {
     const changed = make("details", "changed");
     changed.append(make("summary", "", t.codeChangedSinceAsked), make("pre", "", lines.quote));
     box.append(changed);
   }
-  box.append(talk, form);
+  const answer = make("div");
+  answer.append(talk, anotherWay.node, form);
+  box.append(answer);
   const holder = place(end, box);
-  asked.push({ start, end, text: rangeName(start, end, current!.numbers), holder });
+  asked.push({ start, end, text: name, holder });
   drawPlaces();
   bar.onclick = (event) => {
     if (!(event.target instanceof HTMLButtonElement)) mark(start, end);
   };
   const drawFold = () => {
-    talk.hidden = form.hidden = folded.has(id);
-    fold.textContent = talk.hidden ? t.unfold : t.fold;
+    answer.hidden = folded.has(id);
+    fold.textContent = answer.hidden ? t.unfold : t.fold;
   };
   fold.onclick = () => {
     if (!folded.delete(id)) folded.add(id);

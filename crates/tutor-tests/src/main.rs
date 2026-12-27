@@ -10,6 +10,7 @@
 //! - `Find more lessons.` offers one, unless the learner wants `nothing like this`.
 //! - `add a lesson` makes it a course of three lessons, and `make it long` one of five.
 //! - `Show these lines as a diagram, …` answers with a sequence diagram.
+//! - `Compare these lines with another way.` answers with two ways and a diff.
 //! - `draw it` does too, if the message says how the app wants diagrams.
 //! - `echo` answers with the whole prompt, to show what an agent is told.
 //! - `wait` answers only when it is cancelled.
@@ -54,6 +55,12 @@ const LAB: &str = "**Example:** the prices 200 and 100.\n\n```diff\n--- a/src/li
     | | Before | After |\n|---|---|---|\n| 200 + 100 | stops | stops, and says why |\n\n\
     1. **Add them.** 300 is more than 255. [lib.rs:2](src/lib.rs:2)\n\n\
     **What you expected:** wrong, the program stops.\n\n**What to remember:** a clearer message costs one longer line.\n\n**How sure:** read, not run.";
+
+const ANOTHER_WAY: &str = "**Two ways:** **A, stop:** the program ends when the sum is too large. [lib.rs:2](src/lib.rs:2) **B, say so:** the \
+    caller hears of it.\n\n| Case | A | B |\n|---|---|---|\n| 20 + 10 | 30 | 30 |\n| 200 + 100 | The till stops, and the customer waits | The till asks \
+    to split the order |\n| Cost | Nothing | Every caller has to answer |\n\n**What B could break:** a caller could ignore the answer. The type prevents \
+    that.\n\n```diff\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1,3 +1,3 @@\n-fn add(a: u8, b: u8) -> u8 {\n-    a + b\n+fn add(a: u8, b: u8) -> Option<u8> {\n\
+    +    a.checked_add(b)\n }\n```\n\n**What decides it:** can an order be larger than 255?\n\n**How sure:** read, not run.";
 
 const CHECKLIST: &str = "(From the Know-Why app.) Before you send the lesson, go through this list";
 const WRONG: &str = "SAYS: it adds two numbers.\nWRONG BECAUSE: they have to be small (src/lib.rs:1).\n\
@@ -342,6 +349,9 @@ fn main() -> io::Result<()> {
                     // After a question about some lines, the app adds rules of its own.
                     _ if prompt.lines().any(|line| line.starts_with("Show these lines as a diagram,")) => {
                         say(session, SEQUENCE)?;
+                    }
+                    _ if prompt.lines().any(|line| line == "Compare these lines with another way.") => {
+                        say(session, if prompt.contains("> echo") { prompt } else { ANOTHER_WAY })?;
                     }
                     _ if prompt.lines().any(|line| line == "echo") => say(session, prompt)?,
                     _ if chinese => say(session, "因为**“加法”**在这里最简单。")?,

@@ -17,6 +17,7 @@ use crate::tutor::Correction;
 const TEACHING: &str = include_str!("../teach/teaching.md");
 const EXAMPLE: &str = include_str!("../teach/example.md");
 const LAB: &str = include_str!("../teach/lab.md");
+const ANOTHER_WAY: &str = include_str!("../teach/another-way.md");
 const MAX_HISTORY: usize = 40_000;
 /// So that one long message, such as a pasted log, can't take the place of everything else.
 const MAX_MESSAGE: usize = 10_000;
@@ -68,6 +69,23 @@ impl Question {
         }
     }
 }
+
+/// Compares some lines with another way, once the learner knows what they do. Without a wish, the agent finds one.
+pub(crate) fn another_way(root: &Path, lines: &Lines, wish: &str) -> String {
+    let words = match wish {
+        "" => "They say nothing.".to_owned(),
+        wish => format!("They say:\n\n{}", quote(wish)),
+    };
+    let about = about_lines(root, lines);
+    format!(
+        "{ANOTHER_WAY}\n{words}\n\nCompare these lines with another way.\n\n{about}{COMPARISON_RULE}{}",
+        side_rules(false)
+    )
+}
+
+/// Added to what is said after a comparison, because the session may be a new one.
+pub(crate) const COMPARISON_RULE: &str = "\n\n(When they change B, answer with the whole comparison again, with all its parts \
+    and one `diff` block from A to B, because their coding agent gets only the last one. Otherwise send no `diff` block.)";
 
 /// Added to every message about some lines.
 pub(crate) fn side_rules(can_draw: bool) -> String {
@@ -659,7 +677,12 @@ pub(crate) fn questions(talks: &[Talk]) -> Option<String> {
             let theirs = messages.iter().filter(|message| message.from == Speaker::You);
             theirs.map(|message| {
                 let first = lines.quote.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default();
-                format!("- {}, at \"{}\": {}", lines.path, one_line(first, 80), one_line(&message.text, MAX_QUESTION))
+                format!(
+                    "- {}, at \"{}\": {}",
+                    lines.path,
+                    one_line(first, 80),
+                    one_line(&message.whole(), MAX_QUESTION)
+                )
             })
         })
         .collect();

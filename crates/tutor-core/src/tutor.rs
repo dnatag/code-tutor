@@ -670,8 +670,27 @@ impl Tutor {
             let mut state = self.shared.state();
             state.check_not_paused()?;
             state.begin(id, Message::new(Speaker::You, text))?;
-            let about_lines = state.talk(id).is_some_and(|talk| talk.lines.is_some());
-            if about_lines { format!("{text}{}", prompt::side_rules(true)) } else { prompt::chat(text) }
+            let talk = state.talk(id).filter(|talk| talk.lines.is_some());
+            let has_compared =
+                talk.is_some_and(|talk| talk.messages.iter().any(|said| said.note == Some(Note::AnotherWay)));
+            match talk {
+                Some(_) if has_compared => format!("{text}{}{}", prompt::COMPARISON_RULE, prompt::side_rules(true)),
+                Some(_) => format!("{text}{}", prompt::side_rules(true)),
+                None => prompt::chat(text),
+            }
+        };
+        self.answer(id, prompt).await
+    }
+
+    /// Compares the lines of a question with another way, which the agent finds when `wish` is empty.
+    pub async fn another_way(&self, id: &str, wish: &str) -> Result<()> {
+        let wish = wish.trim();
+        let prompt = {
+            let mut state = self.shared.state();
+            state.check_not_paused()?;
+            let lines = state.talk(id).and_then(|talk| talk.lines.clone()).ok_or(Error::NoConversation)?;
+            state.begin(id, Message { note: Some(Note::AnotherWay), ..Message::new(Speaker::You, wish) })?;
+            prompt::another_way(self.shared.project.root(), &lines, wish)
         };
         self.answer(id, prompt).await
     }

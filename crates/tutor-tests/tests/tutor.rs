@@ -123,6 +123,34 @@ async fn a_question_about_lines_is_its_own_conversation() {
 }
 
 #[tokio::test]
+async fn lines_can_be_compared_with_another_way() {
+    let mut app = App::new("").await;
+    app.start().await;
+    let thread = app.tutor.explain(body_of_add(), &Question::LineByLine, Some("lesson")).await.unwrap();
+    app.answer(&thread.id).await;
+    app.tutor.another_way(&thread.id, " echo\nI want an error ").await.unwrap();
+    let told = app.answer(&thread.id).await;
+    for part in
+        ["# Another way", "They say:\n\n> echo\n> I want an error", "lib.rs, lines 2 to 3", "do not touch the notes"]
+    {
+        assert!(told.contains(part), "{part} is missing: {told}");
+    }
+    let asked = &app.tutor.conversation(&thread.id).messages[2];
+    assert_eq!((asked.text.as_str(), &asked.note), ("echo\nI want an error", &Some(Note::AnotherWay)));
+
+    // Without a wish, the agent finds the other way.
+    app.tutor.another_way(&thread.id, " ").await.unwrap();
+    assert!(app.answer(&thread.id).await.contains("```diff\n"));
+    assert!(app.tutor.another_way("lesson", "").await.is_err(), "a lesson has no lines to compare");
+
+    // A new session hears that it was a comparison.
+    app.restart().await;
+    let told = app.say(&thread.id, "echo").await;
+    assert!(told.contains("LEARNER:\n(Compare these lines with another way.)"), "{told}");
+    assert!(told.contains("answer with the whole comparison again"), "{told}");
+}
+
+#[tokio::test]
 async fn lines_can_be_shown_as_a_diagram() {
     let mut app = App::new("").await;
     app.start().await;

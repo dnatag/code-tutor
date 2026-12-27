@@ -163,6 +163,11 @@ pub async fn say(app: AppHandle, desktop: State<'_, Desktop>, talk: &str, text: 
 }
 
 #[tauri::command]
+pub async fn another_way(app: AppHandle, desktop: State<'_, Desktop>, talk: &str, wish: &str) -> Result<()> {
+    desktop.tutor(&app).await?.another_way(talk, wish).await
+}
+
+#[tauri::command]
 pub async fn lab_topics(app: AppHandle, desktop: State<'_, Desktop>, talk: &str) -> Result<()> {
     desktop.tutor(&app).await?.lab_topics(talk).await
 }

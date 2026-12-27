@@ -344,6 +344,51 @@ async fn checks_a_lesson_again() {
     tutor.close().await.unwrap();
 }
 
+/// Prints an explanation and then two comparisons with another way: one for a question of the learner, and one that the
+/// agent finds by itself. It asks a real model:
+/// `KNOW_WHY_TRY=claude cargo test -p tutor-tests --test installed_agents compares_two_ways -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "asks a real model"]
+async fn compares_two_ways() {
+    let folder = tempfile::tempdir().unwrap();
+    let search_path = shell_path().await;
+    let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
+    if let Ok(wanted) = std::env::var("KNOW_WHY_TRY") {
+        agents.retain(|agent| agent.id == wanted);
+    }
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let settings = Settings {
+        agents,
+        frontier: Frontier::default(),
+        store: Store::new(folder.path().join("state")),
+        notes: folder.path().join("notes"),
+        search_path,
+        on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
+    };
+    let project = Project::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
+    let path = "crates/tutor-core/src/tutor/check.rs".to_owned();
+    let file = project.read(&path).await.unwrap().lines;
+    let start = file.iter().position(|line| line.contains("let request = prompt::judge")).unwrap();
+    let quote = file[start..start + 2].join("\n");
+    let lines = Lines { path, start: start + 1, end: start + 2, quote, ..Lines::default() };
+    let tutor = Tutor::open(project, settings).await.unwrap();
+    for wish in ["What happens to the corrections when the second reviewer fails?", ""] {
+        let started = std::time::Instant::now();
+        let id = tutor.explain(lines.clone(), &Question::Summary, None).await.unwrap().id;
+        while tutor.conversation(&id).live.is_some() {
+            events.recv().await.unwrap();
+        }
+        println!("\n=== explained\n{}", tutor.conversation(&id).messages.last().unwrap().text);
+        tutor.another_way(&id, wish).await.unwrap();
+        while tutor.conversation(&id).live.is_some() {
+            events.recv().await.unwrap();
+        }
+        println!("\n=== {wish} after {:?}", started.elapsed());
+        println!("{}", tutor.conversation(&id).messages.last().unwrap().text);
+    }
+    tutor.close().await.unwrap();
+}
+
 /// Prints the experiments that an agent suggests about a small project, does the first one and one of the learner's own,
 /// and prints the notes file. It asks a real model:
 /// `KNOW_WHY_TRY=claude cargo test -p tutor-tests --test installed_agents does_experiments -- --ignored --nocapture`

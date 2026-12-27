@@ -20,6 +20,7 @@ Your agents have the know-how. Tests can't give you the know-why, and you don't 
 - **Made for what you know.** Lessons skip what you know well and explain what is new to you by comparing it with that.
 - **Ask about any line.** Select code to get an explanation, a summary or a diagram, right under the lines.
 - **Try a change on paper.** In the lab, guess what a change to the code would do, then see how it plays out.
+- **Choose another way.** Compare some lines with how you would want them, and hand the change to your coding agent.
 - **Checked against the code.** A second agent session looks for mistakes in every lesson, and a third has to agree with each correction. When the code changes later, the lesson says so.
 - **Learn what changed.** Get one short lesson about unfinished work in a branch, before you review it.
 
@@ -138,6 +139,15 @@ Lessons give the ideas and leave the details to you. Select lines in the code an
 The map beside the code shows the whole file in small, with the numbers of the lesson's steps and a **?** for each of your questions. Click one to go there, or drag along the map to scroll.
 
 To see where a name in the code is defined, ⌘-click it (Ctrl-click on Linux and Windows), or double-click it and choose **Go to definition**. When several places define that name, you get a list. The arrow above the code, or ⌘[ (Alt+← on Linux and Windows), goes back to the line you came from. Both keys are shown below the code. This goes by names and not by types, so it needs nothing installed, but it doesn't find what a library defines.
+
+### Compare another way
+
+Once you know what some lines do, you may find that you want something else. Click **Another way** under their explanation, say what you would want instead, such as “Return part of the output instead of an error”, and click **Compare**. Or click **Suggest one** to let the agent find another way.
+
+You see today’s code (A) beside the other way (B): what each does in a few cases, what B could break, and what decides between them. The diff is folded below. This is done by reading, and nothing is run. Then choose:
+
+- **Keep A**, and you are done. The comparison folds to one line.
+- **Choose B**, say why if you like, and copy a prompt for your coding agent. It says where the code is, how it should behave and why. The diff is only a sketch in it, so your agent decides how to write the change and tells you where it did something else.
 
 ### Choose who answers
 

@@ -46,6 +46,7 @@ pub fn run() {
             commands::find_lessons,
             commands::choose_lessons,
             commands::say,
+            commands::another_way,
             commands::lab_topics,
             commands::lab,
             commands::explain,

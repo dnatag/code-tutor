@@ -96,6 +96,8 @@ describe("Chinese", () => {
     await $("#asking").$("button=逐行解释").click();
     await expect($(".thread .you")).toHaveText("解释这几行");
     await expect($(".thread .tutor")).toHaveText("因为“加法”在这里最简单。");
+    await $(".thread").$("button=换个写法").click();
+    await expect($(".thread .wish")).toBeDisplayed();
     expect(await english(...NAMES)).toEqual([]);
     await browser.saveScreenshot("e2e/output/chinese-question.png");
   });

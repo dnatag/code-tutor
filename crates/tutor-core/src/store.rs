@@ -48,6 +48,8 @@ pub enum Note {
     Summary,
     LineByLine,
     Diagram,
+    /// The message is what the learner assumes or wants, or empty.
+    AnotherWay,
     LabTopics,
     /// The message is the experiment that the learner does. With what they expect, unless they didn't guess.
     Lab(Option<String>),
@@ -69,6 +71,7 @@ impl fmt::Display for Note {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Summary | Self::LineByLine | Self::Diagram | Self::LabTopics => Ok(()),
+            Self::AnotherWay => out.write_str("(Compare these lines with another way.)"),
             Self::Lab(Some(guess)) => write!(out, "(An experiment in the lab. What they expected: {guess})"),
             Self::Lab(None) => out.write_str("(An experiment in the lab. They didn't guess.)"),
             Self::Stopped => out.write_str("*Stopped.*"),
