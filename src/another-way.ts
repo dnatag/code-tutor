@@ -18,6 +18,7 @@ interface Memory {
 /** What they did with each question, because the box is made again when the file changes. */
 const memories = new Map<string, Memory>();
 
+const DIFF = /^\s*(`{3,}|~{3,})\s*diff\b/m;
 const isRequest = ({ note }: Messages[number]) => note?.type === "anotherWay";
 /** One that was stopped or failed has a note, and may miss its end. */
 const isAnswer = ({ from, text, note }: Messages[number]) => from === "tutor" && !note && text.trim() !== "";
@@ -29,7 +30,7 @@ const isAnswer = ({ from, text, note }: Messages[number]) => from === "tutor" &&
 export function comparisonIn(messages: Messages) {
   const first = messages.findIndex(isRequest);
   if (first < 0) return null;
-  const at = messages.findLastIndex((message, index) => index > first && isAnswer(message) && message.text.includes("```diff\n"));
+  const at = messages.findLastIndex((message, index) => index > first && isAnswer(message) && DIFF.test(message.text));
   if (at < 0) return null;
   const request = messages.findLastIndex((message, index) => index < at && isRequest(message));
   const from = messages.findLastIndex((message, index) => index < at && message.from === "you");
@@ -45,7 +46,7 @@ export function comparisonIn(messages: Messages) {
     // An answer in a few words may have changed B too.
     later: said(at + 1, next < 0 ? undefined : next),
     /** Whether something newer brought no comparison, so that they may take the buttons for its own. */
-    isOlder: next >= 0 || messages.slice(at + 1).some(({ from, note }) => from === "tutor" && note),
+    isOlder: next >= 0 || messages.slice(at + 1).some(({ note }) => note && ["stopped", "failed", "unanswered"].includes(note.type)),
   };
 }
 
@@ -140,7 +141,8 @@ export class AnotherWay {
   /** Follows the conversation, after each time that it was drawn. A later message can change the other way. */
   follow(messages: Messages, answering: boolean) {
     const nodes = [...this.talk.children] as HTMLElement[];
-    const hasWaited = this.answering && this.messages.length > 0;
+    const isFirst = this.messages.length === 0;
+    const hasWaited = this.answering && !isFirst;
     this.messages = messages;
     this.answering = answering;
     this.comparison = comparisonIn(messages);
@@ -155,8 +157,9 @@ export class AnotherWay {
     }
     this.fold(nodes);
     this.draw();
-    // They followed it to its end, but they choose from the table, which comes first.
-    if (isNew && hasWaited) this.talk.scrollTop = 0;
+    // The view goes to the end, but they choose from the table, which comes first.
+    const isLast = this.comparison?.at === messages.length - 1;
+    if ((isNew && hasWaited) || (isFirst && isLast)) this.talk.scrollTop = 0;
   }
 
   /** Folds what came before the comparison, its diff, and all of it once they keep the code as it is. */

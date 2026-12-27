@@ -57,6 +57,9 @@ const WAYS = ["Keep A", "Choose B", "Try a different one"];
 test("finds the newest whole comparison, and nothing in other questions", () => {
   expect(comparisonIn([you("Why?"), tutor(diff)])).toBeNull();
   expect(comparisonIn([asked, tutor("It does that already.")])).toBeNull();
+  expect(comparisonIn([asked, tutor(diff.replace("diff\n", "diff \n"))])).not.toBeNull();
+  const problem = { type: "noAnswer" } as const;
+  expect(comparisonIn([asked, tutor(diff), { ...tutor(""), note: { type: "notSaved", about: problem } }])!.isOlder).toBe(false);
   expect(comparisonIn([asked, { ...tutor(diff), note: { type: "stopped" } }])).toBeNull();
   expect(comparisonIn([asked, tutor(diff), you("Thanks"), tutor("Sure.")])).toEqual({ request: 0, from: 0, at: 1, text: diff.trim(), asked: "I want an error", later: "Thanks", isOlder: false });
   const newer = comparisonIn([asked, tutor(diff), you("Log it too"), tutor(`Again. ${diff}`)]);
@@ -209,11 +212,16 @@ test("keeping A folds what they had opened, and a new comparison begins folded",
   expect(folded()).toEqual(["What came before", "Show the diff", "Show the diff"]);
 });
 
-test("a comparison that was there already leaves them where they read", () => {
-  const { draw, talk } = box();
-  talk.scrollTop = 200;
-  draw([...explained, asked, tutor(diff)]);
-  expect(talk.scrollTop).toBe(200);
+test("a comparison that was there already opens at its beginning, unless they talked about it since", () => {
+  const all = [...explained, asked, tutor(diff)];
+  const first = box();
+  first.talk.scrollTop = 200; // The conversation goes to its end when it is opened.
+  first.draw(all);
+  expect(first.talk.scrollTop).toBe(0);
+  const again = box();
+  again.talk.scrollTop = 200;
+  again.draw([...all, you("Thanks"), tutor("Sure.")]);
+  expect(again.talk.scrollTop).toBe(200);
 });
 
 test("the reason stays when B is changed, and goes when they ask for a different one", () => {

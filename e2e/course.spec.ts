@@ -498,6 +498,7 @@ describe("a course", () => {
     await box.$(".working button").click();
     await expect(box.$(".older")).toBeDisplayed();
     await expect(box.$("button=Choose B")).toHaveAttribute("aria-pressed", "true");
+    await box.$(".older").scrollIntoView({ block: "center" });
     await browser.saveScreenshot("e2e/output/another-way-older.png");
     await lookAt("another-way-older");
     await box.$("button=Remove").click();
