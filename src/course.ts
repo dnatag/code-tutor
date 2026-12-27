@@ -71,6 +71,7 @@ function showContents(shown: boolean) {
   if (shown && !change && course.lessons.length > 1) localStorage.setItem(seen(), "yes");
   // Nothing is written meanwhile, because they may change several things.
   if (wasShown !== shown && !change) tellChoosing(shown);
+  if (shown && !wasShown) showOutdated([]);
   if (shown && !change) void lookForChanges();
   drawNext();
   // The button that they used may have gone.

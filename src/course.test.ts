@@ -78,3 +78,18 @@ test("says why the open file can't be read again, but not that it is gone", asyn
   await comeBack({ type: "tooLarge", about: "a.rs" });
   expect(problem.hidden).toBe(false);
 });
+
+test("opens the list of lessons without the notes about changed code from last time", async () => {
+  vi.spyOn(api, "chooseLessons").mockResolvedValue(undefined as never);
+  vi.spyOn(api, "readFile").mockResolvedValue({ path: "a.rs", lines: ["a"], numbers: null } as never);
+  const look = vi.spyOn(api, "outdatedLessons").mockResolvedValue(["a"]);
+  const list = document.getElementById("place")!;
+  const notes = () => document.querySelectorAll("#lessons .outdated").length;
+  list.click();
+  await vi.waitFor(() => expect(notes()).toBe(1));
+  list.click();
+  look.mockReturnValue(new Promise(() => {}));
+  list.click();
+  expect(document.getElementById("contents")!.hidden).toBe(false);
+  expect(notes()).toBe(0);
+});
