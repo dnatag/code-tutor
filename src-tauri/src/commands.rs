@@ -21,37 +21,31 @@ pub async fn courses(desktop: State<'_, Desktop>) -> Result<Vec<Course>> {
     desktop.courses().await
 }
 
-/// Takes a course off the list, until a project is opened or the app closes. Then it is deleted.
 #[tauri::command]
 pub async fn remove_course(desktop: State<'_, Desktop>, root: &str) -> Result<()> {
     desktop.remove_course(Path::new(root)).await
 }
 
-/// Undoes a removal.
 #[tauri::command]
 pub async fn bring_course_back(desktop: State<'_, Desktop>, root: &str) -> Result<()> {
     desktop.bring_course_back(Path::new(root)).await
 }
 
-/// Continues a course in the folder where its project is now, and opens it.
 #[tauri::command]
 pub async fn move_course(app: AppHandle, desktop: State<'_, Desktop>, from: &str, to: &str) -> Result<()> {
     desktop.move_course(&app, Path::new(from), Path::new(to)).await
 }
 
-/// Closes the project, to go back to the list of courses.
 #[tauri::command]
 pub async fn close_project(desktop: State<'_, Desktop>) -> Result<()> {
     desktop.leave().await
 }
 
-/// What the learner knows, also when no project is open.
 #[tauri::command]
 pub async fn profile(desktop: State<'_, Desktop>) -> Result<Profile> {
     desktop.profile().await
 }
 
-/// The language of the app.
 #[tauri::command]
 pub async fn language(desktop: State<'_, Desktop>) -> Result<Language> {
     Ok(desktop.language().await)
@@ -72,7 +66,6 @@ pub async fn files(app: AppHandle, desktop: State<'_, Desktop>) -> Result<Vec<St
     Ok(desktop.tutor(&app).await?.files().await)
 }
 
-/// Where a name in the file `from` is defined, the likeliest place first.
 #[tauri::command]
 pub async fn definitions(
     app: AppHandle,
@@ -95,7 +88,6 @@ pub async fn conversation(app: AppHandle, desktop: State<'_, Desktop>, talk: &st
     Ok(reading.await.expect("reading a conversation does not panic"))
 }
 
-/// The lessons whose code has changed.
 #[tauri::command]
 pub async fn outdated_lessons(app: AppHandle, desktop: State<'_, Desktop>) -> Result<Vec<String>> {
     let tutor = desktop.tutor(&app).await?;
@@ -149,13 +141,11 @@ pub async fn move_lesson(app: AppHandle, desktop: State<'_, Desktop>, lesson: &s
     desktop.tutor(&app).await?.move_lesson(lesson, up).await
 }
 
-/// Asks for more lessons to choose from.
 #[tauri::command]
 pub async fn find_lessons(app: AppHandle, desktop: State<'_, Desktop>, wish: &str) -> Result<()> {
     desktop.tutor(&app).await?.find_lessons(wish)
 }
 
-/// The learner opened the list of lessons, or closed it. Then the next lesson can be written.
 #[tauri::command]
 pub async fn choose_lessons(app: AppHandle, desktop: State<'_, Desktop>, open: bool) -> Result<()> {
     desktop.tutor(&app).await?.choose_lessons(open);
@@ -224,19 +214,16 @@ pub async fn use_profile(desktop: State<'_, Desktop>, profile: Profile) -> Resul
     desktop.use_profile(&profile).await
 }
 
-/// What the learner wants from the open project.
 #[tauri::command]
 pub async fn use_aim(app: AppHandle, desktop: State<'_, Desktop>, aim: Aim) -> Result<()> {
     desktop.tutor(&app).await?.use_aim(aim).await
 }
 
-/// What the open project is built with.
 #[tauri::command]
 pub async fn stack(app: AppHandle, desktop: State<'_, Desktop>) -> Result<Vec<Technology>> {
     Ok(desktop.tutor(&app).await?.stack().await)
 }
 
-/// Unfinished work in the project's repository, and the lessons about it.
 #[tauri::command]
 pub async fn changes(app: AppHandle, desktop: State<'_, Desktop>) -> Result<ChangeList> {
     let tutor = desktop.tutor(&app).await?;
@@ -266,7 +253,6 @@ pub async fn delete_change(desktop: State<'_, Desktop>, id: &str) -> Result<()> 
     desktop.changes().await.delete(id).await
 }
 
-/// Whether the original of the open change is still as it was when it was copied.
 #[tauri::command]
 pub async fn change_is_current(app: AppHandle, desktop: State<'_, Desktop>) -> Result<bool> {
     let tutor = desktop.tutor(&app).await?;

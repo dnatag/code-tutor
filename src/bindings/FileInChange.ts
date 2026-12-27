@@ -2,11 +2,4 @@
 import type { FileChange } from "./FileChange";
 import type { Reason } from "./Reason";
 
-/**
- * What the learner is told about a file in the change.
- */
-export type FileInChange = { path: string, moved_from: string | null, change: FileChange, added_lines: number, removed_lines: number, set_aside: Reason | null, 
-/**
- * Whether the lesson links to it.
- */
-in_lesson: boolean, };
+export type FileInChange = { path: string, moved_from: string | null, change: FileChange, added_lines: number, removed_lines: number, set_aside: Reason | null, in_lesson: boolean, };

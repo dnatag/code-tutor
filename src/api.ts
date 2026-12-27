@@ -43,9 +43,8 @@ export type { AgentOptions, ChangeInfo, ChangeLesson, Diagram, FactCheck, FileIn
 export type { Conversation, Course, Definition, Lesson, Lines, Overview, Progress, Question, SourceFile, Thread };
 
 export const api = {
-  /** The language of the app. */
   language: () => invoke<Language>("language"),
-  /** Changes it, also for new courses. */
+  /** For the app and for new courses. */
   useLanguage: (language: Language) => invoke<void>("use_language", { language }),
   /** The open project, or null when there is none. */
   overview: () => invoke<Overview | null>("overview"),
@@ -83,13 +82,12 @@ export const api = {
   moveLesson: (lesson: string, up: boolean) => invoke<void>("move_lesson", { lesson, up }),
   /** Asks for lessons about something, or for more of any kind when `wish` is empty. */
   findLessons: (wish: string) => invoke<void>("find_lessons", { wish }),
-  /** Writes the next lesson, after the list was changed. */
+  /** Says whether the list of lessons is open. Closing it starts the next lesson. */
   chooseLessons: (open: boolean) => invoke<void>("choose_lessons", { open }),
   rebuildCourse: () => invoke<void>("rebuild_course"),
   say: (talk: string, text: string) => invoke<void>("say", { talk, text }),
-  /** Asks for experiments to choose from, in the chat of a lesson. */
   labTopics: (talk: string) => invoke<void>("lab_topics", { talk }),
-  /** Does one of them, or one of the learner's own. The guess can be empty. */
+  /** Does a suggested experiment, or one of the learner's own. The guess can be empty. */
   lab: (talk: string, topic: string, guess: string) => invoke<void>("lab", { talk, topic, guess }),
   explain: (lines: Lines, question: Question, lesson: string | null) =>
     invoke<Thread>("explain", { lines, question, lesson }),
@@ -99,17 +97,13 @@ export const api = {
   chooseAgent: (agent: string, model: string | null, thinking: string | null) =>
     invoke<void>("choose_agent", { agent, model, thinking }),
   useProfile: (profile: Profile) => invoke<Profile>("use_profile", { profile }),
-  /** What the learner wants from the open project. */
   useAim: (aim: Aim) => invoke<void>("use_aim", { aim }),
-  /** What the open project is built with. */
   stack: () => invoke<Technology[]>("stack"),
-  /** Unfinished work in the project's repository, and the lessons about it. */
   changes: () => invoke<ChangeList>("changes"),
   /** Copies a change and opens it in place of the project. Without a base, the app finds where the work began. */
   teachChange: (source: Source, base: string | null) => invoke<void>("teach_change", { source, base }),
   openChange: (id: string) => invoke<void>("open_change", { id }),
   deleteChange: (id: string) => invoke<void>("delete_change", { id }),
-  /** Whether the original of the open change is still as it was when it was copied. */
   changeIsCurrent: () => invoke<boolean>("change_is_current"),
   onEvent: (handler: (event: Event) => void) => listen<Event>("tutor", ({ payload }) => handler(payload)),
 };

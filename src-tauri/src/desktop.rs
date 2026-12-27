@@ -91,7 +91,6 @@ impl Desktop {
         self.replace(app, self.place(path)?).await
     }
 
-    /// Closes the project and leaves nothing open.
     pub async fn leave(&self) -> Result<()> {
         close(&mut *self.open.lock().await).await
     }
@@ -107,13 +106,11 @@ impl Desktop {
         self.library.remove(root).await
     }
 
-    /// Undoes a removal.
     pub async fn bring_course_back(&self, root: &Path) -> Result<()> {
         let _open = self.open.lock().await;
         self.library.bring_back(root).await
     }
 
-    /// Continues a course in the folder where its project is now, and opens it.
     pub async fn move_course<R: Runtime>(&self, app: &AppHandle<R>, from: &Path, to: &Path) -> Result<()> {
         let mut open = self.open.lock().await;
         close(&mut open).await?;
@@ -131,7 +128,6 @@ impl Desktop {
         self.library.profile().await
     }
 
-    /// Saves what the learner knows, and tells the open project if there is one.
     pub async fn use_profile(&self, profile: &Profile) -> Result<Profile> {
         match &*self.open.lock().await {
             Opened::Project(tutor, _) => tutor.use_profile(profile).await,
@@ -159,7 +155,6 @@ impl Desktop {
         Ok(())
     }
 
-    /// Opens the lesson about a frozen change in place of the project.
     pub async fn open_change<R: Runtime>(&self, app: &AppHandle<R>, id: &str) -> Result<()> {
         let (project, store) = self.changes().await.open(id).await?;
         self.replace(app, Place { project, store }).await
@@ -297,7 +292,6 @@ mod tests {
         Project::open(&folder.path().join(name)).unwrap().root().to_owned()
     }
 
-    /// Damages what is saved about a project.
     fn damage(folder: &TempDir, name: &str) {
         for file in fs::read_dir(folder.path().join("state")).unwrap() {
             let path = file.unwrap().path();

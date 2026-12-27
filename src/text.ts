@@ -59,7 +59,6 @@ export function noteText(note: Note, text = ""): string {
   }
 }
 
-/** A list of every language by its own name, to choose from. */
 export function fillLanguages(menu: HTMLSelectElement) {
   menu.replaceChildren(
     ...(Object.keys(languages) as Language[]).map((one) => {

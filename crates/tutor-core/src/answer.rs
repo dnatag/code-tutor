@@ -6,7 +6,6 @@ pub(crate) struct Answer {
     parts: Vec<Part>,
     /// Whether a tool ran since the last text, so that the next text starts a new part.
     interrupted: bool,
-    /// Whether no more text will come.
     finished: bool,
 }
 

@@ -78,7 +78,6 @@ pub(crate) fn for_page(text: &str) -> String {
     })
 }
 
-/// A text whose diagrams have been checked.
 pub(crate) struct Checked {
     pub text: String,
     /// What the agent should correct, for each diagram with a problem. The others can be drawn as they are.

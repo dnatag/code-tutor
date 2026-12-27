@@ -2,9 +2,6 @@
 import type { ChangeLesson } from "./ChangeLesson";
 import type { FoundChange } from "./FoundChange";
 
-/**
- * What the learner can choose from.
- */
 export type ChangeList = { found: Array<FoundChange>, 
 /**
  * Branches that a change can be compared with instead.

@@ -38,7 +38,6 @@ pub struct Teacher {
 
 pub type Events = UnboundedReceiver<Event>;
 
-/// What one learner was taught.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Record {
     pub project: String,
@@ -249,7 +248,6 @@ async fn lessons(
     Ok(())
 }
 
-/// Waits for the end of an answer.
 pub async fn answer(tutor: &Tutor, events: &mut Events, id: &str) -> Result<String> {
     until(events, || tutor.conversation(id).live.is_none()).await?;
     let answer = tutor.conversation(id).messages.pop().context("there is no answer")?;

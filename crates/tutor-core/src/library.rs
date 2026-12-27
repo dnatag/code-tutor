@@ -10,14 +10,11 @@ use crate::project::with_slashes;
 use crate::store::{SaveFile, Saved, Speaker, Store};
 use crate::{Error, Profile, Project, Result, notes, profile};
 
-/// A course, as the page lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct Course {
-    /// The name of the project's folder.
     pub name: String,
     pub root: String,
-    /// Whether the folder is no longer there.
     pub missing: bool,
     /// Empty when the project was opened and the course never started.
     pub lessons: Vec<CourseLesson>,
@@ -79,7 +76,6 @@ impl Library {
         self.course_at(root).await?.0.set_aside().await
     }
 
-    /// Undoes a removal.
     pub async fn bring_back(&self, root: &Path) -> Result<()> {
         if self.has_course(root).await? {
             return Err(Error::HasCourse(name_of(root)));

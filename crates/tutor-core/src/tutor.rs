@@ -63,7 +63,6 @@ phrases! {
     }
 }
 
-/// Something the page should know about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type", rename_all = "lowercase")]
 #[ts(export)]
@@ -101,7 +100,6 @@ pub struct Answering {
     pub seconds: u32,
 }
 
-/// A line of a project file that an agent is looking at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct Reading {
@@ -117,12 +115,10 @@ pub struct Thread {
     pub lines: Lines,
 }
 
-/// What the page needs to show a project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct Overview {
     pub name: String,
-    /// The language that the course is written in.
     pub language: Language,
     /// The project's folder, with forward slashes, as in links.
     pub root: String,
@@ -253,7 +249,6 @@ impl Turn {
         (self.doing, self.reading) = (doing, reading);
     }
 
-    /// What the page shows of it.
     fn shown(&self) -> Answering {
         Answering {
             text: diagram::for_page(self.checked.as_ref().unwrap_or(&self.answer.text())),
@@ -681,7 +676,6 @@ impl Tutor {
         self.answer(id, prompt).await
     }
 
-    /// Asks for experiments about a lesson, for the learner to choose from.
     pub async fn lab_topics(&self, id: &str) -> Result<()> {
         {
             let mut state = self.shared.state();
@@ -735,7 +729,6 @@ impl Tutor {
         self.shared.cancel(id)
     }
 
-    /// Removes a question about some lines.
     pub async fn remove(&self, id: &str) -> Result<()> {
         if self.shared.state().planned(id).is_some() {
             return Err(Error::LessonIsPermanent);
@@ -745,7 +738,6 @@ impl Tutor {
         self.shared.save().await
     }
 
-    /// What the project is built with.
     pub async fn stack(&self) -> Vec<Technology> {
         let project = self.shared.project.clone();
         let looking = tokio::task::spawn_blocking(move || project.stack());
@@ -764,7 +756,6 @@ impl Tutor {
         self.shared.state().language = language;
     }
 
-    /// Saves what the learner wants from this project.
     pub async fn use_aim(&self, aim: Aim) -> Result<()> {
         self.shared.state().saved.aim = aim;
         self.shared.save().await
@@ -1138,7 +1129,6 @@ impl Shared {
         parts.join("\n\n---\n\n")
     }
 
-    /// Finds or makes a session for a conversation.
     async fn session_for(self: &Arc<Self>, id: &str) -> Result<Ready> {
         let agent = self.current_agent().await?;
         let earlier = {
@@ -1191,7 +1181,6 @@ impl Shared {
         self.agent(&id).await
     }
 
-    /// This agent, started if needed.
     async fn agent(self: &Arc<Self>, id: &str) -> Result<Arc<Agent>> {
         self.project.check_access().await?; // Agents only say that something is odd about their folder.
         let slot = Arc::clone(self.agents().entry(id.to_owned()).or_default());

@@ -2,9 +2,6 @@
 import type { Correction } from "./Correction";
 import type { Problem } from "./Problem";
 
-/**
- * How far the check of a lesson is.
- */
 export type FactCheck = { "type": "missing", problem: Problem | null, } | { "type": "running" } | { "type": "done", corrections: Array<Correction>, 
 /**
  * Why a later check failed, or why this one isn't saved.

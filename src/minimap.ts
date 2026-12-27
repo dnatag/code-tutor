@@ -44,7 +44,6 @@ export function spread(wanted: number[], size: number, height: number): number[]
 
 const heightNow = () => Math.min(map.clientHeight, rows.length * LINE);
 
-/** Draws the file that has just been opened. */
 export function drawMap(lines: string[], signs: Sign[] | null) {
   rows = [...code.querySelectorAll<HTMLElement>(".row")];
   map.hidden = rows.length === 0;

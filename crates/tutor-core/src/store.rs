@@ -48,7 +48,6 @@ pub enum Note {
     Summary,
     LineByLine,
     Diagram,
-    /// They want experiments to choose from.
     LabTopics,
     /// The message is the experiment that the learner does. With what they expect, unless they didn't guess.
     Lab(Option<String>),
@@ -169,7 +168,6 @@ pub(crate) struct Saved {
     /// Lessons that aren't in the course, but could be.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub offers: Vec<Offer>,
-    /// Ideas that the project relies on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ideas: Vec<Idea>,
     /// Whether the agent has chosen the lessons after the first one. None in files from before this was saved.
@@ -181,7 +179,6 @@ pub(crate) struct Saved {
     /// The lesson that was opened last.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading: Option<String>,
-    /// What the learner wants from this project.
     #[serde(default)]
     pub aim: Aim,
     /// The language of the course. English in files from before there was a choice.
@@ -231,7 +228,6 @@ pub struct Store {
     folder: PathBuf,
 }
 
-/// Where one project is saved.
 #[derive(Debug)]
 pub(crate) struct SaveFile {
     path: PathBuf,
@@ -258,12 +254,10 @@ impl Store {
         Ok((SaveFile { path }, None))
     }
 
-    /// The file of every course.
     pub(crate) async fn files(&self) -> Result<Vec<SaveFile>> {
         self.files_ending(EXTENSION).await
     }
 
-    /// The files that were set aside.
     pub(crate) async fn set_aside(&self) -> Result<Vec<SaveFile>> {
         self.files_ending(&format!("{EXTENSION}{REMOVED}")).await
     }

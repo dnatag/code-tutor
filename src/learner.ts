@@ -22,7 +22,6 @@ export function sortSkills(stack: { name: string }[], skills: Skill[]): { here: 
 }
 
 let groups = 0;
-/** Buttons of which one can be chosen. */
 function choice<T extends string>(label: string, options: [T, string][], chosen: T | null, change: (value: T) => void) {
   const box = make("div", "options");
   box.setAttribute("role", "radiogroup");

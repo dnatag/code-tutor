@@ -42,7 +42,6 @@ pub struct Plan {
     pub times: usize,
 }
 
-/// The lab after one recorded lesson.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Lab {
     pub project: String,
@@ -63,7 +62,6 @@ pub struct Lab {
     pub problem: Option<String>,
 }
 
-/// One experiment.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Done {
     pub topic: String,

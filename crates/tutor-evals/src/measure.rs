@@ -8,7 +8,6 @@ use regex::Regex;
 
 use crate::record::{ROOT, Record};
 
-/// Which way is better.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Better {
     More,
@@ -77,7 +76,6 @@ fn pattern(text: &str) -> Regex {
     Regex::new(text).expect("the pattern is valid")
 }
 
-/// A text, taken apart.
 #[derive(Debug, Default)]
 pub struct Parts<'a> {
     prose: Vec<&'a str>,
@@ -135,7 +133,6 @@ fn untrue_places(text: &str, root: &Path) -> (Vec<String>, Vec<String>) {
     (lost, made_up.collect())
 }
 
-/// The links in a text that lead nowhere.
 pub fn lost_links(text: &str, root: &Path) -> Vec<String> {
     untrue_places(text, root).0
 }

@@ -16,7 +16,6 @@ const next = $<HTMLButtonElement>("next");
 type Course = { lessons: Lesson[]; planning: boolean; planned: boolean };
 let course: Course = { lessons: [], planning: false, planned: false };
 let overview: Overview | null = null;
-/** Set when the page shows the lesson about a change. */
 let change: ChangeInfo | null = null;
 let open: string | null = null;
 let view: ConversationView | null = null;

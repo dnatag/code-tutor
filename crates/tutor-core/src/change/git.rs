@@ -10,7 +10,6 @@ use tokio::process::Command;
 use crate::error::Action;
 use crate::{Error, Result};
 
-/// Git in one folder of a repository.
 #[derive(Debug, Clone)]
 pub(super) struct Git {
     folder: PathBuf,
@@ -60,7 +59,6 @@ impl Git {
         self.run_with(arguments, "").await
     }
 
-    /// Runs Git with some text as its input.
     pub async fn run_with(&self, arguments: &[&str], input: &str) -> Result<String> {
         let (written, output) = self.output(arguments, input).await?;
         let said = said(&output)?;
@@ -100,12 +98,10 @@ impl Git {
         Ok((written, output.map_err(Error::io(Action::RunGit))?))
     }
 
-    /// The first line of the output.
     pub async fn line(&self, arguments: &[&str]) -> Result<String> {
         Ok(first_line(&self.run(arguments).await?))
     }
 
-    /// The parts of an output that separates them with a zero byte.
     pub async fn list(&self, arguments: &[&str]) -> Result<Vec<String>> {
         let output = self.run(arguments).await?;
         Ok(output.split('\0').filter(|part| !part.is_empty()).map(str::to_owned).collect())
