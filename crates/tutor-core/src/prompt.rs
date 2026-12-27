@@ -84,7 +84,7 @@ pub(crate) fn side_rules(can_draw: bool) -> String {
         String::new()
     };
     format!(
-        "\n\n(From the code-tutor app: this is a side question, shown directly under these lines in the code. Answer \
+        "\n\n(From the Know-Why app: this is a side question, shown directly under these lines in the code. Answer \
          only this. Do not start with a link to these lines, do not continue the course, and do not touch the \
          notes.{drawing})"
     )
@@ -94,7 +94,7 @@ pub(crate) fn side_rules(can_draw: bool) -> String {
 /// instructions. They come first, so that the learner's words are what the agent reads last.
 pub(crate) fn chat(text: &str) -> String {
     format!(
-        "(From the code-tutor app: the app draws `mermaid` blocks, but only a `flowchart TD` or a `sequenceDiagram`, and \
+        "(From the Know-Why app: the app draws `mermaid` blocks, but only a `flowchart TD` or a `sequenceDiagram`, and \
          the learner can open the code from them. When they ask for a diagram or a picture, choose the one that fits, \
          and never draw with characters such as boxes made of lines. Don't draw when they haven't asked. Don't mention \
          this note.)\n\n{text}"
@@ -104,7 +104,7 @@ pub(crate) fn chat(text: &str) -> String {
 /// Asks for experiments that the learner can choose from. The page makes a button of each line in the block.
 pub(crate) fn lab_topics() -> String {
     format!(
-        "(From the code-tutor app: the learner wants to do an experiment in the lab, about the lesson in this \
+        "(From the Know-Why app: the learner wants to do an experiment in the lab, about the lesson in this \
          chat.)\n\n{}\n\n{}\n\n(Answer with nothing but a fenced code block in the language `lab`: three backticks and \
          the word lab, then one experiment on each line, without numbers, links or bold. The app shows them as buttons \
          and asks what the learner expects. Don't change the notes, don't continue the course, and don't send a \
@@ -122,7 +122,7 @@ pub(crate) fn lab(topic: &str, guess: Option<&str>) -> String {
         None => ("They didn't want to guess.".to_owned(), " Leave out the part about what they expected."),
     };
     format!(
-        "(From the code-tutor app: the learner does an experiment in the lab. Follow these instructions for this \
+        "(From the Know-Why app: the learner does an experiment in the lab. Follow these instructions for this \
          answer only.)\n\n{}\n\n{}\n\n(In the app, this is different: They have been asked what they expect, so answer \
          now and don't ask for it.{compare} You can't run anything, so don't offer to. When reading can't settle a step, such as what happens \
          at the same time, in a library or after a crash, say which one and why, and stop there instead of guessing. \
@@ -159,7 +159,7 @@ pub(crate) fn instructions(root: &Path, notes_file: Option<&Path>, background: &
         EXAMPLE,
         &format!("The learner's background, already read for you:\n{}", known(background)),
         &format!(
-            "You are running inside the code-tutor app, with the code of {root} open beside this chat. The project is \
+            "You are running inside the Know-Why app, with the code of {root} open beside this chat. The project is \
              read-only. Use your file reading and search tools rather than a shell, and take line numbers from their \
              output. {writing} Reply with the lesson or \
              answer only: no remarks about what you are about to read."
@@ -258,7 +258,7 @@ pub(crate) fn course_rules(course: &[Planned], offers: &[Offer]) -> String {
         lessons.push_str(&offer.line(course));
     }
     format!(
-        "(From the code-tutor app.) The app shows the course as a list, and every lesson has its own page and its own \
+        "(From the Know-Why app.) The app shows the course as a list, and every lesson has its own page and its own \
          chat. This chat is for one lesson only. When it is finished, say so in one short sentence and stop: the \
          learner opens the next lesson with a button. Never teach the next lesson here, not even when they ask for it \
          here; point them to the button.\n\n{COURSE_BLOCK}\n\n{CHOOSING}\n\n{COURSE_FIRST}\n\n\
@@ -278,7 +278,7 @@ pub(crate) fn course_rules(course: &[Planned], offers: &[Offer]) -> String {
 /// The learner is waiting for this one, so everything that can wait is left for [`plan`].
 fn first_lesson_rules() -> String {
     format!(
-        "(From the code-tutor app.) The app shows the course as a list, and every lesson has its own page and its own \
+        "(From the Know-Why app.) The app shows the course as a list, and every lesson has its own page and its own \
          chat. There is no course yet. The learner is waiting, so teach the first lesson right away and don't plan \
          the others: the app asks for them while the learner reads. This replaces what the instructions say about \
          listing a course and about notes for this first message.\n\n\
@@ -293,7 +293,7 @@ fn first_lesson_rules() -> String {
 pub(crate) fn about_change(root: &Path) -> String {
     let details = with_slashes(&root.join(DETAILS));
     format!(
-        "(From the code-tutor app.) This is not a course about the project. It is about one change to it, which a \
+        "(From the Know-Why app.) This is not a course about the project. It is about one change to it, which a \
          coding agent wrote. The learner is responsible for it, has only a high-level view of it, and must understand \
          it before it goes to review. This replaces what the instructions say about a course and about notes.\n\n\
          The folder is a frozen copy of the project after the change. {details}/summary.md lists the files that \
@@ -382,7 +382,7 @@ pub(crate) fn redraw(problems: &[Vec<String>]) -> String {
         format!("Diagram {} of those with a problem:\n{problems}", index + 1)
     });
     format!(
-        "(From the code-tutor app: the learner won't see this message or your answer.) The app can't draw what you \
+        "(From the Know-Why app: the learner won't see this message or your answer.) The app can't draw what you \
          wrote.\n\n{}\n\n{}\n\n{}\n\nAnswer with only the corrected diagrams, each of the same kind as before, \
          complete and in its own block, in the same order. Take line numbers from the files.\n\nSend the corrected diagrams.",
         lists.collect::<Vec<_>>().join("\n\n"),
@@ -402,7 +402,7 @@ pub(crate) fn plan(course: &[Planned], offers: &[Offer]) -> String {
     }
     let lessons = course.iter().map(|lesson| lesson.line(course)).collect::<Vec<_>>().join("\n");
     format!(
-        "(From the code-tutor app: the learner is reading the lesson and won't see this message or your answer. Don't \
+        "(From the Know-Why app: the learner is reading the lesson and won't see this message or your answer. Don't \
          teach and don't speak to them.) Choose the lessons that come after what they have now. Read the design \
          documents and enough of the main parts to choose well, and check the documents against the code. \
          A course has 5 to 8 lessons in all, or fewer for a tiny project. Each one is a question.\n\n\
@@ -429,7 +429,7 @@ pub(crate) fn search(course: &[Planned], offers: &[Offer], wish: &str) -> String
         )
     };
     format!(
-        "(From the code-tutor app: the learner is choosing lessons and won't see your answer. Don't teach, and don't \
+        "(From the Know-Why app: the learner is choosing lessons and won't see your answer. Don't teach, and don't \
          change the notes.) {wanted} Look in the code before you choose, so that every question can be answered there.\n\n\
          {CHOOSING}\n\nAnswer with a fenced code block in the language `course` that has only these lessons, each on a line that begins with `MORE:`, and the word \
          Done. These they have, were offered, have skipped or know already:\n\n{known}\n\nFind more lessons."
@@ -443,7 +443,7 @@ fn quote(text: &str) -> String {
 /// Asks for a lesson that the learner hasn't opened yet.
 pub(crate) fn ahead(request: &str) -> String {
     format!(
-        "(From the code-tutor app: you are writing this lesson while the learner still reads the one before it. They \
+        "(From the Know-Why app: you are writing this lesson while the learner still reads the one before it. They \
          will open it when they are ready. Don't say where they stopped, and don't change the notes in this \
          message.)\n\n{request}"
     )
@@ -467,7 +467,7 @@ pub(crate) fn check(
     let folder = if change { format!("{}\n\n", about_change(root)) } else { String::new() };
     let news = changed_since(since);
     format!(
-        "{folder}(From the code-tutor app.) Another agent wrote the lesson below about the code in {}. Somebody learns \
+        "{folder}(From the Know-Why app.) Another agent wrote the lesson below about the code in {}. Somebody learns \
          from it and can't tell when it is wrong. You didn't write it: check it like a skeptical reviewer. Change \
          nothing, and don't touch any notes.\n\n\
          Go through every statement of fact: what the code does and in which order, the names of buttons, files and \
@@ -523,7 +523,7 @@ pub(crate) fn judge(root: &Path, change: bool, lesson: &str, corrections: &[Corr
         format!("{}.\nOLD: {}\nCLAIM: {}\nNEW: {}", index + 1, found.says, found.because, found.instead)
     });
     format!(
-        "{folder}(From the code-tutor app.) A reviewer says that some things are wrong in a lesson about the code in {}. \
+        "{folder}(From the Know-Why app.) A reviewer says that some things are wrong in a lesson about the code in {}. \
          Somebody learns from the version that you choose, and can't tell when it is wrong. Reviewers are often wrong \
          too, for example because they misread the order in which code runs. Change nothing, and don't touch any \
          notes.\n\n\
@@ -544,7 +544,7 @@ pub(crate) fn corrected(corrections: &[Correction]) -> String {
         format!("- It said: {}\n  Wrong because: {}\n  Now: {}", found.says, found.because, found.instead)
     });
     format!(
-        "(From the code-tutor app: somebody checked the lesson against the code. The learner sees it corrected. Go on \
+        "(From the Know-Why app: somebody checked the lesson against the code. The learner sees it corrected. Go on \
          from the corrected version, without mentioning this.)\n\n{}",
         list.collect::<Vec<_>>().join("\n")
     )
@@ -552,7 +552,7 @@ pub(crate) fn corrected(corrections: &[Correction]) -> String {
 
 /// Mistakes that weaker models make in lessons, although the instructions forbid them. At the end of the request,
 /// because such a model follows best what it read last. Written for DeepSeek, and sent to all but frontier models.
-const CHECKLIST: &str = "(From the code-tutor app.) Before you send the lesson, go through this list and \
+const CHECKLIST: &str = "(From the Know-Why app.) Before you send the lesson, go through this list and \
     correct what fails. Don't mention the list.\n\n\
     - Every button, label or message you name is copied from code you have read in this session. If you haven't seen \
     it there, look it up, or say in plain words what the person does.\n\
@@ -584,7 +584,7 @@ pub(crate) fn checklist(change: bool, language: Language) -> String {
 /// Asks for a lesson that was written before.
 pub(crate) fn again(request: &str) -> String {
     format!(
-        "(From the code-tutor app: the learner had this lesson before and wants it written again. Read the code as it \
+        "(From the Know-Why app: the learner had this lesson before and wants it written again. Read the code as it \
          is now, and check what the notes and other lessons say against it. Teach the lesson as if it were new, \
          without mentioning the earlier one. When other lessons already name the main parts of the project, keep those \
          names.)\n\n{request}"
@@ -594,7 +594,7 @@ pub(crate) fn again(request: &str) -> String {
 /// Told to a session that started before the learner changed their background.
 pub(crate) fn background_changed(background: &str) -> String {
     format!(
-        "(From the code-tutor app: the learner changed what they said about themselves. Use this from now on, without mentioning \
+        "(From the Know-Why app: the learner changed what they said about themselves. Use this from now on, without mentioning \
          it:\n{})",
         known(background)
     )
@@ -711,7 +711,7 @@ mod tests {
     #[test]
     fn instructions_say_how_to_teach_and_what_the_learner_knows() {
         let text = instructions(Path::new("/p"), Some(Path::new("/n/p.md")), "Python");
-        assert!(text.contains("# Code tutor"));
+        assert!(text.contains("# Know-Why"));
         assert!(text.contains("already read for you:\nPython"));
         assert!(instructions(Path::new("/p"), None, "").contains(UNKNOWN));
     }

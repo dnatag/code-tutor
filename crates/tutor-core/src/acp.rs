@@ -89,7 +89,7 @@ impl Agent {
             let (root, notes) = (place.root.to_owned(), place.notes.map(Path::to_owned));
             Client
                 .v1()
-                .name("code-tutor")
+                .name("know-why")
                 .on_receive_notification(
                     async move |news: SessionNotification, _| {
                         report(&news, &banners, &on_progress);
@@ -104,7 +104,7 @@ impl Agent {
                     acp::on_receive_request!(),
                 )
                 .connect_with(process, async move |connection: ConnectionTo<acp::Agent>| {
-                    let me = Implementation::new("code-tutor", env!("CARGO_PKG_VERSION"));
+                    let me = Implementation::new("know-why", env!("CARGO_PKG_VERSION"));
                     let hello = InitializeRequest::new(ProtocolVersion::V1).client_info(me);
                     let hello = connection.send_request(hello).block_task().await?;
                     if ready_sender.send((connection.clone(), hello.agent_capabilities)).is_ok() {

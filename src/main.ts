@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, type Overview } from "./api";
 import { connectChanges } from "./changes";
@@ -27,11 +28,16 @@ function showStarted(started: boolean) {
   $("rebuild").hidden = !started;
 }
 
+function nameWindow(title: string) {
+  document.title = title;
+  getCurrentWindow().setTitle(title).catch(report);
+}
+
 async function showCourse(project: Overview) {
   for (const id of ["rail", "lesson", "divider", "source"]) $(id).hidden = false;
   isChange = project.change !== null;
   document.body.classList.toggle("about-change", isChange);
-  document.title = `${project.name} · code-tutor`;
+  nameWindow(`${project.name} · ${t.appName}`);
   $("welcome-title").textContent = t.learnProject(project.name);
   $("unprotected").hidden = project.sandboxed;
   followJourney(project.root, drawWaypoints);
@@ -111,6 +117,7 @@ if (import.meta.env.MODE === "e2e") await import("@wdio/tauri-plugin");
 
 // First, because everything after it says something.
 speak(await api.language().catch(() => language));
+nameWindow(t.appName);
 try {
   const project = await api.overview();
   await (project ? showCourse(project) : showHome());

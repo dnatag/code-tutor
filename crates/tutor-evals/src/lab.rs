@@ -49,7 +49,7 @@ pub struct Lab {
     pub agent: String,
     pub model: Option<String>,
     pub thinking: Option<String>,
-    /// The commit of code-tutor, with a `+` when it had other changes.
+    /// The commit of Know-Why, with a `+` when it had other changes.
     pub app: String,
     pub lesson: String,
     /// The agent's whole answer when it was asked for experiments.

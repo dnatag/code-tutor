@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    code_tutor_lib::run()
+    know_why_lib::run()
 }

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { $, $$, browser, expect } from "@wdio/globals";
-import { diagramFits, lookAt, reload } from "./page";
+import { diagramFits, lookAt, reload, windowTitle } from "./page";
 
 // Runs last, without a project on the command line. The course on `shop` is there already, in English.
 
@@ -19,7 +19,7 @@ const english = (...allowed: string[]) =>
     }
     return [...new Set(found)];
   }, allowed);
-const NAMES = ["scripted-agent", "My agent", "Small", "Large", "shop", "till", "README", "Python", "Haskell", "Integer overflow", "Scratch", "Rust", "TOML", "Markdown", "Cargo", "add", "AI", "Git", "code-tutor", "Alt", "Ctrl"];
+const NAMES = ["scripted-agent", "My agent", "Small", "Large", "shop", "till", "README", "Python", "Haskell", "Integer overflow", "Scratch", "Rust", "TOML", "Markdown", "Cargo", "add", "AI", "Git", "Know-Why", "Alt", "Ctrl"];
 
 /** The driver sets a menu without telling the page. */
 const choose = (menu: string, language: string) =>
@@ -36,6 +36,7 @@ describe("Chinese", () => {
     await choose("#home-language", "zh-Hans");
     await expect($("#home-title")).toHaveText("你的课程");
     await expect($("html")).toHaveAttribute("lang", "zh-Hans");
+    await browser.waitUntil(async () => (await windowTitle()) === "所以然");
     const root = await $$("#course-list small").map((folder) => folder.getText());
     const lessons = await $$("#latest-lessons li").map((lesson) => lesson.getText());
     const why = await $("#latest-why").getText();
@@ -144,7 +145,7 @@ describe("Chinese", () => {
   });
 
   it("describes changes", async () => {
-    const till = join(process.env.CODE_TUTOR_E2E!, "till");
+    const till = join(process.env.KNOW_WHY_E2E!, "till");
     await browser.execute(async (path) => {
       const { invoke } = (window as unknown as { __TAURI__: { core: { invoke(name: string, about: object): Promise<void> } } }).__TAURI__.core;
       await invoke("use_language", { language: "zh-Hans" });

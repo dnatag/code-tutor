@@ -36,7 +36,7 @@ async fn teaches_a_lesson_and_answers() {
 
 /// Whether an agent that was sent "echo" heard only that, and the note that comes with every message.
 fn nothing_new(told: &str) -> bool {
-    told.starts_with("(From the code-tutor app: the app draws") && told.matches("\n\n").count() == 1
+    told.starts_with("(From the Know-Why app: the app draws") && told.matches("\n\n").count() == 1
 }
 
 #[tokio::test]
@@ -46,7 +46,7 @@ async fn an_agent_hears_the_instructions_once_and_the_background_when_it_changes
     app.start().await;
     app.settled().await;
     let told = app.say("lesson", "echo").await;
-    assert!(!told.contains("# Code tutor") && told.contains("The course now"), "it wasn't there for the plan: {told}");
+    assert!(!told.contains("# Know-Why") && told.contains("The course now"), "it wasn't there for the plan: {told}");
     assert!(nothing_new(&app.say("lesson", "echo").await));
 
     app.tutor.use_profile(&Profile::parse("Haskell")).await.unwrap();
@@ -64,7 +64,7 @@ async fn a_new_session_gets_the_instructions_and_the_transcript() {
     assert_eq!(app.tutor.overview().profile.about, "Python");
     let told = app.say("lesson", "echo").await;
     for part in
-        ["# Code tutor", "already read for you:\nPython", "LEARNER:\nTeach me this project.", "TUTOR:\n# Lesson 1"]
+        ["# Know-Why", "already read for you:\nPython", "LEARNER:\nTeach me this project.", "TUTOR:\n# Lesson 1"]
     {
         assert!(told.contains(part), "{part} is missing");
     }

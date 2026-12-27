@@ -2,7 +2,7 @@
 
 Status: judged twice by three models on 2026-12-22. The proposal is in "Round two", at the end. The owner has since decided that changes are taught, because they need to understand what an agent wrote before they give it to automatic review. The first version teaches unfinished work, and the experiment now shapes the form of the lesson. Work that has landed is not built yet. Since 2026-12-24, lessons of a course notice when the code that they link to has changed (R4 and R5), and can be checked again after a click (R6 and R9). `AGENTS.md` says how, and the list below describes the app before that.
 
-A course is written once, but the code isn't. Coding agents change it all day, in several branches and worktrees at the same time. Some of that is committed, some isn't, some becomes a pull request, and some is thrown away. This document lists what that asks of code-tutor.
+A course is written once, but the code isn't. Coding agents change it all day, in several branches and worktrees at the same time. Some of that is committed, some isn't, some becomes a pull request, and some is thrown away. This document lists what that asks of Know-Why.
 
 ## What the app does today
 
@@ -147,7 +147,7 @@ The same three models saw each other's answers, the proposals above and the Graf
 
 Two bugs came first and are fixed: notes shared by folders with the same name, and questions about lines the learner didn't see.
 
-1. Opening a worktree lists its siblings that have changes, latest activity first. `code-tutor <folder>` goes straight to one.
+1. Opening a worktree lists its siblings that have changes, latest activity first. `know-why <folder>` goes straight to one.
 2. One click teaches the change. The starting point is shown and can be changed, because a local main branch may be old and stacked branches start elsewhere.
 3. Later edits to the original never change the lesson, its code or its answers.
 4. The agent can't write to the original, its `.git` or the copy.

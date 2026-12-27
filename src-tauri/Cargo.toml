@@ -1,5 +1,5 @@
 [package]
-name = "code-tutor"
+name = "know-why"
 description = "Teaches you your own codebase, beside the code."
 version.workspace = true
 edition.workspace = true
@@ -10,7 +10,7 @@ publish = false
 
 [lib]
 # A name of its own, because on Windows a library and a program can't share one.
-name = "code_tutor_lib"
+name = "know_why_lib"
 
 [features]
 # A WebDriver server inside the app, for the end-to-end tests. Never in a release.

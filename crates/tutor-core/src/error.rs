@@ -74,7 +74,7 @@ pub enum Error {
     Closed,
     #[error("There is no folder at {0}")]
     NoFolder(String),
-    #[error("The system doesn't let code-tutor read {0}")]
+    #[error("The system doesn't let Know-Why read {0}")]
     NoAccess(String),
     #[error("There is no file at {0}")]
     NoFile(String),

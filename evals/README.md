@@ -1,6 +1,6 @@
 # Evals
 
-These show whether a change makes the courses and lessons better or worse. Run them once, when a change to what agents are told, to how lessons are chosen or to what the app knows about the learner is finished. They ask real models, so they cost money and don't run in CI. That is why the default is two runs: Huey for an expert and code-tutor for a newcomer. Twelve runs with their grades can use up a good part of a Claude subscription's 5-hour limit, so ask before you start more. When the limit is reached, recording stops, and the same command goes on later.
+These show whether a change makes the courses and lessons better or worse. Run them once, when a change to what agents are told, to how lessons are chosen or to what the app knows about the learner is finished. They ask real models, so they cost money and don't run in CI. That is why the default is two runs: Huey for an expert and Know-Why for a newcomer. Twelve runs with their grades can use up a good part of a Claude subscription's 5-hour limit, so ask before you start more. When the limit is reached, recording stops, and the same command goes on later.
 
 ```sh
 cargo run -p tutor-evals -- record target/evals/mine      # the app teaches, about 6 minutes with Claude

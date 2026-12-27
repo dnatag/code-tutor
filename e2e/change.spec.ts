@@ -64,7 +64,7 @@ describe("a change", () => {
 
   it("says when the work has changed since", async () => {
     await expect($("#moved-on")).not.toBeDisplayed();
-    writeFileSync(join(process.env.CODE_TUTOR_E2E!, "till/src/receipt.rs"), "// Rewritten.\n");
+    writeFileSync(join(process.env.KNOW_WHY_E2E!, "till/src/receipt.rs"), "// Rewritten.\n");
     await browser.execute(() => dispatchEvent(new Event("focus")));
     await expect($("#moved-on")).toBeDisplayed();
   });

@@ -42,8 +42,8 @@ async fn every_installed_agent_starts_and_lists_its_options() {
 }
 
 /// Prints the course, two lessons and two guided replies about this repository. It uses the learner's own agent, so it costs a little:
-/// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents two_lessons -- --ignored --nocapture`
-/// With `CODE_TUTOR_LANGUAGE=zh`, it teaches somebody new to programming in Simplified Chinese, and with `zh-TW` in
+/// `KNOW_WHY_TRY=claude cargo test -p tutor-tests --test installed_agents two_lessons -- --ignored --nocapture`
+/// With `KNOW_WHY_LANGUAGE=zh`, it teaches somebody new to programming in Simplified Chinese, and with `zh-TW` in
 /// Traditional Chinese.
 #[tokio::test]
 #[ignore = "asks a real model"]
@@ -51,13 +51,13 @@ async fn teaches_two_lessons() {
     let folder = tempfile::tempdir().unwrap();
     let search_path = shell_path().await;
     let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
-    if let Ok(wanted) = std::env::var("CODE_TUTOR_TRY") {
+    if let Ok(wanted) = std::env::var("KNOW_WHY_TRY") {
         agents.retain(|agent| agent.id == wanted);
     }
-    if let Ok(model) = std::env::var("CODE_TUTOR_MODEL") {
+    if let Ok(model) = std::env::var("KNOW_WHY_MODEL") {
         agents[0].model = Some(model);
     }
-    if let Ok(level) = std::env::var("CODE_TUTOR_THINKING") {
+    if let Ok(level) = std::env::var("KNOW_WHY_THINKING") {
         agents[0].thinking = Some(level);
     }
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
@@ -69,10 +69,10 @@ async fn teaches_two_lessons() {
         search_path,
         on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
     };
-    let repository = std::env::var("CODE_TUTOR_PROJECT")
+    let repository = std::env::var("KNOW_WHY_PROJECT")
         .map_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), Into::into);
     let tutor = Tutor::open(Project::open(&repository).unwrap(), settings).await.unwrap();
-    let language = Language::for_locale(&std::env::var("CODE_TUTOR_LANGUAGE").unwrap_or_default());
+    let language = Language::for_locale(&std::env::var("KNOW_WHY_LANGUAGE").unwrap_or_default());
     let (learner, replies) = match language {
         Language::SimplifiedChinese => (
             "我是编程新手，没有系统学过任何编程语言。我会让 AI 帮我写小程序，想看懂 AI 写出来的代码。",
@@ -132,16 +132,16 @@ async fn teaches_two_lessons() {
     tutor.close().await.unwrap();
 }
 
-/// Prints the course that an agent plans for this repository, or for CODE_TUTOR_PROJECT, without its lessons. Read it
+/// Prints the course that an agent plans for this repository, or for KNOW_WHY_PROJECT, without its lessons. Read it
 /// after changing how lessons are chosen or ordered. It asks a real model:
-/// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents plans_a_course -- --ignored --nocapture`
+/// `KNOW_WHY_TRY=claude cargo test -p tutor-tests --test installed_agents plans_a_course -- --ignored --nocapture`
 #[tokio::test]
 #[ignore = "asks a real model"]
 async fn plans_a_course() {
     let folder = tempfile::tempdir().unwrap();
     let search_path = shell_path().await;
     let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
-    if let Ok(wanted) = std::env::var("CODE_TUTOR_TRY") {
+    if let Ok(wanted) = std::env::var("KNOW_WHY_TRY") {
         agents.retain(|agent| agent.id == wanted);
     }
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
@@ -153,7 +153,7 @@ async fn plans_a_course() {
         search_path,
         on_event: Box::new(move |event| sender.send(event).unwrap_or_default()),
     };
-    let repository = std::env::var("CODE_TUTOR_PROJECT")
+    let repository = std::env::var("KNOW_WHY_PROJECT")
         .map_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), Into::into);
     let tutor = Tutor::open(Project::open(&repository).unwrap(), settings).await.unwrap();
     tutor.use_profile(&Profile::parse("Python, some SQL")).await.unwrap();
@@ -173,12 +173,12 @@ async fn plans_a_course() {
     assert!(overview.course.len() > 1, "nothing was planned");
 }
 
-/// Prints the unfinished work in the repository CODE_TUTOR_PROJECT, and how long finding and copying it takes:
-/// `CODE_TUTOR_PROJECT=~/git/shop cargo test -p tutor-tests --test installed_agents lists_changes -- --ignored --nocapture`
+/// Prints the unfinished work in the repository KNOW_WHY_PROJECT, and how long finding and copying it takes:
+/// `KNOW_WHY_PROJECT=~/git/shop cargo test -p tutor-tests --test installed_agents lists_changes -- --ignored --nocapture`
 #[tokio::test]
 #[ignore = "needs a repository"]
 async fn lists_changes() {
-    let project = std::env::var("CODE_TUTOR_PROJECT").unwrap();
+    let project = std::env::var("KNOW_WHY_PROJECT").unwrap();
     let folder = tempfile::tempdir().unwrap();
     let changes = Changes::new(folder.path().to_owned(), shell_path().await);
     let started = std::time::Instant::now();
@@ -195,30 +195,29 @@ async fn lists_changes() {
     }
 }
 
-/// Prints the lesson about the unfinished work in this repository, or in CODE_TUTOR_PROJECT. CODE_TUTOR_CHANGE is the
-/// name of a branch, and CODE_TUTOR_BASE what to compare it with. With CODE_TUTOR_STATE, the app can open the lesson
+/// Prints the lesson about the unfinished work in this repository, or in KNOW_WHY_PROJECT. KNOW_WHY_CHANGE is the
+/// name of a branch, and KNOW_WHY_BASE what to compare it with. With KNOW_WHY_STATE, the app can open the lesson
 /// afterwards. It asks a real model:
-/// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents teaches_a_change -- --ignored --nocapture`
+/// `KNOW_WHY_TRY=claude cargo test -p tutor-tests --test installed_agents teaches_a_change -- --ignored --nocapture`
 #[tokio::test]
 #[ignore = "asks a real model"]
 async fn teaches_a_change() {
     let variable = |name: &str| std::env::var(name).ok();
     let folder = tempfile::tempdir().unwrap();
-    let state = variable("CODE_TUTOR_STATE").map_or_else(|| folder.path().join("state"), Into::into);
-    let project =
-        variable("CODE_TUTOR_PROJECT").unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../..").into());
+    let state = variable("KNOW_WHY_STATE").map_or_else(|| folder.path().join("state"), Into::into);
+    let project = variable("KNOW_WHY_PROJECT").unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../..").into());
     let search_path = shell_path().await;
     let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
-    if let Some(wanted) = variable("CODE_TUTOR_TRY") {
+    if let Some(wanted) = variable("KNOW_WHY_TRY") {
         agents.retain(|agent| agent.id == wanted);
     }
 
     let changes = Changes::new(state.join("changes"), search_path.clone());
-    let source = match variable("CODE_TUTOR_CHANGE") {
+    let source = match variable("KNOW_WHY_CHANGE") {
         Some(name) => Source::Branch { name },
         None => changes.list(Path::new(&project)).await.unwrap().found.remove(0).source,
     };
-    let id = changes.freeze(Path::new(&project), &source, variable("CODE_TUTOR_BASE").as_deref()).await.unwrap();
+    let id = changes.freeze(Path::new(&project), &source, variable("KNOW_WHY_BASE").as_deref()).await.unwrap();
     let (copy, store) = changes.open(&id).await.unwrap();
 
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
@@ -249,14 +248,14 @@ async fn teaches_a_change() {
 }
 
 /// Prints this repository's `check_diagrams` explained in every way that the page offers. It asks a real model:
-/// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents explains_lines -- --ignored --nocapture`
+/// `KNOW_WHY_TRY=claude cargo test -p tutor-tests --test installed_agents explains_lines -- --ignored --nocapture`
 #[tokio::test]
 #[ignore = "asks a real model"]
 async fn explains_lines_in_every_way() {
     let folder = tempfile::tempdir().unwrap();
     let search_path = shell_path().await;
     let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
-    if let Ok(wanted) = std::env::var("CODE_TUTOR_TRY") {
+    if let Ok(wanted) = std::env::var("KNOW_WHY_TRY") {
         agents.retain(|agent| agent.id == wanted);
     }
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
@@ -295,7 +294,7 @@ async fn explains_lines_in_every_way() {
 }
 
 /// Teaches a small project, changes its code, and prints how the lesson is corrected. It asks a real model:
-/// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents checks_a_lesson_again -- --ignored --nocapture`
+/// `KNOW_WHY_TRY=claude cargo test -p tutor-tests --test installed_agents checks_a_lesson_again -- --ignored --nocapture`
 #[tokio::test]
 #[ignore = "asks a real model"]
 async fn checks_a_lesson_again() {
@@ -309,7 +308,7 @@ async fn checks_a_lesson_again() {
     std::fs::write(project.join("till.py"), code).unwrap();
     let search_path = shell_path().await;
     let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
-    if let Ok(wanted) = std::env::var("CODE_TUTOR_TRY") {
+    if let Ok(wanted) = std::env::var("KNOW_WHY_TRY") {
         agents.retain(|agent| agent.id == wanted);
     }
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
@@ -347,7 +346,7 @@ async fn checks_a_lesson_again() {
 
 /// Prints the experiments that an agent suggests about a small project, does the first one and one of the learner's own,
 /// and prints the notes file. It asks a real model:
-/// `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents does_experiments -- --ignored --nocapture`
+/// `KNOW_WHY_TRY=claude cargo test -p tutor-tests --test installed_agents does_experiments -- --ignored --nocapture`
 #[tokio::test]
 #[ignore = "asks a real model"]
 async fn does_experiments_in_the_lab() {
@@ -363,7 +362,7 @@ async fn does_experiments_in_the_lab() {
     std::fs::write(project.join("till.py"), code).unwrap();
     let search_path = shell_path().await;
     let mut agents = installed_agents(&search_path, None, &AgentConfig::default());
-    if let Ok(wanted) = std::env::var("CODE_TUTOR_TRY") {
+    if let Ok(wanted) = std::env::var("KNOW_WHY_TRY") {
         agents.retain(|agent| agent.id == wanted);
     }
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();

@@ -4,7 +4,7 @@ use std::time::Duration;
 use tokio::process::Command;
 use tokio::time::timeout;
 
-const MARK: &str = "code-tutor-path:";
+const MARK: &str = "know-why-path:";
 
 /// The PATH of the user's terminal. An app opened from the Dock or Finder gets a much shorter one,
 /// which hides most agents.
@@ -35,8 +35,8 @@ mod tests {
 
     #[test]
     fn ignores_what_start_up_files_print() {
-        assert_eq!(marked_line("Welcome!\n\ncode-tutor-path:/a:/b\n").as_deref(), Some("/a:/b"));
+        assert_eq!(marked_line("Welcome!\n\nknow-why-path:/a:/b\n").as_deref(), Some("/a:/b"));
         assert_eq!(marked_line("Welcome!\n"), None);
-        assert_eq!(marked_line("code-tutor-path:\n"), None);
+        assert_eq!(marked_line("know-why-path:\n"), None);
     }
 }

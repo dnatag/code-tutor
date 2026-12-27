@@ -1,6 +1,6 @@
-# Working on code-tutor
+# Working on Know-Why
 
-code-tutor is a desktop app for people who want to understand their own codebase, often one that AI agents wrote. It teaches them like a capable junior colleague. Learners drill down constantly, so the code must stay visible while they ask. Judge every change by that.
+Know-Why is a desktop app for people who want to understand their own codebase, often one that AI agents wrote. It teaches them like a capable junior colleague. Learners drill down constantly, so the code must stay visible while they ask. Judge every change by that.
 
 Use the rust-best-practices skill for all Rust work.
 
@@ -26,11 +26,11 @@ npm run build && npm test
 npm run e2e:build && npm run e2e    # screenshots in e2e/output
 ```
 
-Look at the screenshots after changing the page. When a behaviour is new, add it to the scripted agent and test it there first. After changing an adapter version, run `cargo test -p tutor-tests --test installed_agents every_installed -- --ignored`. After changing what an agent is told, read two real lessons: `CODE_TUTOR_TRY=claude cargo test -p tutor-tests --test installed_agents two_lessons -- --ignored --nocapture`, `explains_lines` for what it is told about lines, `plans_a_course` for how lessons are chosen and ordered, `checks_a_lesson_again` for what a reviewer is told when the code has changed, or `does_experiments` for the lab. `CODE_TUTOR_MODEL` and `CODE_TUTOR_THINKING=high` set the model and the thinking level for `two_lessons`. That asks a real model. Reading shows how a lesson feels; the evals show whether it is better or worse than before, so when a feature is finished, ask whether to run them (`evals/README.md`): two runs, and a third only to break a tie. The lab has evals of its own, which cost much less.
+Look at the screenshots after changing the page. When a behaviour is new, add it to the scripted agent and test it there first. After changing an adapter version, run `cargo test -p tutor-tests --test installed_agents every_installed -- --ignored`. After changing what an agent is told, read two real lessons: `KNOW_WHY_TRY=claude cargo test -p tutor-tests --test installed_agents two_lessons -- --ignored --nocapture`, `explains_lines` for what it is told about lines, `plans_a_course` for how lessons are chosen and ordered, `checks_a_lesson_again` for what a reviewer is told when the code has changed, or `does_experiments` for the lab. `KNOW_WHY_MODEL` and `KNOW_WHY_THINKING=high` set the model and the thinking level for `two_lessons`. That asks a real model. Reading shows how a lesson feels; the evals show whether it is better or worse than before, so when a feature is finished, ask whether to run them (`evals/README.md`): two runs, and a third only to break a tie. The lab has evals of its own, which cost much less.
 
 The pictures in the README are of real lessons about this project. When the page has changed much, take them again with `npm run e2e:build && npm run pictures`, look at each one, and put them into `docs/pictures` as `e2e/pictures.conf.ts` says. That asks a real model.
 
-Never test with anyone's real lessons. Set `CODE_TUTOR_STATE` and `CODE_TUTOR_NOTES` to temporary folders, as the tests do.
+Never test with anyone's real lessons. Set `KNOW_WHY_STATE` and `KNOW_WHY_NOTES` to temporary folders, as the tests do.
 
 ## Release
 
@@ -38,6 +38,7 @@ Raise `version` in `Cargo.toml`, merge, and push a tag with the same number, suc
 
 ## Decisions
 
+- The app is called Know-Why, and 所以然 in Chinese. The name says what somebody has afterwards, and the line under it says how: until 0.5.0 it was code-tutor, which sounded like a tool that teaches programming. `~/.code-tutor`, `~/.code-tutor-app` and `.code-tutor` in the copy of a change keep the old name, because saved lessons link into them by their full path and running sessions know the notes file.
 - Tauri, with a Rust backend and a TypeScript page: small downloads, and end-to-end tests that also run on macOS.
 - ACP rather than one agent's SDK, so the agent can be swapped.
 - The built-in agents are in `agents.rs`. `agents.toml` in the state folder changes, adds or hides them; it is optional, and a mistake in it is reported instead of ignored.

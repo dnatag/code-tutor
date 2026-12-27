@@ -1,11 +1,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
-import { lookAt, reload } from "./page";
+import { lookAt, reload, windowTitle } from "./page";
 
 // Runs after course.spec.ts, without a project on the command line.
 const agents = (text: string) => {
-  const state = join(process.env.CODE_TUTOR_E2E!, "state");
+  const state = join(process.env.KNOW_WHY_E2E!, "state");
   mkdirSync(state, { recursive: true });
   writeFileSync(join(state, "agents.toml"), text);
 };
@@ -77,5 +77,6 @@ describe("the home page", () => {
     await $("#to-courses").click();
     await expect($("#course-list .open")).toHaveText("shop");
     await expect($("#rail")).not.toBeDisplayed();
+    await browser.waitUntil(async () => (await windowTitle()) === "Know-Why");
   });
 });

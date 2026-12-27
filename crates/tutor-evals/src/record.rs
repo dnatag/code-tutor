@@ -45,7 +45,7 @@ pub struct Record {
     pub agent: String,
     pub model: Option<String>,
     pub thinking: Option<String>,
-    /// The commit of code-tutor that taught, with a `+` when it had other changes.
+    /// The commit of Know-Why that taught, with a `+` when it had other changes.
     pub app: String,
     /// The questions of all lessons, with the reasons for them.
     pub course: Vec<Chosen>,

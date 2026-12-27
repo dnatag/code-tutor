@@ -3,4 +3,4 @@
 /**
  * Why a file isn't in the copy, or isn't worth a lesson. Saved with the change, so a phrase can't be altered.
  */
-export type Reason = "a link that leads out of the project" | "another repository" | "code-tutor uses this name itself" | "its name isn't valid text" | "too large" | "may hold a password or key" | "not a file" | "only line endings" | "lock file" | "generated" | "not text";
+export type Reason = "a link that leads out of the project" | "another repository" | "the app uses this name itself" | "its name isn't valid text" | "too large" | "may hold a password or key" | "not a file" | "only line endings" | "lock file" | "generated" | "not text";

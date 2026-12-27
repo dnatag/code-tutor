@@ -1,11 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, $$, browser, expect } from "@wdio/globals";
-import { diagramFits, lookAt, reload } from "./page";
+import { diagramFits, lookAt, reload, windowTitle } from "./page";
 
 describe("a course", () => {
   it("asks what the learner knows and starts lesson 1", async () => {
     await expect($("#welcome h1")).toHaveText("Learn shop");
+    await browser.waitUntil(async () => (await windowTitle()) === "shop · Know-Why");
     const heights = await browser.execute(() => [innerHeight, document.body.clientHeight]);
     expect(heights[0]).toBe(heights[1]); // The page fills the window.
     // Only macOS keeps an agent from changing the project, so the others must say so before it starts.
@@ -68,7 +69,7 @@ describe("a course", () => {
   });
 
   it("asks about the lines on the screen after the file has changed", async () => {
-    const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
+    const file = join(process.env.KNOW_WHY_E2E!, "shop/src/lib.rs");
     const before = readFileSync(file, "utf8");
     writeFileSync(file, "// An agent is rewriting this.\n");
     await $('[data-line="7"] b').click();
@@ -81,7 +82,7 @@ describe("a course", () => {
   });
 
   it("says when the code behind a lesson has changed, and checks it again", async () => {
-    const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
+    const file = join(process.env.KNOW_WHY_E2E!, "shop/src/lib.rs");
     const before = readFileSync(file, "utf8");
     const comeBack = () => browser.execute(() => void dispatchEvent(new Event("focus")));
     writeFileSync(file, `// New\n${before}`);
@@ -307,7 +308,7 @@ describe("a course", () => {
   });
 
   it("keeps an answer under its lines when the file changes", async () => {
-    const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
+    const file = join(process.env.KNOW_WHY_E2E!, "shop/src/lib.rs");
     const before = readFileSync(file, "utf8");
     const reopen = async () => {
       await reload();
@@ -329,7 +330,7 @@ describe("a course", () => {
   });
 
   it("shows a changed file again, but not while they are typing", async () => {
-    const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
+    const file = join(process.env.KNOW_WHY_E2E!, "shop/src/lib.rs");
     const before = readFileSync(file, "utf8");
     const change = async (text: string) => {
       writeFileSync(file, text);
@@ -380,7 +381,7 @@ describe("a course", () => {
     });
     await expect($("#define")).toBeDisplayed();
     await browser.saveScreenshot("e2e/output/define.png");
-    const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
+    const file = join(process.env.KNOW_WHY_E2E!, "shop/src/lib.rs");
     const before = readFileSync(file, "utf8");
     writeFileSync(file, `${before}\nmod more {\n    fn add() {}\n}\n`);
     await $("#define").click();
@@ -418,7 +419,7 @@ describe("a course", () => {
   });
 
   it("shows the steps and questions on a map of the file", async () => {
-    const file = join(process.env.CODE_TUTOR_E2E!, "shop/src/lib.rs");
+    const file = join(process.env.KNOW_WHY_E2E!, "shop/src/lib.rs");
     const before = readFileSync(file, "utf8");
     writeFileSync(file, `${before}\n${readFileSync("crates/tutor-core/src/diagram.rs", "utf8")}`);
     await $("#talk a.file").click();

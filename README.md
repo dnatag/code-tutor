@@ -1,14 +1,19 @@
-# code-tutor
+# Know-Why · 所以然
 
-Understand the code that your agents wrote. code-tutor is a desktop app that teaches you a codebase in short lessons, with the code open beside them.
+Short courses on the code your agents wrote. Know-Why is a desktop app that teaches you a codebase in short lessons, with the code open beside them.
 
-![Lesson 1 about code-tutor itself. On the left, a diagram of its main parts with a sentence for each. On the right, the code, with step 1 of the lesson marked.](docs/pictures/whole-picture.webp)
+![Lesson 1 about Know-Why itself. On the left, a diagram of its main parts with a sentence for each. On the right, the code, with step 1 of the lesson marked.](docs/pictures/whole-picture.webp)
 
 Agents can write, review and test code, but you still answer for it. Addy Osmani calls this answerability in his book *Agentic Engineering*:
 
 > Answerability is the guarantee that if someone asks, you can explain why.
 
-Tests can't give you that, and you don't have to read every line for it. You need the whole picture, how the main parts work together, and why the critical ones are the way they are. A course teaches that, and you ask about the details you want to know.
+A Chinese saying asks for the same, and gives the app both of its names:
+
+> 知其然，知其所以然。<br>
+> Know that it is so, and know why it is so.
+
+Your agents have the know-how. Tests can't give you the know-why, and you don't have to read every line for it. You need the whole picture, how the main parts work together, and why the critical ones are the way they are. A course teaches that, and you ask about the details you want to know.
 
 - **The whole picture first.** Lesson 1 draws the main parts of the project and follows one ordinary use through them. Every later lesson says where it is in that picture.
 - **What is critical, not everything.** Each lesson says why it is there, and you decide what stays in the course.
@@ -22,7 +27,7 @@ Tests can't give you that, and you don't have to read every line for it. You nee
 
 ```mermaid
 flowchart LR
-  You <-->|questions and lessons| App[code-tutor]
+  You <-->|questions and lessons| App[Know-Why]
   App <-->|instructions and answers| Agent[Your coding agent]
   Agent -->|reads| Project[Your project]
   App <-->|courses and chats| Disk[Your computer]
@@ -40,7 +45,7 @@ You need at least one of those agents, already signed in.
 
 | System | How |
 |---|---|
-| macOS 13 or later, Apple silicon or Intel | [Homebrew](#homebrew-on-macos-and-linux), or a `.dmg` from the [releases](https://github.com/dnatag/code-tutor/releases) |
+| macOS 13 or later, Apple silicon or Intel | [Homebrew](#homebrew-on-macos-and-linux), or a `.dmg` from the [releases](https://github.com/dnatag/know-why/releases) |
 | Linux, x64 or ARM64 | [Homebrew](#homebrew-on-macos-and-linux), or an `.AppImage` from the releases |
 | Windows, x64 | the `-setup.exe` from the releases |
 | anything else | [build it yourself](#build-it-yourself) |
@@ -50,18 +55,18 @@ You need at least one of those agents, already signed in.
 With [Homebrew](https://brew.sh):
 
 ```sh
-brew install --cask dnatag/tap/code-tutor
+brew install --cask dnatag/tap/know-why
 ```
 
-On macOS the app goes to your Applications folder, on Linux to `~/Applications` and into the menu of your desktop. `brew upgrade --cask code-tutor` installs a new version, and `brew uninstall --cask code-tutor` removes the app but not your courses.
+On macOS the app goes to your Applications folder, on Linux to `~/Applications` and into the menu of your desktop. `brew upgrade --cask know-why` installs a new version, and `brew uninstall --cask know-why` removes the app but not your courses.
 
 ### The first start
 
 The app isn't signed with a certificate from Apple or Microsoft, so your system may warn you, after installing and again after each update:
 
-- **macOS** blocks it. Try to open it, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. When your project is on another drive or in Documents, Desktop or Downloads, macOS also asks whether code-tutor may read it, and again after each update. If you said no, allow it under **Files & Folders** on the same page and open the app again. If that doesn't help, quit the app and run `tccutil reset All io.github.dnatag.code-tutor`, and macOS asks again.
+- **macOS** blocks it. Try to open it, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. When your project is on another drive or in Documents, Desktop or Downloads, macOS also asks whether Know-Why may read it, and again after each update. If you said no, allow it under **Files & Folders** on the same page and open the app again. If that doesn't help, quit the app and run `tccutil reset All io.github.dnatag.know-why`, and macOS asks again.
 - **Windows** may show a blue window. Click **More info**, then **Run anyway**.
-- **Linux** doesn't warn. If you downloaded the `.AppImage` yourself, make it executable first: `chmod +x code-tutor-linux-*.AppImage`.
+- **Linux** doesn't warn. If you downloaded the `.AppImage` yourself, make it executable first: `chmod +x know-why-linux-*.AppImage`.
 
 Each release has a `checksums-sha256.txt` to compare a download with. Homebrew does that for you.
 
@@ -70,8 +75,8 @@ Each release has a `checksums-sha256.txt` to compare a download with. Homebrew d
 You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 24 or later, and [what Tauri needs](https://v2.tauri.app/start/prerequisites/) on your system.
 
 ```sh
-git clone https://github.com/dnatag/code-tutor
-cd code-tutor
+git clone https://github.com/dnatag/know-why
+cd know-why
 npm install
 npm run tauri dev
 ```
@@ -120,7 +125,7 @@ After a lesson, as after a physics class, you can experiment: change something i
 2. **Say what you expect,** and why. You can leave this empty, but a wrong guess teaches you the most.
 3. **See what happens.** The tutor shows the change as a diff, follows it through the code before and after, and says where you were right and what you didn’t think of. What to remember goes into your course notes.
 
-![An experiment in the lab: the learner's guess, the change as a diff, and a table of what happens before and after. Beside it, the code that would change.](docs/pictures/lab.webp)
+![An experiment in the lab: the learner's guess, the change as a diff, and how the app works after it. Beside it, the code that the answer is about.](docs/pictures/lab.webp)
 
 The tutor reads the code instead of running it, and changes nothing in your project. When reading can’t settle something, such as what is left after a crash, it says so. Its answers are not checked, like the others in the chat.
 
@@ -176,11 +181,11 @@ thinking = "high"       # the same, for how long it thinks first
 
 Models outside `frontier` get a checklist with every lesson, against the mistakes that weaker models make. Your list replaces the default one. A name counts when a model has it as whole words, so `"opus"` means every Opus and `"opus 5.6"` only that one.
 
-The built-in ids are `opencode`, `pi`, `omp`, `claude` and `codex`. To try an agent once, set `CODE_TUTOR_AGENT="my-agent --acp"` instead.
+The built-in ids are `opencode`, `pi`, `omp`, `claude` and `codex`. To try an agent once, set `KNOW_WHY_AGENT="my-agent --acp"` instead.
 
 ## Where things are kept
 
-Your progress stays on your computer: course notes and your background in `~/.code-tutor`, conversations and copies of changes in `~/.code-tutor-app`.
+Your progress stays on your computer: course notes and your background in `~/.code-tutor`, conversations and copies of changes in `~/.code-tutor-app`. The app was called code-tutor before version 0.5.0, and the folders kept that name so that every course goes on.
 
 ## What the agent can do
 

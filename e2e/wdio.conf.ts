@@ -10,11 +10,11 @@ const suffix = process.platform === "win32" ? ".exe" : "";
 const built = (name: string) => join(root, "target/debug", name + suffix);
 
 // Every run gets a new folder. The test workers load this file too, and find it in the environment.
-const run = (process.env.CODE_TUTOR_E2E ??= mkdtempSync(join(tmpdir(), "code-tutor-e2e-")));
+const run = (process.env.KNOW_WHY_E2E ??= mkdtempSync(join(tmpdir(), "know-why-e2e-")));
 
 const app = (spec: string, ...args: string[]) => ({
   browserName: "tauri",
-  "tauri:options": { application: built("code-tutor"), args },
+  "tauri:options": { application: built("know-why"), args },
   "wdio:specs": [join(import.meta.dirname, `${spec}.spec.ts`)],
 });
 
@@ -44,10 +44,10 @@ export const config: WebdriverIO.Config = {
       "@wdio/tauri-service",
       {
         env: {
-          CODE_TUTOR_AGENT: built("scripted-agent"),
-          CODE_TUTOR_STATE: join(run, "state"),
-          CODE_TUTOR_NOTES: join(run, "notes"),
-          CODE_TUTOR_LANGUAGE: "en", // Whatever the computer is set to.
+          KNOW_WHY_AGENT: built("scripted-agent"),
+          KNOW_WHY_STATE: join(run, "state"),
+          KNOW_WHY_NOTES: join(run, "notes"),
+          KNOW_WHY_LANGUAGE: "en", // Whatever the computer is set to.
         },
       },
     ],
