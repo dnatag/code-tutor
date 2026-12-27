@@ -14,9 +14,9 @@ use crate::seen::Since;
 use crate::store::{Lines, Message, Note, Speaker, Talk};
 use crate::tutor::Correction;
 
-const SKILL: &str = include_str!("../../../skill/SKILL.md");
-const EXAMPLE: &str = include_str!("../../../skill/example.md");
-const LAB: &str = include_str!("../../../skill/lab.md");
+const TEACHING: &str = include_str!("../teach/teaching.md");
+const EXAMPLE: &str = include_str!("../teach/example.md");
+const LAB: &str = include_str!("../teach/lab.md");
 const MAX_HISTORY: usize = 40_000;
 /// So that one long message, such as a pasted log, can't take the place of everything else.
 const MAX_MESSAGE: usize = 10_000;
@@ -137,7 +137,7 @@ pub(crate) fn lab(topic: &str, guess: Option<&str>) -> String {
     )
 }
 
-/// The part of `lab.md` with this title, or its beginning. In the app, the page does some of the others.
+/// The part of `lab.md` with this title, or its beginning.
 fn lab_part(title: &str) -> &'static str {
     LAB.split("\n## ")
         .find(|part| part.starts_with(if title.is_empty() { "# The lab" } else { title }))
@@ -147,7 +147,6 @@ fn lab_part(title: &str) -> &'static str {
 
 /// Everything an agent needs to know at the start of a session.
 pub(crate) fn instructions(root: &Path, notes_file: Option<&Path>, background: &str) -> String {
-    let skill = SKILL.splitn(3, "---\n").last().unwrap_or(SKILL); // Without the skill's own header.
     let root = with_slashes(root);
     let writing = match notes_file {
         Some(file) => format!("The only file you can write is this project's notes file, {}.", with_slashes(file)),
@@ -155,7 +154,7 @@ pub(crate) fn instructions(root: &Path, notes_file: Option<&Path>, background: &
     };
     [
         "Follow these teaching instructions for this whole conversation.",
-        skill,
+        TEACHING,
         "The example.md that the instructions mention is included here, so don't look for it:",
         EXAMPLE,
         &format!("The learner's background, already read for you:\n{}", known(background)),
@@ -710,9 +709,8 @@ mod tests {
     use crate::diagram;
 
     #[test]
-    fn instructions_leave_out_the_skill_header() {
+    fn instructions_say_how_to_teach_and_what_the_learner_knows() {
         let text = instructions(Path::new("/p"), Some(Path::new("/n/p.md")), "Python");
-        assert!(!text.contains("description: Teaches"));
         assert!(text.contains("# Code tutor"));
         assert!(text.contains("already read for you:\nPython"));
         assert!(instructions(Path::new("/p"), None, "").contains(UNKNOWN));
@@ -730,7 +728,7 @@ mod tests {
 
     #[test]
     fn a_lab_in_the_app_neither_waits_for_a_guess_nor_runs_code() {
-        for title in ["", "The topics", "What they expect", "Show them", "When paper isn't enough"] {
+        for title in ["", "The topics", "Show them"] {
             assert!(!lab_part(title).is_empty(), "{title} is missing");
         }
         let (topics, asked) = (lab_topics(), lab("Stop at 255.\nAlways.", Some("It stops")));

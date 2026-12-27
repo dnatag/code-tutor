@@ -59,7 +59,7 @@ pub const MEASURES: [(&str, Better); 37] = [
 
 pub type Values = BTreeMap<String, f64>;
 
-/// `skill/SKILL.md` has these limits.
+/// `tutor-core/teach/teaching.md` has these limits.
 const MOST_WORDS: usize = 350;
 const MOST_LINKS: usize = 6;
 /// The language of a diagram that the app has read and can draw. One that it can't read is not in the answer.

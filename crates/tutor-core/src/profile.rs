@@ -1,7 +1,7 @@
 //! What the learner knows, and what they want from one project.
 //!
-//! What they know is kept beside the course notes, because it holds for every project. It is plain text, so that the
-//! skill can read it without this app, and so can the learner.
+//! What they know is kept beside the course notes, because it holds for every project. It is plain text, so that
+//! the learner can read and change it without this app.
 
 use std::fmt;
 use std::io::ErrorKind;
@@ -30,7 +30,7 @@ pub enum Level {
 impl Level {
     const ALL: [Self; 3] = [Self::Well, Self::Bit, Self::New];
 
-    /// How a line with everything at this level begins. `skill/SKILL.md` says what each one means for a lesson.
+    /// How a line with everything at this level begins. `teach/teaching.md` says what each one means for a lesson.
     fn label(self) -> &'static str {
         match self {
             Self::Well => "Knows well:",

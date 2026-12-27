@@ -26,10 +26,6 @@ For all of them:
 
 They pick one or more of them, or bring their own.
 
-## What they expect
-
-For each experiment, ask what they expect to happen, and why. Then stop and wait. If they don't want to guess, go on.
-
 ## Show them
 
 Under 300 words besides the diff, in this order:
@@ -41,9 +37,3 @@ Under 300 words besides the diff, in this order:
 5. **How sure:** say that this was read and not run. Name the one step that you are least sure of, or say that the code shown settles it.
 
 Add one line under `## Lab` in the notes file: the date, the change, what to remember, and `read` or `run`. If the lab shows a mistake in the project, say so and leave it: whether to change the project is their decision.
-
-## When paper isn't enough
-
-Some answers are not in the code that you can read: what happens at the same time, what a library or another system really does, how fast it is, what is left after a crash. Say which step you can't settle by reading, and offer to run it. The price is time, so say about how long it takes to fetch, build and run, and let them decide. Give what you can say on paper meanwhile.
-
-If they want it, run it in isolation, as you would for any trial, and only the part in question. Ask first if it needs something real outside the project, such as a database or an account. Show the command and the real output.
