@@ -52,6 +52,8 @@ describe("a change", () => {
     await $("#asking").$("button=Line by line").click();
     await expect($(".thread .tutor")).toBeDisplayed();
     await expect($(".thread .changed")).not.toExist();
+    await expect($(".thread .working")).not.toExist();
+    await expect($(".thread").$("button=Another way")).not.toBeDisplayed(); // Nobody edits a frozen copy.
   });
 
   it("lists what the lesson leaves out", async () => {

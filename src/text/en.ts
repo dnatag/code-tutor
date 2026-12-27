@@ -12,6 +12,18 @@ const files = (names: string[]) =>
 const lessons = (numbers: number[]) => `lesson ${numbers.join(" and ")}`;
 const span = (word: string, first: number, last: number) => (first === last ? `${word} ${first}` : `${word}s ${first}–${last}`);
 
+/** What a coding agent gets when the learner wants the other way. The learner reads it first, so it is in the language of the page. */
+interface Handoff {
+  place: string;
+  /** The lines, in a fence. */
+  quote: string;
+  asked: string;
+  /** What they said after the comparison. */
+  later: string;
+  reason: string;
+  comparison: string;
+}
+
 /** A sentence for every problem, from what Rust says about it. */
 type Sentences = { [One in Problem as One["type"]]: (about: One extends { about: infer About } ? About : undefined) => string };
 
@@ -214,6 +226,43 @@ export const en = {
   changedElsewhere: (names: string[]) => `Since then, ${files(names)} changed, but it seems that no code changed that this lesson links to.`,
   fileGone: "This file is gone",
   linkOutdated: "This code has changed since the lesson was written or checked",
+
+  // Another way
+  anotherWay: "Another way",
+  forAnotherWay: (wish: string) => (wish ? `Another way: ${wish}` : "Suggest another way"),
+  anotherWayWish: "What would you want instead?",
+  anotherWayExample: "Return part of it instead of an error",
+  anotherWayCompare: "Compare",
+  anotherWaySuggest: "Suggest one",
+  anotherWayBefore: "What these lines do",
+  anotherWayEarlier: "What came before",
+  anotherWayDiff: "Show the diff",
+  anotherWayChoose: "Which way do you want?",
+  anotherWayKeep: "Keep A",
+  anotherWayChange: "Choose B",
+  anotherWayAgain: "Try a different one",
+  anotherWayKept: "You kept today’s code",
+  anotherWayReason: "Why B? Your coding agent will read this too. You can leave it empty.",
+  anotherWayCopy: "Copy prompt",
+  anotherWayCopied: "Copied",
+  anotherWayOlder: "These buttons are about the last complete comparison.",
+  anotherWaySelected: "Selected, now copy it",
+  anotherWayRead: "Read the prompt for your coding agent",
+  anotherWayPrompt: ({ place, quote, asked, later, reason, comparison }: Handoff) =>
+    [
+      "I compared two ways to write some code, and I choose B. Please make it work that way.",
+      `**Where:** ${place}. This is how I saw it:\n\n${quote}`,
+      asked && `**What I asked:** ${asked}`,
+      reason && `**Why I chose this:** ${reason}`,
+      "**The comparison**, from an agent that only read the code. Nothing in it was built or run.",
+      `---\n\n${comparison}\n\n---`,
+      later && `**What I said after the comparison:** ${later}`,
+      "What I decided is how it should behave. How to write that is up to you: the diff is a sketch that shows the idea, not a recipe. You can run the code and look at everything that uses it, so write it the way that fits this project best, and find what else has to change with it.",
+      "Take what B could break seriously, and look for a design that prevents it before you settle for a warning. Lines may have moved, and the comparison may be wrong. Ask me first only if that changes what I decided, or before you make the same choice in the other places that it names.",
+      "Add a test that fails without the change, and run the project’s own checks. Don’t commit. At the end, tell me what you changed, where you left the sketch and why, and what behaves differently now.",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
 
   // The lab
   lab: "Lab",

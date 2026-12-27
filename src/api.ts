@@ -86,6 +86,8 @@ export const api = {
   chooseLessons: (open: boolean) => invoke<void>("choose_lessons", { open }),
   rebuildCourse: () => invoke<void>("rebuild_course"),
   say: (talk: string, text: string) => invoke<void>("say", { talk, text }),
+  /** Compares the lines of a question with another way. The wish can be empty. */
+  anotherWay: (talk: string, wish: string) => invoke<void>("another_way", { talk, wish }),
   labTopics: (talk: string) => invoke<void>("lab_topics", { talk }),
   /** Does a suggested experiment, or one of the learner's own. The guess can be empty. */
   lab: (talk: string, topic: string, guess: string) => invoke<void>("lab", { talk, topic, guess }),

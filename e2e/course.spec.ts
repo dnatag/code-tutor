@@ -339,7 +339,7 @@ describe("a course", () => {
     const shown = await $$("#code .waypoint").length;
     expect(shown).toBeGreaterThan(0);
     await $$(".thread")[0]!.$("button=Fold").click();
-    const draft = $$(".thread textarea")[1]!;
+    const draft = $$(".thread .reply textarea")[1]!;
     await draft.click();
     await change(`// One\n${before}`);
     await expect($$("#code .waypoint")).toBeElementsArrayOfSize(0); // They would stand beside other lines.
@@ -437,6 +437,72 @@ describe("a course", () => {
     await browser.saveScreenshot("e2e/output/map.png");
     await lookAt("map");
     writeFileSync(file, before);
+    await $("#talk a.file").click();
+  });
+
+  it("compares lines with another way, and hands the choice to a coding agent", async () => {
+    const before = await $$(".thread").length;
+    await $('[data-line="2"] b').click();
+    await $("#explain").click();
+    await expect($("#asking").$("button=Another way")).not.toExist(); // First they learn what it does.
+    await $("#asking").$("button=Summarize").click();
+    await expect($('[data-line="2"] + .thread .you')).toHaveText("Summarize these lines");
+    await $('[data-line="2"] + .thread').$("button=Another way").click();
+    const box = $(".thread:has(.wish:not([hidden]), .compared)"); // Its line moves when the file changes.
+    await expect(box.$(".reply")).not.toBeDisplayed();
+    await box.$(".wish textarea").setValue("I assumed that the till hears of it");
+    await browser.saveScreenshot("e2e/output/another-way-ask.png");
+    await lookAt("another-way-ask");
+    await box.$("button=Compare").click();
+    await expect(box.$("button=Choose B")).toBeDisplayed();
+    await expect(box.$(".compared .you")).toHaveText("Another way: I assumed that the till hears of it");
+    await expect(box.$(".language-diff")).not.toBeDisplayed();
+    await browser.saveScreenshot("e2e/output/another-way.png");
+    await lookAt("another-way");
+
+    // Keeping the code as it is ends it, and they can still change their mind.
+    await box.$("button=Keep A").click();
+    await expect(box.$("button=Choose B")).not.toBeDisplayed();
+    await expect(box.$(".compared table")).not.toBeDisplayed();
+    await browser.saveScreenshot("e2e/output/another-way-kept.png");
+    await box.$("summary=You kept today’s code").click();
+    await box.$("button=Choose B").click();
+    await box.$(".reason").setValue("A customer shouldn’t wait");
+    await browser.saveScreenshot("e2e/output/another-way-chosen.png");
+    await lookAt("another-way-chosen");
+    await box.$("summary=Read the prompt for your coding agent").click();
+    const prompt = box.$(".hand pre");
+    for (const part of ["I choose B", "A customer shouldn’t wait", "+    a.checked_add(b)"]) {
+      await expect(prompt).toHaveText(expect.stringContaining(part));
+    }
+    await box.$(".hand > button").click();
+    await expect(box.$(".hand > button")).toHaveText(expect.stringMatching(/^(Copied|Selected)/));
+
+    // Their agent changes the file, and the choice is still there.
+    const file = join(process.env.KNOW_WHY_E2E!, "shop/src/lib.rs");
+    const old = readFileSync(file, "utf8");
+    const comeBack = () => browser.execute(() => void dispatchEvent(new Event("focus")));
+    writeFileSync(file, `// New\n${old}`);
+    await comeBack();
+    await expect($("#rows")).toHaveText(expect.stringContaining("// New"));
+    await expect(box.$("button=Choose B")).toHaveAttribute("aria-pressed", "true");
+    await expect(box.$(".reason")).toHaveValue("A customer shouldn’t wait");
+    writeFileSync(file, old);
+    await comeBack();
+    await expect($("#rows")).not.toHaveText(expect.stringContaining("// New"));
+
+    // Another request that they stop leaves this comparison, and the page says which one the buttons are about.
+    await box.$("button=Try a different one").click();
+    await box.$(".wish textarea").setValue("wait");
+    await box.$("button=Compare").click();
+    await box.$(".working button").click();
+    await expect(box.$(".older")).toBeDisplayed();
+    await expect(box.$("button=Choose B")).toHaveAttribute("aria-pressed", "true");
+    await box.$(".older").scrollIntoView({ block: "center" });
+    await browser.saveScreenshot("e2e/output/another-way-older.png");
+    await lookAt("another-way-older");
+    await box.$("button=Remove").click();
+    await expect($$(".thread")).toBeElementsArrayOfSize(before);
     await $("#talk a.file").click();
   });
 

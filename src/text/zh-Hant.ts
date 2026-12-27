@@ -261,6 +261,43 @@ export const zhHant: Texts = {
   fileGone: "這個檔案已經不在了",
   linkOutdated: "寫完或檢查完這一課後，這段程式碼改過",
 
+  // Another way
+  anotherWay: "換個寫法",
+  forAnotherWay: (wish) => (wish ? `換個寫法：${wish}` : "建議另一種寫法"),
+  anotherWayWish: "你希望它怎麼做？",
+  anotherWayExample: "不要報錯，回傳一部分內容",
+  anotherWayCompare: "比一比",
+  anotherWaySuggest: "幫我想一個",
+  anotherWayBefore: "這幾行在做什麼",
+  anotherWayEarlier: "前面的內容",
+  anotherWayDiff: "查看具體改動",
+  anotherWayChoose: "你想要哪一種？",
+  anotherWayKeep: "保留 A",
+  anotherWayChange: "選 B",
+  anotherWayAgain: "再換一種",
+  anotherWayKept: "你保留了現在的程式碼",
+  anotherWayReason: "為什麼選 B？你的程式助理也會讀到。可以不填。",
+  anotherWayCopy: "複製提示詞",
+  anotherWayCopied: "已複製",
+  anotherWayOlder: "下面的按鈕對應最近一次完整的比較。",
+  anotherWaySelected: "已選取，請複製",
+  anotherWayRead: "查看給程式助理的提示詞",
+  anotherWayPrompt: ({ place, quote, asked, later, reason, comparison }) =>
+    [
+      "我比較了一段程式碼的兩種寫法，決定選 B。請讓它照 B 的方式運作。",
+      `**位置：**${place}。我看到的程式碼是這樣的：\n\n${quote}`,
+      asked && `**我問的是：**${asked}`,
+      reason && `**我這樣選的理由：**${reason}`,
+      "**以下是比較的內容。**寫它的 AI 助理只讀過程式碼，沒有建置，也沒有執行。",
+      `---\n\n${comparison}\n\n---`,
+      later && `**看完比較後我又說：**${later}`,
+      "我決定的是它應該有什麼行為，具體怎麼寫由你來定：裡面的 diff 只是說明想法的草稿，不必照抄。你能執行程式碼，也能查看所有用到它的地方，所以請用最適合這個專案的寫法，並找出還有哪些地方要跟著改。",
+      "請認真看待 B 可能帶來的問題：先想想能不能從設計上避免，真的不行再用提示來提醒。行號可能變了，比較的內容也可能有錯。只有當這會改變我的決定時，才需要先問我；裡面提到的其他地方如果也想這樣改，也請先問我。",
+      "請加一個測試：沒有這次修改時，它會失敗。然後執行專案自己的檢查。不要提交。最後告訴我你改了什麼，哪裡和草稿不同、為什麼，以及現在的行為有什麼不同。",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+
   // The lab
   lab: "實驗",
   labTopics: "幫我出幾個實驗",

@@ -46,6 +46,8 @@ export function noteText(note: Note, text = ""): string {
     case "lineByLine":
     case "diagram":
       return t.asked[note.type];
+    case "anotherWay":
+      return t.forAnotherWay(text);
     case "labTopics":
       return t.labTopics;
     case "lab":
