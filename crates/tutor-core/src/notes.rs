@@ -1,5 +1,5 @@
-//! The agent's notes about each course. The skill also keeps them when it is used without this app,
-//! so both choose the file in the same way: by the project's path, which is its first line.
+//! The agent's notes about each course. `teach/teaching.md` tells the agent how to choose the file, and this chooses it
+//! in the same way: by the project's path, which is its first line.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};

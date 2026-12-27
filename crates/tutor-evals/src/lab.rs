@@ -1,6 +1,6 @@
 //! Lets the app suggest and do experiments about lessons that were recorded earlier, and measures them.
 //!
-//! The lessons stay the same from one version of `skill/lab.md` to the next, and nothing else is taught, so that this
+//! The lessons stay the same from one version of `teach/lab.md` to the next, and nothing else is taught, so that this
 //! costs much less than a course.
 
 use std::collections::BTreeSet;
@@ -26,7 +26,7 @@ use crate::record::{self, Events, LIMIT, ROOT, Record, Teacher};
 const VERSION: u32 = 1;
 /// What the learner always expects. It is too simple for most changes, so the agent has something to judge.
 const GUESS: &str = "Only this one place has to change, and nothing else in the project notices.";
-/// `skill/lab.md` has these kinds and limits. The recorded lessons are in English.
+/// `teach/lab.md` has these kinds and limits. The recorded lessons are in English.
 const KINDS: [&str; 4] = ["Case", "Workflow", "Mechanism", "Design"];
 const MOST_TOPIC_WORDS: usize = 30;
 const MOST_WORDS: usize = 300;

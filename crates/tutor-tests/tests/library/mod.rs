@@ -177,16 +177,16 @@ async fn a_course_that_cannot_be_moved_keeps_its_notes() {
 }
 
 #[tokio::test]
-async fn notes_that_the_skill_wrote_stay_when_a_course_moves_there() {
+async fn notes_that_are_already_there_stay_when_a_course_moves_there() {
     let (app, _) = App::studied("").await;
     app.tutor.close().await.unwrap();
     let (from, to) = (app.path("shop"), app.path("market"));
     fs::create_dir(&to).unwrap();
     fs::write(app.path("notes/shop.md"), format!("{}\nAbout the shop\n", from.display())).unwrap();
-    fs::write(app.path("notes/market.md"), format!("{}\nFrom the skill\n", to.display())).unwrap();
+    fs::write(app.path("notes/market.md"), format!("{}\nAbout the market\n", to.display())).unwrap();
     library(&app).move_course(&from, &to).await.unwrap();
     let notes = fs::read_to_string(app.path("notes/market.md")).unwrap();
-    assert_eq!(notes, format!("{}\nFrom the skill\nAbout the shop\n", to.display()));
+    assert_eq!(notes, format!("{}\nAbout the market\nAbout the shop\n", to.display()));
 }
 
 #[tokio::test]

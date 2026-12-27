@@ -12,7 +12,7 @@ cargo run -p tutor-evals -- compare evals/baseline/claude target/evals/mine
 
 ## The lab
 
-After a change to `skill/lab.md`, or to `lab_topics` and `lab` in `prompt.rs`, run this instead. It takes a few minutes and costs much less than a course, because it starts from lessons in the baseline: the app suggests experiments about the second lesson of each and does all of them, and the judge reads the answers.
+After a change to `crates/tutor-core/teach/lab.md`, or to `lab_topics` and `lab` in `prompt.rs`, run this instead. It takes a few minutes and costs much less than a course, because it starts from lessons in the baseline: the app suggests experiments about the second lesson of each and does all of them, and the judge reads the answers.
 
 ```sh
 cargo run -p tutor-evals -- lab target/evals/my-lab --times 2     # does the experiments and grades them
