@@ -18,6 +18,8 @@ type Sentences = { [One in Problem as One["type"]]: (about: One extends { about:
 export const en = {
   /** The name of the language in the language itself. */
   ownName: "English",
+  /** In Chinese the app has a name of its own, from the saying 知其然，知其所以然. */
+  appName: "Know-Why",
   language: "Language",
   list: (names: string[]) => names.join(", "),
 
@@ -68,7 +70,7 @@ export const en = {
   learnProject: (project: string) => `Learn ${project}`,
   welcome: "Short lessons, one idea at a time. The code opens beside them.",
   welcomeNote: "Lessons skip what you know well and explain what is new. Leave anything open, or change it later under You.",
-  unprotected: "On this system, code-tutor can’t block the agent from changing your project. The agent is told not to, but commit or back up your work first.",
+  unprotected: "On this system, Know-Why can’t block the agent from changing your project. The agent is told not to, but commit or back up your work first.",
   startLesson1: "Start lesson 1",
   learnWhatChanged: "Learn what changed",
   welcomeChange: "One short lesson: how it is built, what is different, and what happens if it is wrong.",
@@ -340,7 +342,7 @@ export const en = {
     noProject: () => "Open a project first",
     closed: () => "The project was closed",
     noFolder: (path: string) => `There is no folder at ${path}`,
-    noAccess: (path: string) => `code-tutor isn’t allowed to read ${path}. On a Mac, allow it in System Settings > Privacy & Security > Files & Folders, then open the app again`,
+    noAccess: (path: string) => `Know-Why isn’t allowed to read ${path}. On a Mac, allow it in System Settings > Privacy & Security > Files & Folders, then open the app again`,
     noFile: (path: string) => `There is no file at ${path}`,
     outsideProject: (path: string) => `${path} is outside this project, so it isn’t shown here`,
     notAFile: (path: string) => `${path} is not a file`,

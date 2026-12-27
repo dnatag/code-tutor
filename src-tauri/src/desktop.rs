@@ -49,8 +49,8 @@ fn folder(variable: &str, default: PathBuf) -> PathBuf {
 impl Desktop {
     pub fn new(home: PathBuf) -> Self {
         let requested = env::args_os().nth(1).map(PathBuf::from).filter(|path| path.is_dir());
-        let state = folder("CODE_TUTOR_STATE", home.join(".code-tutor-app"));
-        let notes = folder("CODE_TUTOR_NOTES", home.join(".code-tutor"));
+        let state = folder("KNOW_WHY_STATE", home.join(".code-tutor-app"));
+        let notes = folder("KNOW_WHY_NOTES", home.join(".code-tutor"));
         let store = Store::new(state.clone());
         Self {
             agents: state.join("agents.toml"),
@@ -141,7 +141,7 @@ impl Desktop {
         if let Some(chosen) = Language::read(&self.state).await {
             return chosen;
         }
-        let locale = env::var("CODE_TUTOR_LANGUAGE").ok().or_else(sys_locale::get_locale);
+        let locale = env::var("KNOW_WHY_LANGUAGE").ok().or_else(sys_locale::get_locale);
         Language::for_locale(&locale.unwrap_or_default())
     }
 
@@ -209,7 +209,7 @@ impl Desktop {
 
     async fn tutor_for<R: Runtime>(&self, app: &AppHandle<R>, Place { project, store }: Place) -> Result<Tutor> {
         let search_path = self.search_path().await;
-        let custom = env::var("CODE_TUTOR_AGENT").ok();
+        let custom = env::var("KNOW_WHY_AGENT").ok();
         // Read for every project that is opened, so a change to the file doesn't need a restart.
         let config = AgentConfig::read(&self.agents).await?;
         let app = app.clone();

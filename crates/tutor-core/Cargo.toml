@@ -1,6 +1,6 @@
 [package]
 name = "tutor-core"
-description = "Lessons, agents and project reading for code-tutor, without any user interface."
+description = "Lessons, agents and project reading for Know-Why, without any user interface."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -20,7 +20,7 @@ similar = "3"
 thiserror.workspace = true
 tokio.workspace = true
 toml = "1"
-ts-rs = "12"
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
 uuid = { version = "1", features = ["v4"] }
 which = "8"
 

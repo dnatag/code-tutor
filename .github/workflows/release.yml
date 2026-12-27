@@ -42,12 +42,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, target: aarch64-apple-darwin, bundle: dmg, name: code-tutor-macos-arm64.dmg }
-          - { os: macos-latest, target: x86_64-apple-darwin, bundle: dmg, name: code-tutor-macos-x64.dmg }
+          - { os: macos-latest, target: aarch64-apple-darwin, bundle: dmg, name: know-why-macos-arm64.dmg }
+          - { os: macos-latest, target: x86_64-apple-darwin, bundle: dmg, name: know-why-macos-x64.dmg }
           # The oldest one with the libraries that Tauri needs, because an AppImage runs only on systems at least as new.
-          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundle: appimage, name: code-tutor-linux-x64.AppImage }
-          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, bundle: appimage, name: code-tutor-linux-arm64.AppImage }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, bundle: nsis, name: code-tutor-windows-x64-setup.exe }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundle: appimage, name: know-why-linux-x64.AppImage }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, bundle: appimage, name: know-why-linux-arm64.AppImage }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, bundle: nsis, name: know-why-windows-x64-setup.exe }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -121,11 +121,11 @@ jobs:
       - name: Write the cask and push it
         run: |
           mkdir -p tap/Casks
-          scripts/cask.sh "${GITHUB_REF_NAME#v}" downloads > tap/Casks/code-tutor.rb
+          scripts/cask.sh "${GITHUB_REF_NAME#v}" downloads > tap/Casks/know-why.rb
           cd tap
-          git add Casks/code-tutor.rb
+          git add Casks/know-why.rb
           if git diff --cached --quiet; then exit 0; fi # The job was started again.
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit --message "code-tutor $GITHUB_REF_NAME"
+          git commit --message "know-why $GITHUB_REF_NAME"
           git push

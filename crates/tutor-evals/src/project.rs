@@ -84,7 +84,7 @@ impl Subject {
 /// Fetches the project, unless that was done before. It stays out of this repository, where an agent would find the
 /// list of critical parts.
 async fn copy(name: &str, source: &str, commit: &str) -> Result<PathBuf> {
-    let folder = std::env::temp_dir().join("code-tutor-evals").join(commit);
+    let folder = std::env::temp_dir().join("know-why-evals").join(commit);
     let root = folder.join(name);
     if !root.is_dir() {
         fs::create_dir_all(&folder)?;

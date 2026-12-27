@@ -20,7 +20,7 @@ const doings: Record<Doing, string> = {
 const reasons: Record<Reason, string> = {
   "a link that leads out of the project": "指向專案外面的連結",
   "another repository": "另一個儲存庫",
-  "code-tutor uses this name itself": "code-tutor 自己要用這個名稱",
+  "the app uses this name itself": "應用程式自己要用這個名稱",
   "its name isn't valid text": "檔名不是有效的文字",
   "too large": "太大",
   "may hold a password or key": "可能含有密碼或金鑰",
@@ -79,6 +79,7 @@ const levels: Record<string, string> = {
 
 export const zhHant: Texts = {
   ownName: "繁體中文",
+  appName: "所以然",
   language: "語言",
   list: (names) => names.join("、"),
 
@@ -127,7 +128,7 @@ export const zhHant: Texts = {
   learnProject: (project) => `學習 ${project}`,
   welcome: "每課都很短，只講一個重點，旁邊就是程式碼。",
   welcomeNote: "你熟悉的會跳過，新的會解釋。不確定的可以先空著，以後在「你」裡再改。",
-  unprotected: "在這個系統上，code-tutor 沒辦法阻止 AI 助理修改你的專案。我們會告訴它不要改，但請先提交或備份你的程式碼。",
+  unprotected: "在這個系統上，所以然沒辦法阻止 AI 助理修改你的專案。我們會告訴它不要改，但請先提交或備份你的程式碼。",
   startLesson1: "開始第 1 課",
   learnWhatChanged: "看懂改了什麼",
   welcomeChange: "只有短短一課：它是怎麼做到的，和以前有什麼不同，萬一有錯會怎樣。",
@@ -377,7 +378,7 @@ export const zhHant: Texts = {
     noProject: () => "請先開啟一個專案",
     closed: () => "專案已經關閉",
     noFolder: (path) => `找不到資料夾 ${path}`,
-    noAccess: (path) => `系統不允許 code-tutor 讀取 ${path}。如果是 Mac，請在「系統設定 > 隱私權與安全性 > 檔案與檔案夾」裡允許它，再重新開啟應用程式`,
+    noAccess: (path) => `系統不允許所以然讀取 ${path}。如果是 Mac，請在「系統設定 > 隱私權與安全性 > 檔案與檔案夾」裡允許它，再重新開啟應用程式`,
     noFile: (path) => `找不到檔案 ${path}`,
     outsideProject: (path) => `${path} 在這個專案外面，所以不在這裡顯示`,
     notAFile: (path) => `${path} 不是檔案`,

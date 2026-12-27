@@ -1,6 +1,6 @@
 [package]
 name = "tutor-evals"
-description = "Measures how good the courses and lessons of code-tutor are, with real models."
+description = "Measures how good the courses and lessons of Know-Why are, with real models."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

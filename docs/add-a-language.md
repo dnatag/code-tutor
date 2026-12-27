@@ -1,6 +1,6 @@
 # Add a language
 
-code-tutor speaks English, Simplified Chinese and Traditional Chinese. Another language is welcome as a pull request from somebody who speaks it well. It takes one file of texts, one paragraph for the agents, and a few lines that connect them. In these steps, the language is German, with the tag `de`.
+Know-Why speaks English, Simplified Chinese and Traditional Chinese. Another language is welcome as a pull request from somebody who speaks it well. It takes one file of texts, one paragraph for the agents, and a few lines that connect them. In these steps, the language is German, with the tag `de`.
 
 Languages that are written from right to left, such as Arabic, also need a mirrored page. Nobody has done that yet, so please open an issue first.
 
@@ -32,7 +32,7 @@ Also add the language to the lists in `README.md` and at the top of this page, a
 
 - Its characters may need other fonts: see `--chinese` in `src/styles.css`.
 - Run `cargo test`, `npm test` and `npm run e2e:build && npm run e2e`.
-- Start the app with `CODE_TUTOR_LANGUAGE=de`, and with `CODE_TUTOR_STATE` and `CODE_TUTOR_NOTES` set to empty folders so that your own lessons stay out of it. Look at every page, also in the smallest window.
+- Start the app with `KNOW_WHY_LANGUAGE=de`, and with `KNOW_WHY_STATE` and `KNOW_WHY_NOTES` set to empty folders so that your own lessons stay out of it. Look at every page, also in the smallest window.
 - Teach yourself two lessons about a project that you know. Read them as a beginner would: do they sound like a person who speaks your language, or like a translation?
 
 In the pull request, say which agent and model wrote these lessons, and add one of them.

@@ -5,7 +5,7 @@ import { lookAt, reload } from "./page";
 
 // Runs after course.spec.ts, without a project on the command line.
 const agents = (text: string) => {
-  const state = join(process.env.CODE_TUTOR_E2E!, "state");
+  const state = join(process.env.KNOW_WHY_E2E!, "state");
   mkdirSync(state, { recursive: true });
   writeFileSync(join(state, "agents.toml"), text);
 };

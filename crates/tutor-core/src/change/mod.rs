@@ -58,7 +58,8 @@ phrases! {
     pub enum Reason {
         Outside = "a link that leads out of the project",
         Repository = "another repository",
-        OwnName = "code-tutor uses this name itself",
+        #[serde(alias = "code-tutor uses this name itself")]
+        OwnName = "the app uses this name itself",
         BadName = "its name isn't valid text",
         TooLarge = "too large",
         Secret = "may hold a password or key",
@@ -537,6 +538,12 @@ mod tests {
     #[test]
     fn a_change_at_the_end_without_a_newline_keeps_its_lines_apart() {
         assert_eq!(compare("a\nb", "a\nb\nc").0.last().unwrap(), "c");
+    }
+
+    #[test]
+    fn a_change_that_was_saved_under_the_old_name_can_be_read() {
+        let reason: Reason = serde_json::from_str("\"code-tutor uses this name itself\"").unwrap();
+        assert_eq!(reason, Reason::OwnName);
     }
 
     #[test]

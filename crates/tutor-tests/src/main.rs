@@ -55,7 +55,7 @@ const LAB: &str = "**Example:** the prices 200 and 100.\n\n```diff\n--- a/src/li
     1. **Add them.** 300 is more than 255. [lib.rs:2](src/lib.rs:2)\n\n\
     **What you expected:** wrong, the program stops.\n\n**What to remember:** a clearer message costs one longer line.\n\n**How sure:** read, not run.";
 
-const CHECKLIST: &str = "(From the code-tutor app.) Before you send the lesson, go through this list";
+const CHECKLIST: &str = "(From the Know-Why app.) Before you send the lesson, go through this list";
 const WRONG: &str = "SAYS: it adds two numbers.\nWRONG BECAUSE: they have to be small (src/lib.rs:1).\n\
     INSTEAD: it adds two small numbers.\n\nSAYS: Add them.\nWRONG BECAUSE: a mistake of the reviewer\n\
     INSTEAD: Subtract them.\n\nSAYS: words that aren't there\nWRONG BECAUSE: x\nINSTEAD: y";

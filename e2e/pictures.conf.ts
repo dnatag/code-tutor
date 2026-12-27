@@ -1,6 +1,6 @@
 // Takes the pictures for the README, of real lessons about this project. Asks a real model, so it isn't a test.
 // Run it with `npm run e2e:build && npm run pictures`. The pictures arrive in e2e/output/pictures.
-// CODE_TUTOR_CHANGE is the commit for the lesson about a change, and CODE_TUTOR_TRY the agent. For the README, cut off
+// KNOW_WHY_CHANGE is the commit for the lesson about a change, and KNOW_WHY_TRY the agent. For the README, cut off
 // the empty strip at the bottom: cwebp -q 85 -crop 0 0 2720 1856 -resize 1800 0 steps.png -o docs/pictures/steps.webp
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -9,22 +9,22 @@ import { join } from "node:path";
 import { config as tests } from "./wdio.conf";
 
 const root = join(import.meta.dirname, "..");
-const run = (process.env.CODE_TUTOR_PICTURES ??= mkdtempSync(join(tmpdir(), "code-tutor-pictures-")));
+const run = (process.env.KNOW_WHY_PICTURES ??= mkdtempSync(join(tmpdir(), "know-why-pictures-")));
 /** The commit that the lesson about a change is about. */
-const change = process.env.CODE_TUTOR_CHANGE ?? "HEAD";
-const agent = process.env.CODE_TUTOR_TRY ?? "claude";
-const project = join(run, "code-tutor");
+const change = process.env.KNOW_WHY_CHANGE ?? "HEAD";
+const agent = process.env.KNOW_WHY_TRY ?? "claude";
+const project = join(run, "know-why");
 
 const app = {
   browserName: "tauri",
-  "tauri:options": { application: join(root, "target/debug/code-tutor"), args: [project] },
+  "tauri:options": { application: join(root, "target/debug/know-why"), args: [project] },
   "wdio:specs": [join(import.meta.dirname, "pictures.ts")],
 };
 
 export const config: WebdriverIO.Config = {
   ...tests,
   services: [
-    ["@wdio/tauri-service", { env: { CODE_TUTOR_STATE: join(run, "state"), CODE_TUTOR_NOTES: join(run, "notes"), CODE_TUTOR_LANGUAGE: "en" } }],
+    ["@wdio/tauri-service", { env: { KNOW_WHY_STATE: join(run, "state"), KNOW_WHY_NOTES: join(run, "notes"), KNOW_WHY_LANGUAGE: "en" } }],
   ],
   capabilities: [app],
   mochaOpts: { ui: "bdd", timeout: 15 * 60_000, bail: true },

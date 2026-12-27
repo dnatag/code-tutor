@@ -19,7 +19,7 @@ const english = (...allowed: string[]) =>
     }
     return [...new Set(found)];
   }, allowed);
-const NAMES = ["scripted-agent", "My agent", "Small", "Large", "shop", "till", "README", "Python", "Haskell", "Integer overflow", "Scratch", "Rust", "TOML", "Markdown", "Cargo", "add", "AI", "Git", "code-tutor", "Alt", "Ctrl"];
+const NAMES = ["scripted-agent", "My agent", "Small", "Large", "shop", "till", "README", "Python", "Haskell", "Integer overflow", "Scratch", "Rust", "TOML", "Markdown", "Cargo", "add", "AI", "Git", "Know-Why", "Alt", "Ctrl"];
 
 /** The driver sets a menu without telling the page. */
 const choose = (menu: string, language: string) =>
@@ -144,7 +144,7 @@ describe("Chinese", () => {
   });
 
   it("describes changes", async () => {
-    const till = join(process.env.CODE_TUTOR_E2E!, "till");
+    const till = join(process.env.KNOW_WHY_E2E!, "till");
     await browser.execute(async (path) => {
       const { invoke } = (window as unknown as { __TAURI__: { core: { invoke(name: string, about: object): Promise<void> } } }).__TAURI__.core;
       await invoke("use_language", { language: "zh-Hans" });
