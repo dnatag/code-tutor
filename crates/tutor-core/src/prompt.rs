@@ -77,15 +77,12 @@ pub(crate) fn another_way(root: &Path, lines: &Lines, wish: &str) -> String {
         wish => format!("They say:\n\n{}", quote(wish)),
     };
     let about = about_lines(root, lines);
-    format!(
-        "{ANOTHER_WAY}\n{words}\n\nCompare these lines with another way.\n\n{about}{COMPARISON_RULE}{}",
-        side_rules(false)
-    )
+    format!("{ANOTHER_WAY}\n{words}\n\nCompare these lines with another way.\n\n{about}{}", side_rules(false))
 }
 
 /// Added to what is said after a comparison, because the session may be a new one.
 pub(crate) const COMPARISON_RULE: &str = "\n\n(When they change B, answer with the whole comparison again, with all its parts \
-    and one `diff` block from A to B, because their coding agent gets only the last one. Otherwise send no `diff` block.)";
+    one `diff` block from A to B and no diagram, because their coding agent gets only the last one. Otherwise send no `diff` block.)";
 
 /// Added to every message about some lines.
 pub(crate) fn side_rules(can_draw: bool) -> String {
@@ -722,7 +719,7 @@ pub(crate) fn about_lines(root: &Path, lines: &Lines) -> String {
     let range = if start == end { format!("line {start}") } else { format!("lines {start} to {end}") };
     format!(
         "{file}, {range}, as the learner sees them:\n{fence}\n{quote}\n{fence}\nThe file may have changed since. If \
-         these lines are different there now, explain the ones above and say so in one sentence."
+         these lines are different there now, go by the ones above and say so in one sentence."
     )
 }
 
@@ -812,6 +809,17 @@ mod tests {
         let text = questions(&talks).unwrap();
         assert!(text.contains("- a.rs, at \"a + b\": Why 2?\n") && !text.contains("Why 1?"), "{text}");
         assert!(text.ends_with(&format!(": {}…", "é".repeat(MAX_QUESTION))) && !text.contains("Because"), "{text}");
+    }
+
+    #[test]
+    fn a_lesson_hears_of_a_comparison_without_a_wish() {
+        let talk = Talk {
+            messages: vec![Message { note: Some(Note::AnotherWay), ..Message::new(Speaker::You, "") }],
+            lines: Some(Lines { path: "a.rs".into(), quote: "a + b".into(), ..Lines::default() }),
+            ..Talk::default()
+        };
+        let text = questions(&[talk]).unwrap();
+        assert!(text.ends_with("at \"a + b\": (Compare these lines with another way.)"), "{text}");
     }
 
     #[test]

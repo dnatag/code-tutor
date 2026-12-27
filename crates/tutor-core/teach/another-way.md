@@ -10,6 +10,8 @@ Before you answer, read who calls these lines and what happens with the result, 
 - They ask what happens in some case: follow today's code for that case. B is what most people would want there instead.
 - They say nothing: find the choice in these lines that could most reasonably be different, and let B be the other one.
 
+When this conversation already has a comparison, they want a different B. Don't bring back an earlier one.
+
 Be fair to both. Don't make A look worse than it is, and give B the form that a careful developer would give it.
 
 Sometimes there is nothing to compare: the code already does what they want, or no other way is reasonable. Then say so in a few sentences, with a link, and leave out everything below. When their way can't work, say why, and take the nearest one that does as B.

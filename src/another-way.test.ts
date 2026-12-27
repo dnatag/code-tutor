@@ -57,9 +57,9 @@ test("finds the newest whole comparison, and nothing in other questions", () => 
   expect(comparisonIn([you("Why?"), tutor(diff)])).toBeNull();
   expect(comparisonIn([asked, tutor("It does that already.")])).toBeNull();
   expect(comparisonIn([asked, { ...tutor(diff), note: { type: "stopped" } }])).toBeNull();
-  expect(comparisonIn([asked, tutor(diff), you("Thanks"), tutor("Sure.")])).toEqual({ at: 1, text: diff.trim(), asked: "I want an error" });
+  expect(comparisonIn([asked, tutor(diff), you("Thanks"), tutor("Sure.")])).toEqual({ request: 0, from: 0, at: 1, text: diff.trim(), asked: "I want an error" });
   const newer = comparisonIn([asked, tutor(diff), you("Log it too"), tutor(`Again. ${diff}`)]);
-  expect(newer).toEqual({ at: 3, text: `Again. ${diff.trim()}`, asked: "I want an error\n\nLog it too" });
+  expect(newer).toEqual({ request: 0, from: 2, at: 3, text: `Again. ${diff.trim()}`, asked: "I want an error\n\nLog it too" });
 });
 
 test("another way is offered once the lines are explained, and asks what they want", async () => {
@@ -124,6 +124,74 @@ test("a new comparison is shown from its beginning, and later news leaves them w
   talk.scrollTop = 200;
   draw([...explained, asked, tutor(diff)]);
   expect(talk.scrollTop).toBe(200);
+});
+
+test("a follow-up that changes B takes the place of the comparison before it", () => {
+  const { draw, talk, folded, click, prompt } = box();
+  const first = [...explained, asked, tutor(diff)];
+  draw(first);
+  draw([...first, you("Log it too")], true);
+  draw([...first, you("Log it too"), tutor(`Again. ${diff}`)]);
+  expect([...talk.querySelectorAll(".compared > div")].map((node) => node.className)).toEqual(["you", "tutor"]);
+  expect(talk.querySelector(".compared")!.textContent).toContain("Log it too");
+  expect(folded()).toEqual(["What came before", "Show the diff"]);
+  click("Choose B");
+  expect(prompt.textContent).toContain("Again.");
+});
+
+test("a second request that brings nothing leaves the first comparison", () => {
+  const { draw, buttons, folded, talk } = box();
+  const first = [...explained, asked, tutor(diff)];
+  const stopped: Messages[number] = { ...tutor(diff), note: { type: "stopped" } };
+  for (const nothing of [stopped, tutor("No other way is reasonable.")]) {
+    draw([...first, asked, tutor("Two")], true);
+    expect(folded()).toEqual(["What came before"]);
+    draw([...first, asked, nothing]);
+    expect(buttons()).toEqual(WAYS);
+    expect(folded()).toContain("What these lines do");
+    expect(talk.lastElementChild!.closest("details")).toBeNull(); // They see why there is no other one.
+  }
+});
+
+test("the reason stays when B is changed, and goes when they ask for a different one", () => {
+  const { draw, click, reason, prompt } = box();
+  const first = [...explained, asked, tutor(diff)];
+  draw(first);
+  click("Choose B");
+  write(reason, "Faster");
+  const changed = [...first, you("Log it"), tutor(`Again. ${diff}`)];
+  draw(changed);
+  expect(reason.value).toBe("Faster");
+  draw([...changed, asked, tutor(`Other. ${diff}`)]);
+  click("Choose B");
+  expect(reason.value).toBe("");
+  expect(prompt.textContent).not.toContain("Faster");
+});
+
+test("nothing can be compared before there is an explanation", () => {
+  const { draw, buttons } = box();
+  const problem = { type: "noAnswer" } as const;
+  for (const note of [{ type: "stopped" }, { type: "failed", about: problem }, { type: "unanswered" }] as Messages[number]["note"][]) {
+    draw([explained[0]!, { ...tutor(""), note }]);
+    expect(buttons()).toEqual([]);
+  }
+});
+
+test("the focus stays here when the form closes", () => {
+  const send = vi.spyOn(api, "anotherWay").mockResolvedValue(undefined);
+  const { draw, click, wish, talk } = box();
+  draw(explained);
+  click("Another way");
+  wish.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  expect(document.activeElement!.textContent).toBe("Another way");
+  click("Another way");
+  click("Suggest one");
+  expect(document.activeElement).toBe(talk);
+  draw([...explained, asked, tutor(diff)]);
+  click("Try a different one");
+  click("Cancel");
+  expect(document.activeElement!.textContent).toBe("Try a different one");
+  send.mockRestore();
 });
 
 test("they can try again when there was nothing to compare", () => {

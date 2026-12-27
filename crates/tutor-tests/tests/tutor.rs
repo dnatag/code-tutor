@@ -143,11 +143,18 @@ async fn lines_can_be_compared_with_another_way() {
     assert!(app.answer(&thread.id).await.contains("```diff\n"));
     assert!(app.tutor.another_way("lesson", "").await.is_err(), "a lesson has no lines to compare");
 
+    // Only what is said after a comparison can change it.
+    let rule = "answer with the whole comparison again";
+    let told = app.say(&thread.id, "echo").await;
+    assert!(told.contains(rule), "{told}");
+    let other = app.tutor.explain(body_of_add(), &Question::LineByLine, Some("lesson")).await.unwrap();
+    app.answer(&other.id).await;
+    assert!(!app.say(&other.id, "echo").await.contains(rule), "nothing was compared here");
+
     // A new session hears that it was a comparison.
     app.restart().await;
     let told = app.say(&thread.id, "echo").await;
     assert!(told.contains("LEARNER:\n(Compare these lines with another way.)"), "{told}");
-    assert!(told.contains("answer with the whole comparison again"), "{told}");
 }
 
 #[tokio::test]

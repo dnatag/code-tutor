@@ -8,6 +8,8 @@ type Messages = Conversation["messages"];
 interface Memory {
   /** The comparison that they chose from. */
   about: string;
+  /** Which request it answers. */
+  request: number;
   chosen: "a" | "b" | null;
   reason: string;
   /** What is unfolded. */
@@ -16,18 +18,23 @@ interface Memory {
 /** What they did with each question, because the box is made again when the file changes. */
 const memories = new Map<string, Memory>();
 
-/** Where the newest request for another way is, or -1. */
-const requestIn = (messages: Messages) => messages.findLastIndex(({ note }) => note?.type === "anotherWay");
+const isRequest = ({ note }: Messages[number]) => note?.type === "anotherWay";
+/** One that was stopped or failed has a note, and may miss its end. */
+const isAnswer = ({ from, text, note }: Messages[number]) => from === "tutor" && !note && text.trim() !== "";
 
-/** The newest comparison in a conversation, with what the learner said before it. None when there is nothing to choose. */
+/**
+ * The newest whole comparison in a conversation, with what the learner said for it. A later request that brought none
+ * doesn't take it away. None when there is nothing to choose.
+ */
 export function comparisonIn(messages: Messages) {
-  const from = requestIn(messages);
-  if (from < 0) return null;
-  // One that was stopped or failed has a note, and may miss its end.
-  const at = messages.findLastIndex((message, index) => index > from && message.from === "tutor" && !message.note && message.text.includes("```diff\n"));
+  const first = messages.findIndex(isRequest);
+  if (first < 0) return null;
+  const at = messages.findLastIndex((message, index) => index > first && isAnswer(message) && message.text.includes("```diff\n"));
   if (at < 0) return null;
-  const said = messages.slice(from, at).filter((message) => message.from === "you" && message.text);
-  return { at, text: messages[at]!.text.trim(), asked: said.map(({ text }) => text).join("\n\n") };
+  const request = messages.findLastIndex((message, index) => index < at && isRequest(message));
+  const from = messages.findLastIndex((message, index) => index < at && message.from === "you");
+  const said = messages.slice(request, at).filter((message) => message.from === "you" && message.text);
+  return { request, from, at, text: messages[at]!.text.trim(), asked: said.map(({ text }) => text).join("\n\n") };
 }
 
 /** Code in a fence that it can't close. */
@@ -48,6 +55,7 @@ const button = (name: string, onclick: () => void, className = "") => {
 export class AnotherWay {
   readonly node = make("div", "another-way");
   private readonly start = button(t.anotherWay, () => this.ask());
+  private readonly again = button(t.anotherWayAgain, () => this.ask(), "quiet");
   private readonly form = make("form", "wish");
   private readonly wish = make("textarea");
   private readonly compare = make("button", "primary", t.anotherWayCompare);
@@ -73,16 +81,17 @@ export class AnotherWay {
     private readonly talk: HTMLElement,
     private readonly reply: HTMLElement,
   ) {
-    this.memory = memories.get(id) ?? { about: "", chosen: null, reason: "", open: new Set() };
+    this.memory = memories.get(id) ?? { about: "", request: -1, chosen: null, reason: "", open: new Set() };
     memories.set(id, this.memory);
     this.start.classList.add("start");
+    this.talk.tabIndex = -1; // The focus goes here when the form closes.
 
     this.compare.type = "submit";
     this.wish.rows = 2;
     this.wish.placeholder = t.anotherWayExample;
     this.wish.oninput = () => (this.compare.disabled = !this.wish.value.trim());
     this.wish.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !event.isComposing) this.stopAsking();
+      if (event.key === "Escape" && !event.isComposing) this.cancel();
     });
     sendOnEnter(this.wish, this.form);
     this.form.onsubmit = (event) => {
@@ -92,12 +101,12 @@ export class AnotherWay {
     const label = make("label", "", t.anotherWayWish);
     label.append(this.wish);
     const send = make("div", "ways");
-    send.append(this.compare, button(t.anotherWaySuggest, () => void this.send("")), button(t.cancel, () => this.stopAsking(), "quiet"));
+    send.append(this.compare, button(t.anotherWaySuggest, () => void this.send("")), button(t.cancel, () => this.cancel(), "quiet"));
     this.form.append(label, send);
 
     this.ways.role = "group";
     this.ways.setAttribute("aria-label", t.anotherWayChoose);
-    this.ways.append(this.keep, this.change, button(t.anotherWayAgain, () => this.ask(), "quiet"));
+    this.ways.append(this.keep, this.change, this.again);
 
     this.reason.rows = 1;
     this.reason.className = "reason";
@@ -118,36 +127,39 @@ export class AnotherWay {
   /** Follows the conversation, after each time that it was drawn. A later message can change the other way. */
   follow(messages: Messages, answering: boolean) {
     const nodes = [...this.talk.children] as HTMLElement[];
-    const newest = requestIn(messages);
-    // Until something has come, they can go on reading what is there.
-    const isWaiting = newest >= 0 && !nodes.slice(newest + 1).some((node) => node.classList.contains("tutor"));
-    const answered = isWaiting ? messages.slice(0, newest) : messages;
     const hasWaited = this.answering && this.messages.length > 0;
     this.messages = messages;
     this.answering = answering;
-    this.comparison = comparisonIn(answered);
+    this.comparison = comparisonIn(messages);
     const isNew = this.comparison !== null && this.memory.about !== this.comparison.text;
     if (isNew) {
       this.memory.about = this.comparison!.text;
+      // What they say afterwards changes B, but another request is about a different one.
+      if (this.memory.request !== this.comparison!.request) this.memory.reason = this.reason.value = "";
+      this.memory.request = this.comparison!.request;
       this.memory.chosen = null;
       this.memory.open.clear();
     }
-    this.fold(answered, nodes);
+    this.fold(nodes);
     this.draw();
     // They followed it to its end, but they choose from the table, which comes first.
     if (isNew && hasWaited) this.talk.scrollTop = 0;
   }
 
   /** Folds what came before the comparison, its diff, and all of it once they keep the code as it is. */
-  private fold(messages: Messages, nodes: HTMLElement[]) {
-    const from = requestIn(messages);
+  private fold(nodes: HTMLElement[]) {
+    const { messages, comparison, answering } = this;
+    const newest = messages.findLastIndex(isRequest);
+    // Until something has come, they can go on reading what is there.
+    const hasCome = newest >= 0 && nodes.slice(newest + 1).some((node) => node.classList.contains("tutor"));
+    const isNewer = hasCome && (!comparison || (answering && newest > comparison.at));
+    const from = isNewer ? newest : (comparison?.from ?? -1);
     this.compared = null;
     if (from < 0) return;
-    const isFirst = messages.findIndex(({ note }) => note?.type === "anotherWay") === from;
-    this.wrap("before", isFirst ? t.anotherWayBefore : t.anotherWayEarlier, nodes.slice(0, from));
+    this.wrap("before", messages.findIndex(isRequest) === from ? t.anotherWayBefore : t.anotherWayEarlier, nodes.slice(0, from));
     const diffs = nodes.slice(from).flatMap((node) => [...node.querySelectorAll<HTMLElement>("pre:has(> code.language-diff)")]);
     diffs.forEach((diff, index) => this.wrap(`diff ${index}`, t.anotherWayDiff, [diff]));
-    if (this.comparison) this.compared = this.wrap("compared", t.anotherWayKept, nodes.slice(from, this.comparison.at + 1));
+    if (comparison && !isNewer) this.compared = this.wrap("compared", t.anotherWayKept, nodes.slice(from, comparison.at + 1));
   }
 
   private wrap(name: string, title: string, nodes: HTMLElement[]) {
@@ -178,10 +190,16 @@ export class AnotherWay {
     this.draw();
   }
 
+  private cancel() {
+    this.stopAsking();
+    (this.start.hidden ? this.again : this.start).focus();
+  }
+
   private async send(wish: string) {
     this.stopAsking();
     this.answering = true;
     this.draw();
+    this.talk.focus({ preventScroll: true });
     try {
       await api.anotherWay(this.id, wish);
     } catch (error) {
@@ -208,7 +226,7 @@ export class AnotherWay {
       compared.classList.toggle("kept", kept);
       compared.open = !kept || memory.open.has("compared");
     }
-    this.start.hidden = asking || answering || comparison !== null || !this.messages.some(({ from }) => from === "tutor");
+    this.start.hidden = asking || answering || comparison !== null || !this.messages.some(isAnswer);
     this.form.hidden = !asking;
     this.reply.hidden = asking;
     this.compare.disabled = !this.wish.value.trim();
