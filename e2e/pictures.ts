@@ -93,8 +93,8 @@ describe("the pictures for the README", () => {
     await $("#found .change").click();
     await expect($("#where")).toHaveText(expect.stringContaining("since main"), { wait: 5 * MINUTES });
     await lessonIsThere();
-    await scrollTo("#talk h1");
     await $$("#talk .diagram a.part")[0]!.click();
+    await scrollTo("#talk h1");
     await take("change");
   });
 });

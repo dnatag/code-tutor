@@ -125,7 +125,7 @@ After a lesson, as after a physics class, you can experiment: change something i
 2. **Say what you expect,** and why. You can leave this empty, but a wrong guess teaches you the most.
 3. **See what happens.** The tutor shows the change as a diff, follows it through the code before and after, and says where you were right and what you didn’t think of. What to remember goes into your course notes.
 
-![An experiment in the lab: the learner's guess, the change as a diff, and a table of what happens before and after. Beside it, the code that would change.](docs/pictures/lab.webp)
+![An experiment in the lab: the learner's guess, the change as a diff, and how the app works after it. Beside it, the code that the answer is about.](docs/pictures/lab.webp)
 
 The tutor reads the code instead of running it, and changes nothing in your project. When reading can’t settle something, such as what is left after a crash, it says so. Its answers are not checked, like the others in the chat.
 
