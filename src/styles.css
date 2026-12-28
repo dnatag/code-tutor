@@ -117,6 +117,8 @@ input[type="checkbox"]:checked::before { content: ""; clip-path: polygon(12% 52%
 #shelf header :is(button, select) { min-height: 44px; padding-inline: 16px; font-size: 15px; }
 #shelf header select { padding-right: 32px; }
 #home-background { overflow: hidden; max-width: min(270px, 100%); text-overflow: ellipsis; }
+#leftovers { margin: 20px 0 0; padding: 12px 18px; border-left: 8px solid var(--marker); background: var(--raised); overflow-wrap: anywhere; }
+#leftovers p { margin: 4px 0; }
 #first-time { max-width: 44ch; margin: 14px 0 0; color: var(--soft); font: 18px/1.55 var(--text); }
 #shelf.empty { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 90vh; }
 .empty > header { display: contents; }

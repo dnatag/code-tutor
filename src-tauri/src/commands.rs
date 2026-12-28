@@ -5,8 +5,8 @@ use std::path::Path;
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, State};
 use tutor_core::{
-    AgentOptions, Aim, ChangeList, Conversation, Course, Definition, Language, Lines, Overview, Profile, Question,
-    Refusal, Result, Source, SourceFile, Technology, Thread,
+    AgentOptions, Aim, ChangeList, Conversation, Course, Definition, Language, Leftover, Lines, Overview, Profile,
+    Question, Refusal, Result, Source, SourceFile, Technology, Thread,
 };
 
 use crate::desktop::Desktop;
@@ -19,6 +19,11 @@ pub async fn overview(app: AppHandle, desktop: State<'_, Desktop>) -> Result<Opt
 #[tauri::command]
 pub async fn courses(desktop: State<'_, Desktop>) -> Result<Vec<Course>> {
     desktop.courses().await
+}
+
+#[tauri::command]
+pub fn leftovers(desktop: State<'_, Desktop>) -> Vec<Leftover> {
+    desktop.leftovers()
 }
 
 #[tauri::command]

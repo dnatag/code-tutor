@@ -1,5 +1,6 @@
 //! What is kept on disk: one file for each project, with everything that was said about it.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -14,7 +15,7 @@ use crate::error::Action;
 use crate::language::Language;
 use crate::seen::Seen;
 use crate::tutor::{Correction, Replaced};
-use crate::{Aim, Error, Project, Result};
+use crate::{Aim, Error, Project, Result, folders};
 
 const EXTENSION: &str = ".v2.json";
 /// Added to the name of a file whose course was removed, until nobody can want it back.
@@ -288,6 +289,31 @@ impl Store {
             }
         }
         Ok(())
+    }
+
+    /// Leaves one course for each project, because the app finds a course by its project. Two of them came together when
+    /// an older version began a new one after the move. The one that was used last stays, but never one without lessons
+    /// in place of one with them. Returns where the others are now.
+    pub(crate) async fn settle(&self) -> Result<Vec<PathBuf>> {
+        let mut best: HashMap<PathBuf, ((bool, SystemTime), SaveFile)> = HashMap::new();
+        let mut kept = Vec::new();
+        for file in self.files().await? {
+            // One that can't be read is reported when the project is opened.
+            let Ok(saved) = file.load().await else { continue };
+            let taught = saved.talks.iter().any(|talk| !talk.messages.is_empty());
+            let mut worse = ((taught, file.modified().await?), file);
+            if let Some(other) = best.get_mut(&saved.root) {
+                if worse.0 > other.0 {
+                    std::mem::swap(&mut worse, other);
+                }
+                let path = worse.1.path;
+                kept.push(folders::keep(&path, &path).map_err(Error::io(Action::FindLessons))?);
+                tokio::fs::remove_file(&path).await.map_err(Error::io(Action::FindLessons))?;
+            } else {
+                best.insert(saved.root, worse);
+            }
+        }
+        Ok(kept)
     }
 
     pub(crate) async fn files(&self) -> Result<Vec<SaveFile>> {

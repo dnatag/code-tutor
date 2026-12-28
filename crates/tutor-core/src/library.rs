@@ -3,12 +3,13 @@
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use percent_encoding::{AsciiSet, CONTROLS, percent_encode};
 use serde::Serialize;
 use ts_rs::TS;
 
 use crate::project::with_slashes;
 use crate::store::{SaveFile, Saved, Speaker, Store};
-use crate::{Error, Profile, Project, Result, notes, profile};
+use crate::{Error, Leftover, Profile, Project, Result, notes, profile};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
@@ -45,6 +46,12 @@ pub struct Library {
 impl Library {
     pub fn new(store: Store, notes: PathBuf) -> Self {
         Self { store, notes }
+    }
+
+    /// For the start of the app, before a project is open: leaves one course for each project. Returns the others.
+    pub async fn settle(&self) -> Result<Vec<Leftover>> {
+        let kept = self.store.settle().await?;
+        Ok(kept.into_iter().map(|path| Leftover::Kept(path.display().to_string())).collect())
     }
 
     /// Every course, last used first.
@@ -195,14 +202,23 @@ fn name_of(root: &Path) -> String {
     root.file_name().unwrap_or(root.as_os_str()).to_string_lossy().into_owned()
 }
 
+const IN_LINKS: AsciiSet = CONTROLS.add(b' ');
+
 /// Replaces the folder at the start of every path. Agents write it with either slash, and in links often with `%20`
-/// for a space. A link in Markdown ends at a space, so the new folder gets those there too.
+/// for a space or `%C3%A9` for an é. A link in Markdown ends at a space, so the new folder gets those there too.
 fn moved(text: &str, from: &Path, to: &Path) -> String {
     let escape = |path: &str| path.replace(' ', "%20");
     let (from, to) = (with_slashes(from), with_slashes(to));
     let windows = from.replace('/', "\\");
     // Also with both kinds of slash, when somebody added a path in the project to its folder.
-    let forms = [format!("{from}/"), format!("{}/", escape(&from)), format!("{windows}\\"), format!("{windows}/")];
+    let encoded = percent_encode(from.as_bytes(), &IN_LINKS);
+    let forms = [
+        format!("{from}/"),
+        format!("{}/", escape(&from)),
+        format!("{encoded}/"),
+        format!("{windows}\\"),
+        format!("{windows}/"),
+    ];
     let mut result = String::with_capacity(text.len());
     let mut rest = text;
     // In one pass, because the new folder may be inside the old one.
@@ -229,6 +245,13 @@ mod tests {
         assert_eq!(moved("[x](/a/my%20shop/lib.rs:2) in /a/my shop/lib.rs"), "[x](/b/shop/lib.rs:2) in /b/shop/lib.rs");
         assert_eq!(moved("/a/my shop-old/lib.rs"), "/a/my shop-old/lib.rs");
         assert_eq!(moved("/x/a/my shop/lib.rs"), "/x/a/my shop/lib.rs");
+    }
+
+    #[test]
+    fn links_with_encoded_letters_follow_too() {
+        let moved = |text: &str| moved(text, Path::new("/home/josé/my app"), Path::new("/b/app"));
+        assert_eq!(moved("[x](/home/jos%C3%A9/my%20app/lib.rs:2)"), "[x](/b/app/lib.rs:2)");
+        assert_eq!(moved("[x](/home/josé/my%20app/lib.rs:2)"), "[x](/b/app/lib.rs:2)");
     }
 
     #[test]

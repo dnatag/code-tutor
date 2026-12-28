@@ -39,7 +39,17 @@ test("finds a course by its folder and lessons", () => {
 
 test("offers no way to replace what the learner knows when it can't be read", async () => {
   vi.spyOn(api, "courses").mockResolvedValue([]);
+  vi.spyOn(api, "leftovers").mockResolvedValue([
+    { type: "kept", about: "/home/me/.know-why/shop-1.v2.json.older" },
+    { type: "notMoved", about: { path: "/home/me/.code-tutor", reason: "Permission denied" } },
+  ]);
   vi.spyOn(api, "profile").mockRejectedValue(new Error("not readable"));
   await expect(showHome()).rejects.toThrow("not readable");
   for (const id of ["home-background", "background"]) expect(document.querySelector<HTMLButtonElement>(`#${id}`)!.disabled).toBe(true);
+});
+
+test("says what an older version left behind", () => {
+  const lines = [...document.querySelectorAll("#leftovers p")].map((line) => line.textContent);
+  expect(lines[0]).toContain("shop-1.v2.json.older");
+  expect(lines[1]).toContain("Permission denied");
 });

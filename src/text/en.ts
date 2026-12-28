@@ -48,6 +48,8 @@ export const en = {
   noCourse: "No course matches. Try part of the folder name, or show all courses.",
   undo: "Undo",
   courseKinds: { all: "All", open: "In progress", finished: "Finished" },
+  keptOther: (path: string) => `Two versions of Know-Why each saved their own copy of a file. The one that isn’t used is still here: ${path}`,
+  notMoved: (path: string, reason: string) => `Something in ${path} couldn’t be moved, so it isn’t shown here: ${reason}`,
   folderMissing: "Folder not found. Choose where it is now.",
   notStarted: "Not started",
   finishedLessons: (number: number) => `Finished, ${count(number, "lesson")}`,
