@@ -87,7 +87,9 @@ pub enum Error {
     #[error("{0} is not a text file")]
     NotText(String),
 
-    #[error("Install a coding agent first: OpenCode, Pi, omp, Claude Code or Codex. Or add your own to agents.toml")]
+    #[error(
+        "Install a coding agent first: OpenCode, Pi, omp, Claude Code, Codex or Kiro. Or add your own to agents.toml"
+    )]
     NoAgents,
     #[error("{path} needs a correction: {reason}")]
     BrokenAgents { path: String, reason: String },

@@ -34,7 +34,7 @@ struct Known {
     model: Option<&'static str>,
 }
 
-const KNOWN: [Known; 5] = [
+const KNOWN: [Known; 6] = [
     Known {
         id: "opencode",
         name: "OpenCode",
@@ -50,6 +50,7 @@ const KNOWN: [Known; 5] = [
         model: None,
     },
     Known { id: "codex", name: "Codex", start: Start::Adapter("@agentclientprotocol/codex-acp@2.17.0"), model: None },
+    Known { id: "kiro-cli", name: "Kiro", start: Start::Direct(&["kiro-cli", "acp"]), model: None },
 ];
 
 /// The models that follow the teaching instructions without a reminder. Every other model gets help, also one that
@@ -241,6 +242,7 @@ mod tests {
     #[test]
     fn offers_only_what_can_run() {
         assert_eq!(offered(&["opencode"], None), [["opencode", "acp"]]);
+        assert_eq!(offered(&["kiro-cli"], None), [["kiro-cli", "acp"]]);
         assert!(offered(&["claude"], None).is_empty(), "its adapter needs bunx or npx");
         assert_eq!(offered(&["pi", "npx"], None), [["npx", "--yes", "pi-acp@0.0.36"]]);
         assert_eq!(offered(&["pi", "npx", "bunx"], None), [["bunx", "pi-acp@0.0.36"]]);

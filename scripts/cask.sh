@@ -47,7 +47,7 @@ cask "know-why" do
   desc "Short courses on the code your agents wrote"
   homepage "https://github.com/dnatag/know-why"
 
-  # Not the lessons in ~/.code-tutor and ~/.code-tutor-app: they can't be downloaded again.
+  # Not the lessons in ~/.know-why: they can't be downloaded again.
   zap trash: [
     "~/.local/share/io.github.dnatag.know-why",
     "~/Library/Caches/io.github.dnatag.know-why",

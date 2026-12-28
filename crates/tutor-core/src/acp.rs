@@ -1,6 +1,6 @@
 //! One running agent, spoken to with the Agent Client Protocol.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -13,7 +13,8 @@ use agent_client_protocol::v1::schema::{
     RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse, ResumeSessionRequest,
     SelectedPermissionOutcome, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
     SessionConfigSelectOptions, SessionConfigValueId, SessionNotification, SessionUpdate,
-    SetSessionConfigOptionRequest, StopReason, TextContent, ToolCallLocation, ToolKind,
+    SetSessionConfigOptionRequest, StopReason, TextContent, ToolCall, ToolCallLocation, ToolCallStatus, ToolCallUpdate,
+    ToolCallUpdateFields, ToolKind,
 };
 use agent_client_protocol::{self as acp, AcpAgent, AcpAgentConfig, Client};
 use tokio::sync::{oneshot, watch};
@@ -69,6 +70,45 @@ pub(crate) struct Agent {
 /// Pi repeats its start-up screen as if it were part of an answer. These are the ones it announced.
 type Banners = Arc<Mutex<HashSet<String>>>;
 
+/// The tool calls under way, by session and id. A request for permission may name only what is new about one.
+#[derive(Default)]
+struct Calls(Mutex<HashMap<(String, String), ToolCall>>);
+
+impl Calls {
+    fn hear(&self, news: &SessionNotification) {
+        let mut calls = self.0.lock().expect("nothing panics while holding this lock");
+        let key = |id: &dyn ToString| (news.session_id.to_string(), id.to_string());
+        match &news.update {
+            SessionUpdate::ToolCall(call) => {
+                calls.insert(key(&call.tool_call_id), call.clone());
+            }
+            SessionUpdate::ToolCallUpdate(update) => {
+                let key = key(&update.tool_call_id);
+                if matches!(update.fields.status, Some(ToolCallStatus::Completed | ToolCallStatus::Failed)) {
+                    calls.remove(&key);
+                } else if let Some(call) = calls.get_mut(&key) {
+                    call.update(update.fields.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Everything known about the call that a request is for.
+    fn asked(&self, request: &RequestPermissionRequest) -> ToolCallUpdateFields {
+        let fields = request.tool_call.fields.clone();
+        let key = (request.session_id.to_string(), request.tool_call.tool_call_id.to_string());
+        let known = self.0.lock().expect("nothing panics while holding this lock").get(&key).cloned();
+        match known {
+            Some(mut call) => {
+                call.update(fields);
+                ToolCallUpdate::from(call).fields
+            }
+            None => fields,
+        }
+    }
+}
+
 pub(crate) struct Session {
     pub id: String,
     pub options: AgentOptions,
@@ -86,12 +126,15 @@ impl Agent {
         let (ready_sender, ready) = oneshot::channel();
         let connection = {
             let banners = Arc::clone(&banners);
+            let calls = Arc::new(Calls::default());
+            let heard = Arc::clone(&calls);
             let (root, notes) = (place.root.to_owned(), place.notes.map(Path::to_owned));
             Client
                 .v1()
                 .name("know-why")
                 .on_receive_notification(
                     async move |news: SessionNotification, _| {
+                        heard.hear(&news);
                         report(&news, &banners, &on_progress);
                         Ok(())
                     },
@@ -99,7 +142,7 @@ impl Agent {
                 )
                 .on_receive_request(
                     async move |request: RequestPermissionRequest, responder, _| {
-                        responder.respond(permission(&request, &root, notes.as_deref()))
+                        responder.respond(permission(&request, &calls.asked(&request), &root, notes.as_deref()))
                     },
                     acp::on_receive_request!(),
                 )
@@ -261,12 +304,14 @@ fn report(news: &SessionNotification, banners: &Banners, on_progress: &OnProgres
     on_progress(&news.session_id.to_string(), progress);
 }
 
-fn permission(request: &RequestPermissionRequest, root: &Path, notes: Option<&Path>) -> RequestPermissionResponse {
-    let wanted = if may_run(&request.tool_call.fields, root, notes) {
-        PermissionOptionKind::AllowOnce
-    } else {
-        PermissionOptionKind::RejectOnce
-    };
+fn permission(
+    request: &RequestPermissionRequest,
+    call: &ToolCallUpdateFields,
+    root: &Path,
+    notes: Option<&Path>,
+) -> RequestPermissionResponse {
+    let wanted =
+        if may_run(call, root, notes) { PermissionOptionKind::AllowOnce } else { PermissionOptionKind::RejectOnce };
     let outcome = match request.options.iter().find(|option| option.kind == wanted) {
         Some(option) => RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(option.option_id.clone())),
         None => RequestPermissionOutcome::Cancelled,
@@ -296,12 +341,11 @@ fn banner(meta: Option<&Meta>) -> Option<String> {
 fn offered_options(offered: Option<Vec<SessionConfigOption>>) -> AgentOptions {
     let offered = offered.unwrap_or_default();
     let find = |category: SessionConfigOptionCategory| offered.iter().find(|o| o.category.as_ref() == Some(&category));
-    let model = find(SessionConfigOptionCategory::Model)
-        .or_else(|| offered.iter().find(|option| option.id.to_string() == "model"));
-    AgentOptions {
-        model: model.and_then(setting),
-        thinking: find(SessionConfigOptionCategory::ThoughtLevel).and_then(setting),
-    }
+    // The category is optional. Kiro documents only the ids.
+    let named = |id: &str| offered.iter().find(|option| option.id.to_string() == id);
+    let model = find(SessionConfigOptionCategory::Model).or_else(|| named("model"));
+    let thinking = find(SessionConfigOptionCategory::ThoughtLevel).or_else(|| named("effortLevel"));
+    AgentOptions { model: model.and_then(setting), thinking: thinking.and_then(setting) }
 }
 
 /// None for something that isn't chosen from a list.
@@ -319,10 +363,64 @@ fn setting(option: &SessionConfigOption) -> Option<Setting> {
     Some(Setting { id: option.id.to_string(), current: select.current_value.to_string(), choices: choices.collect() })
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
+    use serde_json::{Value, json};
+
     use super::*;
 
+    fn hear(calls: &Calls, update: Value) {
+        calls.hear(&serde_json::from_value(json!({ "sessionId": "s", "update": update })).unwrap());
+    }
+
+    /// Whether a request that says nothing about the tool itself is allowed.
+    fn allowed(calls: &Calls, session: &str) -> bool {
+        let request: RequestPermissionRequest = serde_json::from_value(json!({
+            "sessionId": session,
+            "toolCall": { "toolCallId": "1", "title": "Write", "status": "pending" },
+            "options": [
+                { "optionId": "accept", "name": "Allow", "kind": "allow_once" },
+                { "optionId": "reject", "name": "Deny", "kind": "reject_once" },
+            ],
+        }))
+        .unwrap();
+        let answer = permission(&request, &calls.asked(&request), Path::new("/p"), Some(Path::new("/notes")));
+        serde_json::to_value(answer).unwrap()["outcome"]["optionId"] == "accept"
+    }
+
+    #[test]
+    fn a_request_is_about_the_call_that_the_agent_announced() {
+        let calls = Calls::default();
+        assert!(!allowed(&calls, "s"), "nothing is known about it");
+        let call = |path: &str| {
+            json!({ "sessionUpdate": "tool_call", "toolCallId": "1", "title": "Write", "kind": "edit",
+                    "locations": [{ "path": path }] })
+        };
+        hear(&calls, call("/notes/p.md"));
+        assert!(allowed(&calls, "s"));
+        assert!(!allowed(&calls, "another session"));
+        let elsewhere = json!({ "sessionUpdate": "tool_call_update", "toolCallId": "1",
+                                "locations": [{ "path": "/p/a.rs" }] });
+        hear(&calls, elsewhere);
+        assert!(!allowed(&calls, "s"));
+        hear(&calls, call("/notes/p.md"));
+        hear(&calls, json!({ "sessionUpdate": "tool_call_update", "toolCallId": "1", "status": "completed" }));
+        assert!(!allowed(&calls, "s"), "it is over");
+    }
+
+    #[test]
+    fn finds_the_model_and_the_thinking_level_without_categories() {
+        let option = |id: &str, value: &str| {
+            json!({ "id": id, "name": id, "type": "select", "currentValue": value,
+                    "options": [{ "value": value, "name": value }] })
+        };
+        let offered = json!([option("mode", "vibe"), option("effortLevel", "high"), option("model", "claude")]);
+        let options = offered_options(serde_json::from_value(offered).unwrap());
+        assert_eq!(options.model.unwrap().current, "claude");
+        assert_eq!(options.thinking.unwrap().current, "high");
+    }
+
+    #[cfg(windows)]
     #[test]
     fn finds_programs_that_are_scripts() {
         let folder = tempfile::tempdir().unwrap();

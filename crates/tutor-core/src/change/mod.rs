@@ -291,7 +291,9 @@ impl Changes {
         let folder = self.folder_of(id)?;
         let change = read_record(&folder).await?;
         let project = Project::frozen(&folder.join("copy"), change)?;
-        Ok((project, Store::new(folder)))
+        let store = Store::new(folder);
+        store.follow(&project).await?; // The copy moves with the folder that the app keeps everything in.
+        Ok((project, store))
     }
 
     /// Whether the original is still as it was when it was copied.

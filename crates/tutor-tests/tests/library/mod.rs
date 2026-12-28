@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use tutor_core::{Error, Library, Profile, Store};
+use tutor_core::{Aim, Error, Library, Profile, Store};
 
 use crate::app::App;
 
@@ -218,4 +218,25 @@ async fn what_an_older_version_left_out_moves_with_its_course() {
     app.reopen_at("market").await;
     let overview = app.tutor.overview();
     assert_eq!((overview.offers[0].title.as_str(), overview.planned), ("The README", true));
+}
+
+#[tokio::test]
+async fn sessions_go_on_only_while_the_notes_stay_in_their_folder() {
+    let (mut app, _) = App::studied("").await;
+    app.tutor.close().await.unwrap();
+    let file = fs::read_dir(app.state_folder()).unwrap().next().unwrap().unwrap().path();
+    let read = || serde_json::from_str::<serde_json::Value>(&fs::read_to_string(&file).unwrap()).unwrap();
+    let has_session = |saved: &serde_json::Value| saved["talks"][0].get("session").is_some();
+    app.reopen().await;
+    app.tutor.use_aim(Aim::default()).await.unwrap();
+    app.tutor.close().await.unwrap();
+    let mut saved = read();
+    assert!(has_session(&saved));
+
+    saved.as_object_mut().unwrap().remove("notes"); // As version 0.6.0 saved it.
+    fs::write(&file, saved.to_string()).unwrap();
+    app.reopen().await;
+    app.tutor.use_aim(Aim::default()).await.unwrap();
+    app.tutor.close().await.unwrap();
+    assert!(!has_session(&read()));
 }

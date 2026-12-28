@@ -86,7 +86,11 @@ impl App {
     /// Opens a frozen change in place of the project.
     pub async fn open_change(&mut self, id: &str) {
         self.tutor.close().await.unwrap();
-        let (project, store) = self.changes().open(id).await.unwrap();
+        self.reopen_change(&self.changes(), id).await;
+    }
+
+    pub async fn reopen_change(&mut self, changes: &Changes, id: &str) {
+        let (project, store) = changes.open(id).await.unwrap();
         (self.tutor, self.events) = open_project(&self.folder, self.options, project, store).await;
     }
 

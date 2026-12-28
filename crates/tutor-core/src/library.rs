@@ -124,15 +124,7 @@ impl Library {
         if let Some(removed) = self.removed_at(project.root()).await? {
             self.forget(removed).await?;
         }
-        saved.restore();
-        for talk in &mut saved.talks {
-            // An agent's own session knows only the old folder. A new one gets the transcript.
-            (talk.agent, talk.session) = (None, None);
-            for message in talk.messages.iter_mut().filter(|message| message.from == Speaker::Tutor) {
-                message.text = moved(&message.text, from, project.root());
-            }
-        }
-        saved.root = project.root().to_owned();
+        saved.move_to(project.root());
         let old = notes::find(&self.notes, &name_of(from), from).await?;
         let new = notes::file_for(&self.notes, &project).await?;
         // They are the same when the old folder is now a link to the new one.
@@ -182,6 +174,20 @@ impl Library {
             }
         }
         Err(Error::NoCourse(name_of(root)))
+    }
+}
+
+impl Saved {
+    /// Goes on with the project in another folder. Links in what was said lead there too.
+    pub(crate) fn move_to(&mut self, root: &Path) {
+        self.restore();
+        self.forget_sessions(); // They know only the old folder.
+        let from = std::mem::replace(&mut self.root, root.to_owned());
+        for message in self.talks.iter_mut().flat_map(|talk| &mut talk.messages) {
+            if message.from == Speaker::Tutor {
+                message.text = moved(&message.text, &from, root);
+            }
+        }
     }
 }
 
