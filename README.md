@@ -195,7 +195,7 @@ The built-in ids are `opencode`, `pi`, `omp`, `claude`, `codex` and `kiro-cli`. 
 
 ## Where things are kept
 
-Your progress stays on your computer: everything is in `~/.know-why`, with course notes and your background in its folder `notes`. Until version 0.6.0 it was in `~/.code-tutor-app` and `~/.code-tutor`. The app moves both the first time it starts, and every course goes on. Quit the older version first. When both versions have saved the same course or file, the app uses the newer one and keeps the other beside it, with `.older` at the end of its name. It never deletes that one, and the page with your courses says where it is. An old folder that is a link, or has links in it, stays in use where it is.
+Your progress stays on your computer: everything is in `~/.know-why`, with course notes and your background in its folder `notes`. Until version 0.6.0 it was in `~/.code-tutor-app` and `~/.code-tutor`. The app moves both the first time it starts, and every course goes on. Quit the older version first. If it runs again after the move, both versions save files of their own. Of two courses for the same project, the app then uses the one with more answers and adds `.older` to the name of the other. Every other file in `~/.know-why` stays as it is, and the one from the older version stays in its old folder. The page with your courses lists what isn't used. The app leaves `~/.code-tutor` where it is when that is a link or has links in it.
 
 ## What the agent can do
 

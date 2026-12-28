@@ -1,21 +1,33 @@
 //! The folder for everything that the app keeps, and the way there from the two that it had until version 0.6.0.
 
+use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
-use std::{fs, iter};
 
 use serde::Serialize;
 use ts_rs::TS;
 
-/// Something from an older version that isn't in use now. The page says where it is.
+use crate::store::EXTENSION;
+
+/// Something from an older version that isn't in use now. The page says where it is, at every start.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type", content = "about", rename_all = "camelCase")]
 #[ts(export)]
 pub enum Leftover {
-    /// There were two versions of a file. This is the one that isn't used.
-    Kept(String),
+    /// There are two versions of a file. This is the one that isn't used.
+    Unused(String),
     /// Something in this folder couldn't be moved.
     NotMoved { path: String, reason: String },
+}
+
+impl Leftover {
+    pub(crate) fn unused(path: &Path) -> Self {
+        Self::Unused(path.display().to_string())
+    }
+
+    pub(crate) fn not_moved(path: &Path, reason: impl ToString) -> Self {
+        Self::NotMoved { path: path.display().to_string(), reason: reason.to_string() }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,53 +44,54 @@ impl Folders {
         let mut leftovers = Vec::new();
         // The notes have a folder of their own, because agents may write there, and `agents.toml` has commands that the
         // app runs.
-        let (state, notes) = if let Some(state) = state {
+        if let Some(state) = state {
             let notes = notes.unwrap_or_else(|| state.join("notes"));
-            (state, notes)
-        } else {
-            let state = moved(home, ".code-tutor-app", home.join(".know-why"), &mut leftovers);
-            let notes = notes.unwrap_or_else(|| moved(home, ".code-tutor", state.join("notes"), &mut leftovers));
-            (state, notes)
-        };
+            return Self { state, notes, leftovers };
+        }
+        let state = moved(home.join(".code-tutor-app"), home.join(".know-why"), &mut leftovers);
+        let notes = notes.unwrap_or_else(|| {
+            let (old, mut new) = (home.join(".code-tutor"), state.join("notes"));
+            // Version 0.6.1 also moved a link, and then a relative one leads nowhere.
+            if let Ok(target) = fs::read_link(&new)
+                && !new.exists()
+                && home.join(&target).is_dir()
+            {
+                new = home.join(target);
+            }
+            if !old.exists() && !is_free(&old) {
+                leftovers.push(Leftover::not_moved(&old, "this link leads nowhere"));
+                return new;
+            }
+            // The notes go one folder deeper, where a relative link would lead nowhere.
+            if !new.exists() && has_links(&old) { old } else { moved(old, new, &mut leftovers) }
+        });
         Self { state, notes, leftovers }
     }
 }
 
-/// The folder to use: `new`, with what was in the old one. When it can't be moved at all, the old one stays in use.
-fn moved(home: &Path, old: &str, new: PathBuf, leftovers: &mut Vec<Leftover>) -> PathBuf {
-    let old = home.join(old);
-    if !new.exists() {
-        // Version 0.6.1 also moved a link, and then a relative one leads nowhere.
-        if let Ok(target) = fs::read_link(&new)
-            && home.join(&target).is_dir()
-        {
-            return home.join(target);
-        }
-        if !old.exists() {
-            return new;
-        }
-        // A relative link would lead nowhere from another folder.
-        let stays = has_links(&old).unwrap_or(true) || rename(&old, &new).is_err();
-        return if stays { old } else { new };
+/// The folder to use: `new`, with what was in `old`. When that can't be moved at all, `old` stays in use.
+fn moved(old: PathBuf, new: PathBuf, leftovers: &mut Vec<Leftover>) -> PathBuf {
+    if is_free(&old) {
+        return new;
     }
-    if old.exists()
-        && let Err(error) = merge(&old, &new, leftovers)
-    {
-        leftovers.push(Leftover::NotMoved { path: old.display().to_string(), reason: error.to_string() });
+    if !new.exists() {
+        // Another copy of the app may have moved it a moment ago.
+        return if rename(&old, &new).is_ok() || new.exists() { new } else { old };
+    }
+    if let Err(error) = merge(&old, &new, true, leftovers) {
+        leftovers.push(Leftover::not_moved(&old, error));
     }
     new
 }
 
-fn has_links(folder: &Path) -> io::Result<bool> {
-    if fs::symlink_metadata(folder)?.is_symlink() {
-        return Ok(true);
-    }
-    for entry in fs::read_dir(folder)? {
-        if entry?.file_type()?.is_symlink() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+fn is_free(path: &Path) -> bool {
+    matches!(fs::symlink_metadata(path), Err(error) if error.kind() == ErrorKind::NotFound)
+}
+
+fn has_links(folder: &Path) -> bool {
+    let is_link = |path: &Path| fs::symlink_metadata(path).is_ok_and(|info| info.is_symlink());
+    let inside = fs::read_dir(folder).into_iter().flatten().flatten();
+    is_link(folder) || inside.into_iter().any(|entry| is_link(&entry.path()))
 }
 
 fn rename(old: &Path, new: &Path) -> io::Result<()> {
@@ -86,26 +99,26 @@ fn rename(old: &Path, new: &Path) -> io::Result<()> {
     fs::rename(old, new)
 }
 
-/// Moves what is in `old` to `new`, where something is already. Goes on after an error, and returns the first one.
-fn merge(old: &Path, new: &Path, leftovers: &mut Vec<Leftover>) -> io::Result<()> {
+/// Moves what the folder `new` lacks. Goes on after an error, and returns the first one.
+fn merge(old: &Path, new: &Path, top: bool, leftovers: &mut Vec<Leftover>) -> io::Result<()> {
     if fs::canonicalize(old)? == fs::canonicalize(new)? {
         return Ok(()); // One is a link to the other.
     }
-    let kind = fs::symlink_metadata(old)?;
-    if kind.is_symlink() {
+    if fs::symlink_metadata(old)?.is_symlink() {
         return Err(io::Error::other(format!("{} is a link", old.display())));
-    }
-    if !kind.is_dir() || !new.is_dir() {
-        return choose(old, new, leftovers);
     }
     let mut result = Ok(());
     for entry in fs::read_dir(old)? {
         let entry = entry?;
         let (from, to) = (entry.path(), new.join(entry.file_name()));
-        let free = matches!(fs::symlink_metadata(&to), Err(error) if error.kind() == ErrorKind::NotFound);
-        let done = match (free, entry.file_type()?.is_symlink()) {
-            (true, false) => fs::rename(&from, &to),
-            _ => merge(&from, &to, leftovers),
+        let done = if entry.file_type()?.is_symlink() {
+            Err(io::Error::other(format!("{} is a link", from.display())))
+        } else if is_free(&to) {
+            fs::rename(&from, &to)
+        } else if from.is_dir() && to.is_dir() {
+            merge(&from, &to, false, leftovers)
+        } else {
+            settle(&from, &to, top, leftovers)
         };
         result = result.and(done);
     }
@@ -115,49 +128,45 @@ fn merge(old: &Path, new: &Path, leftovers: &mut Vec<Leftover>) -> io::Result<()
     result
 }
 
-/// Uses the newer one of two files, and keeps the other beside it.
-fn choose(old: &Path, new: &Path, leftovers: &mut Vec<Leftover>) -> io::Result<()> {
-    let (before, now) = (fs::read(old)?, fs::read(new)?);
-    // Nothing is lost with a file that the other one goes on from, such as notes with only their first line.
-    if now.starts_with(&before) {
-        return fs::remove_file(old);
+/// For something that is in both folders. The one in the new folder stays in use, and the other stays where it is.
+fn settle(from: &Path, to: &Path, top: bool, leftovers: &mut Vec<Leftover>) -> io::Result<()> {
+    if from.ends_with(".DS_Store") {
+        return Ok(()); // From the Finder, which makes one wherever somebody looks.
     }
-    if before.starts_with(&now) {
-        return fs::rename(old, new);
+    if from.is_file() && to.is_file() {
+        let (before, now) = (fs::read(from)?, fs::read(to)?);
+        if before == now || says_nothing(from, &before) {
+            return fs::remove_file(from);
+        }
+        if says_nothing(to, &now) {
+            return fs::rename(from, to);
+        }
+        let name = to.file_name().unwrap_or_default().to_string_lossy();
+        if top && let Some(name) = name.strip_suffix(EXTENSION) {
+            // `Store::settle` knows which course has more in it.
+            let free = first_free(|number| to.with_file_name(format!("{name}-{number}{EXTENSION}")));
+            return fs::rename(from, free);
+        }
     }
-    let kept = if fs::metadata(old)?.modified()? > fs::metadata(new)?.modified()? {
-        let kept = keep(new, new)?;
-        fs::rename(old, new)?;
-        kept
-    } else {
-        let kept = keep(old, new)?;
-        fs::remove_file(old)?;
-        kept
-    };
-    leftovers.push(Leftover::Kept(kept.display().to_string()));
+    leftovers.push(Leftover::unused(from));
     Ok(())
 }
 
-/// Gives a file a second name beside `place`, one that the app never reads or deletes. A link and not a new name,
-/// because that never replaces a file.
-pub(crate) fn keep(file: &Path, place: &Path) -> io::Result<PathBuf> {
-    let name = place.file_name().unwrap_or_default().to_string_lossy();
-    let ends = iter::once(".older".to_owned()).chain((2..).map(|number| format!(".older-{number}")));
-    for end in ends {
-        let kept = place.with_file_name(format!("{name}{end}"));
-        match fs::hard_link(file, &kept) {
-            Ok(()) => return Ok(kept),
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
-        }
-    }
-    unreachable!("there is always another number")
+/// Whether this is a file for notes that has only its first line, the project's folder. The app makes those, and makes
+/// one again when it is gone.
+fn says_nothing(file: &Path, text: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(text);
+    let (first, rest) = text.split_once('\n').unwrap_or((&text, ""));
+    file.extension().is_some_and(|end| end == "md") && first.contains(['/', '\\']) && rest.trim().is_empty()
+}
+
+/// The first of these names that nothing has, counted from 2.
+pub(crate) fn first_free(name: impl Fn(usize) -> PathBuf) -> PathBuf {
+    (2..).map(name).find(|path| is_free(path)).expect("there is always another number")
 }
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, SystemTime};
-
     use tempfile::TempDir;
 
     use super::*;
@@ -179,13 +188,6 @@ mod tests {
             fs::write(path, text).unwrap();
         }
 
-        /// A file that was written some minutes ago.
-        fn write_before(&self, minutes: u64, file: &str, text: &str) {
-            self.write(file, text);
-            let then = SystemTime::now() - Duration::from_secs(60 * minutes);
-            fs::File::options().write(true).open(self.path(file)).unwrap().set_modified(then).unwrap();
-        }
-
         fn read(&self, file: &str) -> String {
             fs::read_to_string(self.path(file)).unwrap_or_else(|error| panic!("{file}: {error}"))
         }
@@ -194,8 +196,8 @@ mod tests {
             Folders::prepare(self.0.path(), None, None)
         }
 
-        fn kept(&self, file: &str) -> Leftover {
-            Leftover::Kept(self.path(file).display().to_string())
+        fn unused(&self, file: &str) -> Leftover {
+            Leftover::unused(&self.path(file))
         }
 
         fn one(&self) -> Folders {
@@ -242,38 +244,44 @@ mod tests {
     }
 
     #[test]
-    fn work_done_in_an_older_version_after_the_move_is_used() {
-        let home = Home::new();
-        home.write_before(9, ".know-why/shop-1.v2.json", "one lesson");
-        home.write(".code-tutor-app/shop-1.v2.json", "two lessons");
-        assert_eq!(home.prepare().leftovers, [home.kept(".know-why/shop-1.v2.json.older")]);
-        assert_eq!(home.read(".know-why/shop-1.v2.json"), "two lessons");
-        assert_eq!(home.read(".know-why/shop-1.v2.json.older"), "one lesson");
-        assert!(!home.path(".code-tutor-app").exists(), "or it would bring back a course that is removed later");
-        assert_eq!(home.prepare(), home.one(), "it is said once");
-    }
-
-    #[test]
-    fn an_older_file_never_replaces_anything() {
+    fn an_old_file_replaces_nothing_and_is_named_at_every_start() {
         let home = Home::new();
         home.write(".know-why/agents.toml", "new");
-        home.write(".know-why/agents.toml.older", "kept before");
-        home.write_before(9, ".code-tutor-app/agents.toml", "old");
-        assert_eq!(home.prepare().leftovers, [home.kept(".know-why/agents.toml.older-2")]);
-        assert_eq!(home.read(".know-why/agents.toml"), "new");
-        assert_eq!(home.read(".know-why/agents.toml.older"), "kept before");
-        assert_eq!(home.read(".know-why/agents.toml.older-2"), "old");
+        home.write(".know-why/notes/shop.md", "/a/shop\nNew");
+        home.write(".code-tutor-app/agents.toml", "old");
+        home.write(".code-tutor/shop.md", "/b/shop\nOld");
+        for _ in 0..2 {
+            let unused = [".code-tutor-app/agents.toml", ".code-tutor/shop.md"].map(|file| home.unused(file));
+            assert_eq!(home.prepare().leftovers, unused);
+            assert_eq!(home.read(".know-why/agents.toml"), "new");
+            assert_eq!(home.read(".know-why/notes/shop.md"), "/a/shop\nNew");
+            assert_eq!(home.read(".code-tutor-app/agents.toml"), "old");
+            assert_eq!(home.read(".code-tutor/shop.md"), "/b/shop\nOld");
+        }
     }
 
     #[test]
-    fn new_notes_without_any_text_do_not_replace_the_real_ones() {
+    fn both_versions_of_a_course_come_to_the_new_folder() {
         let home = Home::new();
+        home.write(".know-why/shop-1.v2.json", "new");
+        home.write(".know-why/shop-1-2.v2.json", "another");
+        home.write(".code-tutor-app/shop-1.v2.json", "old");
+        assert_eq!(home.prepare(), home.one());
+        assert_eq!(home.read(".know-why/shop-1.v2.json"), "new");
+        assert_eq!(home.read(".know-why/shop-1-2.v2.json"), "another");
+        assert_eq!(home.read(".know-why/shop-1-3.v2.json"), "old");
+        assert!(!home.path(".code-tutor-app").exists(), "or it would bring back a course that is removed later");
+    }
+
+    #[test]
+    fn notes_without_any_text_give_way_to_real_ones() {
         for (real, empty) in [(".know-why/notes", ".code-tutor"), (".code-tutor", ".know-why/notes")] {
-            home.write_before(9, &format!("{real}/shop.md"), "/a/shop\nAll about it");
+            let home = Home::new();
+            home.write(&format!("{real}/shop.md"), "# /a/shop\r\nAll about it");
             home.write(&format!("{empty}/shop.md"), "/a/shop\n");
             assert_eq!(home.prepare(), home.one());
-            assert_eq!(home.read(".know-why/notes/shop.md"), "/a/shop\nAll about it");
-            fs::remove_dir_all(home.path(".know-why")).unwrap();
+            assert_eq!(home.read(".know-why/notes/shop.md"), "# /a/shop\r\nAll about it");
+            assert!(!home.path(".code-tutor").exists());
         }
     }
 
@@ -298,6 +306,11 @@ mod tests {
             fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
         }
 
+        fn is_not_moved(leftovers: &[Leftover], old: &Path) -> bool {
+            let old = old.display().to_string();
+            matches!(leftovers, [Leftover::NotMoved { path, .. }] if *path == old)
+        }
+
         #[test]
         fn folders_that_cannot_be_moved_stay_in_use() {
             let home = Home::new();
@@ -317,33 +330,55 @@ mod tests {
             allow(&home.path(".code-tutor-app"), 0o500);
             let folders = home.prepare();
             allow(&home.path(".code-tutor-app"), 0o700);
-            let old = home.path(".code-tutor-app").display().to_string();
-            assert!(matches!(&folders.leftovers[..], [Leftover::NotMoved { path, .. }] if *path == old));
+            assert!(is_not_moved(&folders.leftovers, &home.path(".code-tutor-app")), "{folders:?}");
             assert_eq!(home.read(".code-tutor-app/shop-1.v2.json"), "old");
         }
 
         #[test]
-        fn a_relative_link_stays_where_it_leads_somewhere() {
+        fn notes_with_a_link_stay_where_it_leads_somewhere() {
             let home = Home::new();
             home.write("dotfiles/notes/background.txt", "mine");
             symlink("dotfiles/notes", home.path(".code-tutor")).unwrap();
             for _ in 0..2 {
                 assert_eq!(home.prepare().notes, home.path(".code-tutor"));
             }
-            fs::remove_file(home.path(".code-tutor")).unwrap();
+
+            let home = Home::new();
+            home.write("dotfiles/background.txt", "mine");
             fs::create_dir(home.path(".code-tutor")).unwrap();
-            symlink("../dotfiles/notes/background.txt", home.path(".code-tutor/background.txt")).unwrap();
+            symlink("../dotfiles/background.txt", home.path(".code-tutor/background.txt")).unwrap();
             assert_eq!(home.prepare().notes, home.path(".code-tutor"));
             assert_eq!(home.read(".code-tutor/background.txt"), "mine");
         }
 
         #[test]
-        fn finds_the_notes_whose_link_was_moved_by_0_6_1() {
+        fn a_linked_folder_with_courses_moves() {
+            let home = Home::new();
+            home.write("dotfiles/app/shop-1.v2.json", "mine");
+            symlink("dotfiles/app", home.path(".code-tutor-app")).unwrap();
+            assert_eq!(home.prepare(), home.one());
+            assert_eq!(home.read(".know-why/shop-1.v2.json"), "mine");
+        }
+
+        #[test]
+        fn notes_whose_link_was_moved_by_0_6_1_get_those_written_since() {
             let home = Home::new();
             home.write("dotfiles/notes/background.txt", "mine");
+            home.write(".code-tutor/shop.md", "/a/shop\nLater");
             fs::create_dir(home.path(".know-why")).unwrap();
             symlink("dotfiles/notes", home.path(".know-why/notes")).unwrap();
-            assert_eq!(home.prepare().notes, home.path("dotfiles/notes"));
+            assert_eq!(home.prepare(), Folders { notes: home.path("dotfiles/notes"), ..home.one() });
+            assert_eq!(home.read("dotfiles/notes/shop.md"), "/a/shop\nLater");
+        }
+
+        #[test]
+        fn says_when_the_notes_were_in_the_folder_that_moved() {
+            let home = Home::new();
+            home.write(".code-tutor-app/my-notes/background.txt", "mine");
+            symlink(".code-tutor-app/my-notes", home.path(".code-tutor")).unwrap();
+            let folders = home.prepare();
+            assert!(is_not_moved(&folders.leftovers, &home.path(".code-tutor")), "{folders:?}");
+            assert_eq!(folders.notes, home.path(".know-why/notes"), "projects can be opened");
         }
 
         #[test]

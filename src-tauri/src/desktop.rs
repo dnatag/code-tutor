@@ -45,19 +45,16 @@ struct Place {
 }
 
 impl Desktop {
-    pub fn new(home: PathBuf) -> Self {
+    pub fn new(home: &Path) -> Self {
         let requested = env::args_os().nth(1).map(PathBuf::from).filter(|path| path.is_dir());
         let chosen = |variable| env::var_os(variable).map(PathBuf::from);
-        let Folders { state, notes, mut leftovers } =
-            Folders::prepare(&home, chosen("KNOW_WHY_STATE"), chosen("KNOW_WHY_NOTES"));
+        Self::with(Folders::prepare(home, chosen("KNOW_WHY_STATE"), chosen("KNOW_WHY_NOTES")), requested)
+    }
+
+    fn with(Folders { state, notes, mut leftovers }: Folders, requested: Option<PathBuf>) -> Self {
         let store = Store::new(state.clone());
         let library = Library::new(store.clone(), notes.clone());
-        match block_on(library.settle()) {
-            Ok(kept) => leftovers.extend(kept),
-            Err(error) => {
-                leftovers.push(Leftover::NotMoved { path: state.display().to_string(), reason: error.to_string() });
-            }
-        }
+        leftovers.extend(block_on(library.settle()));
         Self {
             agents: state.join("agents.toml"),
             changes: state.join("changes"),
@@ -311,6 +308,19 @@ mod tests {
                 fs::write(path, "{").unwrap();
             }
         }
+    }
+
+    #[test]
+    fn starts_with_one_course_for_each_project() {
+        let folder = tempfile::tempdir().unwrap();
+        for name in ["shop-1", "shop-2"] {
+            let course = r#"{ "root": "/a/shop", "agent": "mine", "talks": [] }"#;
+            fs::write(folder.path().join(format!("{name}.v2.json")), course).unwrap();
+        }
+        let state = folder.path().to_owned();
+        let desktop = Desktop::with(Folders { notes: state.join("notes"), state, leftovers: Vec::new() }, None);
+        assert_eq!(block_on(names(&desktop)), ["shop"]);
+        assert!(matches!(desktop.leftovers()[..], [Leftover::Unused(_)]));
     }
 
     #[tokio::test]

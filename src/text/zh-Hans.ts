@@ -95,7 +95,7 @@ export const zhHans: Texts = {
   noCourse: "没有符合的课程。试试只输入文件夹名的一部分，或者显示全部课程。",
   undo: "撤销",
   courseKinds: { all: "全部", open: "进行中", finished: "已学完" },
-  keptOther: (path) => `不同版本的 Know-Why 留下了同一个文件的两个版本。没有使用的那个还保留在这里：${path}`,
+  unusedFile: (path) => `不同版本的 Know-Why 留下了同一个文件的两个版本。下面这个没有使用，不需要的话可以删除：${path}`,
   notMoved: (path, reason) => `${path} 里有内容无法移动，所以这里没有显示：${reason}`,
   folderMissing: "找不到文件夹。请选择它现在的位置。",
   notStarted: "还没开始",

@@ -12,14 +12,17 @@ use uuid::Uuid;
 
 use crate::course::{FIRST_LESSON, Idea, Offer, Planned};
 use crate::error::Action;
+use crate::folders::first_free;
 use crate::language::Language;
 use crate::seen::Seen;
 use crate::tutor::{Correction, Replaced};
-use crate::{Aim, Error, Project, Result, folders};
+use crate::{Aim, Error, Leftover, Project, Result};
 
-const EXTENSION: &str = ".v2.json";
+pub(crate) const EXTENSION: &str = ".v2.json";
 /// Added to the name of a file whose course was removed, until nobody can want it back.
 const REMOVED: &str = ".removed";
+/// Added to the name of a second course for the same project, with a number. The app never opens or deletes those.
+const OLDER: &str = ".older";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
@@ -291,40 +294,54 @@ impl Store {
         Ok(())
     }
 
-    /// Leaves one course for each project, because the app finds a course by its project. Two of them came together when
-    /// an older version began a new one after the move. The one that was used last stays, but never one without lessons
-    /// in place of one with them. Returns where the others are now.
-    pub(crate) async fn settle(&self) -> Result<Vec<PathBuf>> {
-        let mut best: HashMap<PathBuf, ((bool, SystemTime), SaveFile)> = HashMap::new();
-        let mut kept = Vec::new();
+    /// Leaves one course for each project, because the app finds a course by its project. Two of them come together when
+    /// an older version went on after the move. The one with more answers stays, and of equal ones the one used last.
+    /// Returns every course that was ever set aside here, and what went wrong.
+    pub(crate) async fn settle(&self) -> Vec<Leftover> {
+        let mut leftovers = Vec::new();
+        if let Err(error) = self.set_others_aside(&mut leftovers).await {
+            leftovers.push(Leftover::not_moved(&self.folder, error));
+        }
+        leftovers
+    }
+
+    async fn set_others_aside(&self, leftovers: &mut Vec<Leftover>) -> Result<()> {
+        let mut best: HashMap<PathBuf, ((usize, SystemTime), SaveFile)> = HashMap::new();
         for file in self.files().await? {
             // One that can't be read is reported when the project is opened.
-            let Ok(saved) = file.load().await else { continue };
-            let taught = saved.talks.iter().any(|talk| !talk.messages.is_empty());
-            let mut worse = ((taught, file.modified().await?), file);
-            if let Some(other) = best.get_mut(&saved.root) {
-                if worse.0 > other.0 {
-                    std::mem::swap(&mut worse, other);
-                }
-                let path = worse.1.path;
-                kept.push(folders::keep(&path, &path).map_err(Error::io(Action::FindLessons))?);
-                tokio::fs::remove_file(&path).await.map_err(Error::io(Action::FindLessons))?;
-            } else {
+            let Ok(mut saved) = file.load().await else { continue };
+            saved.restore();
+            let messages = saved.talks.iter().flat_map(|talk| &talk.messages);
+            let answers = messages.filter(|one| one.from == Speaker::Tutor && !one.text.trim().is_empty()).count();
+            let mut worse = ((answers, file.modified().await?), file);
+            let Some(other) = best.get_mut(&saved.root) else {
                 best.insert(saved.root, worse);
+                continue;
+            };
+            if worse.0 > other.0 {
+                std::mem::swap(&mut worse, other);
+            }
+            let (path, name) = (&worse.1.path, worse.1.name());
+            let aside = first_free(|number| path.with_file_name(format!("{name}{OLDER}-{number}")));
+            if let Err(error) = tokio::fs::rename(path, aside).await {
+                leftovers.push(Leftover::not_moved(path, error));
             }
         }
-        Ok(kept)
+        let mut aside = self.files_with(|name| name.contains(&format!("{EXTENSION}{OLDER}"))).await?;
+        aside.sort_by(|a, b| a.path.cmp(&b.path));
+        leftovers.extend(aside.iter().map(|file| Leftover::unused(&file.path)));
+        Ok(())
     }
 
     pub(crate) async fn files(&self) -> Result<Vec<SaveFile>> {
-        self.files_ending(EXTENSION).await
+        self.files_with(|name| name.ends_with(EXTENSION)).await
     }
 
     pub(crate) async fn set_aside(&self) -> Result<Vec<SaveFile>> {
-        self.files_ending(&format!("{EXTENSION}{REMOVED}")).await
+        self.files_with(|name| name.ends_with(&format!("{EXTENSION}{REMOVED}"))).await
     }
 
-    async fn files_ending(&self, end: &str) -> Result<Vec<SaveFile>> {
+    async fn files_with(&self, fits: impl Fn(&str) -> bool) -> Result<Vec<SaveFile>> {
         let action = Action::FindLessons;
         let mut entries = match tokio::fs::read_dir(&self.folder).await {
             Ok(entries) => entries,
@@ -334,7 +351,7 @@ impl Store {
         let mut files = Vec::new();
         while let Some(entry) = entries.next_entry().await.map_err(Error::io(action))? {
             let file = SaveFile { path: entry.path() };
-            if file.name().ends_with(end) {
+            if fits(&file.name()) {
                 files.push(file);
             }
         }

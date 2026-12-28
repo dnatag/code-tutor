@@ -139,7 +139,7 @@ function draw() {
 
 async function showLeftovers() {
   const found = await api.leftovers();
-  const lines = found.map((one) => make("p", "", one.type === "kept" ? t.keptOther(one.about) : t.notMoved(one.about.path, one.about.reason)));
+  const lines = found.map((one) => make("p", "", one.type === "unused" ? t.unusedFile(one.about) : t.notMoved(one.about.path, one.about.reason)));
   $("leftovers").replaceChildren(...lines);
   $("leftovers").hidden = !lines.length;
 }

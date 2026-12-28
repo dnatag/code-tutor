@@ -48,10 +48,10 @@ impl Library {
         Self { store, notes }
     }
 
-    /// For the start of the app, before a project is open: leaves one course for each project. Returns the others.
-    pub async fn settle(&self) -> Result<Vec<Leftover>> {
-        let kept = self.store.settle().await?;
-        Ok(kept.into_iter().map(|path| Leftover::Kept(path.display().to_string())).collect())
+    /// For the start of the app, before a project is open: leaves one course for each project. Returns those that
+    /// aren't in use.
+    pub async fn settle(&self) -> Vec<Leftover> {
+        self.store.settle().await
     }
 
     /// Every course, last used first.

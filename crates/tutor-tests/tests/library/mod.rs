@@ -250,44 +250,50 @@ fn state_of(app: &App) -> Vec<(String, Vec<u8>)> {
     files
 }
 
-#[tokio::test]
-async fn an_empty_second_course_does_not_take_the_place_of_the_real_one() {
-    let (mut app, _) = App::studied("").await;
-    app.tutor.close().await.unwrap();
-    let library = library(&app);
-    let before = state_of(&app);
-    assert!(library.settle().await.unwrap().is_empty());
-    assert_eq!(state_of(&app), before, "one course for each project is left alone");
-
-    // As version 0.6.0 made it when it found no course after the move.
-    let mut empty: serde_json::Value = serde_json::from_slice(&before[0].1).unwrap();
-    empty["talks"] = serde_json::json!([]);
-    empty["course"] = serde_json::json!([]);
-    fs::write(app.state_folder().join("shop-new.v2.json"), empty.to_string()).unwrap();
-    let kept = app.state_folder().join("shop-new.v2.json.older");
-    assert_eq!(library.settle().await.unwrap(), [Leftover::Kept(kept.display().to_string())]);
-    assert_eq!(library.courses().await.unwrap().len(), 1);
-    app.reopen().await;
-    assert_eq!(app.tutor.overview().threads.len(), 1, "the real course is open");
-    app.tutor.close().await.unwrap();
-
-    library.remove(&app.path("shop")).await.unwrap();
-    library.forget_removed().await.unwrap();
-    assert!(kept.exists(), "what was set aside is never deleted");
+/// Adds a second course for the same project, with only these messages in lesson 1.
+fn second_course(app: &App, messages: serde_json::Value) {
+    let mut course: serde_json::Value = serde_json::from_slice(&state_of(app)[0].1).unwrap();
+    course["talks"] = serde_json::json!([{ "id": "lesson", "messages": messages }]);
+    fs::write(app.state_folder().join("shop-0.v2.json"), course.to_string()).unwrap();
 }
 
 #[tokio::test]
-async fn of_two_courses_with_lessons_the_one_used_last_stays() {
+async fn a_second_course_does_not_take_the_place_of_the_real_one() {
+    let failed = serde_json::json!({ "from": "tutor", "text": "", "note": { "type": "stopped" } });
+    let asked = serde_json::json!({ "from": "you", "text": "Teach me" });
+    for messages in [serde_json::json!([]), serde_json::json!([asked]), serde_json::json!([asked, failed])] {
+        let (mut app, _) = App::studied("").await;
+        app.tutor.close().await.unwrap();
+        let library = library(&app);
+        let before = state_of(&app);
+        assert!(library.settle().await.is_empty());
+        assert_eq!(state_of(&app), before, "one course for each project is left alone");
+
+        second_course(&app, messages); // As version 0.6.0 made it when it found no course after the move.
+        let aside = app.state_folder().join("shop-0.v2.json.older-2");
+        for _ in 0..2 {
+            assert_eq!(library.settle().await, [Leftover::Unused(aside.display().to_string())]);
+        }
+        app.reopen().await;
+        assert_eq!(app.tutor.overview().threads.len(), 1, "the real course is open");
+        app.tutor.close().await.unwrap();
+
+        library.remove(&app.path("shop")).await.unwrap();
+        library.forget_removed().await.unwrap();
+        assert!(aside.exists(), "what was set aside is never deleted");
+    }
+}
+
+#[tokio::test]
+async fn of_two_courses_with_as_many_answers_the_one_used_last_stays() {
     let (app, _) = App::studied("").await;
     app.tutor.close().await.unwrap();
     let [(name, bytes)] = &state_of(&app)[..] else { panic!("one course") };
-    let older = app.state_folder().join("shop-old.v2.json");
+    let older = app.state_folder().join("shop-0.v2.json");
     fs::write(&older, bytes).unwrap();
     let then = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
     fs::File::options().write(true).open(&older).unwrap().set_modified(then).unwrap();
-    library(&app).settle().await.unwrap();
+    library(&app).settle().await;
     let names: Vec<_> = state_of(&app).into_iter().map(|(name, _)| name).collect();
-    let mut expected = [name.clone(), "shop-old.v2.json.older".to_owned()];
-    expected.sort();
-    assert_eq!(names, expected);
+    assert_eq!(names, ["shop-0.v2.json.older-2", name.as_str()]);
 }

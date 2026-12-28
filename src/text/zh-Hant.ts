@@ -95,7 +95,7 @@ export const zhHant: Texts = {
   noCourse: "沒有符合的課程。試試只輸入資料夾名稱的一部分，或者顯示全部課程。",
   undo: "復原",
   courseKinds: { all: "全部", open: "進行中", finished: "已學完" },
-  keptOther: (path) => `不同版本的 Know-Why 留下了同一個檔案的兩個版本。沒有使用的那個還保留在這裡：${path}`,
+  unusedFile: (path) => `不同版本的 Know-Why 留下了同一個檔案的兩個版本。下面這個沒有使用，不需要的話可以刪除：${path}`,
   notMoved: (path, reason) => `${path} 裡有內容無法移動，所以這裡沒有顯示：${reason}`,
   folderMissing: "找不到資料夾。請選擇它現在的位置。",
   notStarted: "還沒開始",

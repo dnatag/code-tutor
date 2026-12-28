@@ -14,7 +14,7 @@ pub fn run() {
 
     builder
         .setup(|app| {
-            app.manage(Desktop::new(app.path().home_dir()?));
+            app.manage(Desktop::new(&app.path().home_dir()?));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
