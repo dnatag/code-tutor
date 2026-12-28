@@ -5,6 +5,7 @@ import { $, report } from "./dom";
 import { connectAssistants, nameOf } from "./assistants";
 import { LearnerForm, type About } from "./learner";
 import { explain, fillLanguages, language } from "./text";
+import { offerThemes, saveTheme } from "./theme";
 import { answeredBy } from "./waiting";
 
 let overview: Overview;
@@ -61,10 +62,12 @@ export function connectLearner(
     try {
       const form = new LearnerForm($("known"), await load(), true);
       fillLanguages(menu);
+      offerThemes(dialog);
       $<HTMLFormElement>("change").onsubmit = async (event) => {
         event.preventDefault();
         try {
           await save(form.read());
+          saveTheme();
           if (menu.value !== language) await changeLanguage(menu.value as Language);
           dialog.close();
         } catch (error) {

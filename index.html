@@ -13,6 +13,7 @@
           <h1 id="home-title" data-t="yourCourses"></h1>
           <button id="home-background" type="button"></button>
           <select id="home-language" data-t-label="language"></select>
+          <select id="home-theme" data-t-label="theme" data-t-title="theme"></select>
           <button id="open-folder" class="strong" type="button" data-t="learnNewProject"></button>
         </header>
         <p id="first-time" hidden data-t="firstTime"></p>
@@ -107,7 +108,6 @@
       </nav>
       <div id="talk" class="talk"></div>
       <p id="look-over" hidden><span data-t="courseReady"></span> <button type="button" data-t="lookItOver"></button></p>
-      <button id="next" type="button" hidden></button>
       <form id="experiment" class="composer" hidden>
         <label class="field"><span data-t="labChange"></span><textarea id="lab-topic" rows="2" required data-t-placeholder="labExample"></textarea></label>
         <label class="field"><span data-t="labGuess"></span><textarea id="lab-guess" rows="2" data-t-placeholder="labHint"></textarea></label>
@@ -117,17 +117,20 @@
         </div>
       </form>
       <form id="say" class="composer">
-        <textarea id="reply" rows="2" data-t-label="yourReply" data-t-placeholder="replyExample"></textarea>
+        <div class="ask">
+          <textarea id="reply" rows="1" data-t-label="yourReply" data-t-placeholder="replyExample"></textarea>
+          <button class="send" type="submit" data-t-label="send">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 19V5" /></svg>
+          </button>
+        </div>
         <div class="tools">
           <button class="ready-reply" type="button" data-t="lost"></button>
           <button class="ready-reply" type="button" data-t="workItOut"></button>
           <button id="to-lab" class="course-only" type="button" data-t="lab"></button>
           <button id="assistant" class="quiet" type="button" data-t-title="chooseAssistant" aria-haspopup="dialog"></button>
-          <button class="send" type="submit" data-t-label="send">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 19V5" /></svg>
-          </button>
         </div>
       </form>
+      <button id="next" type="button" hidden></button>
     </section>
     <div id="divider" role="separator" aria-orientation="vertical" data-t-label="resizeLesson" tabindex="0" hidden></div>
     <section id="source" data-t-label="code" hidden>
@@ -194,6 +197,7 @@
         <p class="note" data-t="aboutNote"></p>
         <div id="known" class="learner"></div>
         <div id="about-language" class="field"><label><span data-t="language"></span><select aria-describedby="language-note"></select></label><small id="language-note" data-t="languageNote"></small></div>
+        <div id="about-theme"><h2 data-t="theme"></h2><div id="themes"></div></div>
         <p id="about-problem" class="note" role="alert"></p>
         <div class="actions">
           <button id="cancel" type="button" data-t="cancel"></button>

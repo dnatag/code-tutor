@@ -5,6 +5,7 @@ import { ago } from "./change";
 import { $, make, report } from "./dom";
 import { pick } from "./picker";
 import { changeLanguage, connectLearner } from "./settings";
+import { connectThemeMenu } from "./theme";
 import { fillLanguages, language, t } from "./text";
 
 const FOLDER = "";
@@ -185,7 +186,11 @@ function askToRemove(course: Course) {
 }
 
 export async function showHome() {
-  $("home").hidden = false;
+  for (const id of ["home", "rail"]) $(id).hidden = false;
+  for (const id of ["to-lessons", "changed"]) $(id).hidden = true; // They need a project.
+  $("to-courses").setAttribute("aria-current", "page");
+  $("background").onclick = () => $("home-background").click();
+  connectThemeMenu();
   $("open-folder").onclick = () => chooseFolder().catch(report);
   $("find-course").oninput = draw;
   const menu = $<HTMLSelectElement>("home-language");

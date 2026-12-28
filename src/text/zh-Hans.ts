@@ -135,6 +135,10 @@ export const zhHans: Texts = {
   teachThisChange: "给我讲讲这个改动",
 
   aboutNote: "你熟悉的会跳过，也会拿来作比较，新的会解释。这些对所有项目都有效，从你的下一条消息开始。",
+  theme: "外观",
+  themeSystem: "跟随系统",
+  themeLight: "浅色",
+  themeDark: "深色",
   languageNote: "用于整个应用和新的课程。已经开始的课程保持原来的语言，重写整个课程后才会改变。",
   levels: { well: "很熟", bit: "懂一点", new: "没学过" },
   relations: { new: "第一次接触", steers: "我出主意，AI 写代码", parts: "我了解其中一部分" },

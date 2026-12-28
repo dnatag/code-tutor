@@ -1,24 +1,35 @@
-@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css";
 @import "@fontsource-variable/jetbrains-mono";
-@import "@fontsource-variable/literata/opsz.css";
-@import "@fontsource-variable/literata/opsz-italic.css";
+@import "@fontsource-variable/overpass";
 
-/* Every colour means one thing: yellow is where you are, green is done or ready, blue opens code. The lesson lies on a
-   sheet, and the code on the ground beside it. */
+/* In Overpass, the dot in "Opus · High" has no room on its right, and a backtick lies on the letter after it. */
+@font-face {
+  font-family: "Overpass Repairs";
+  font-weight: 200 800;
+  src: url("../node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+60, U+B7;
+}
+
+/* The page looks like the signs of a railway. Every colour means one thing: yellow is where you are, green is done or
+   ready, blue opens code. The lesson lies on a sheet under a sign, and the code on the ground beside it. */
 :root {
   color-scheme: light dark;
-  --ground: light-dark(#e9edf3, #12161d);
-  --sheet: light-dark(#ffffff, #1a1f29);
-  --raised: light-dark(#f3f5f9, #232a37);
-  --hover: light-dark(#e1e6ee, #2b3444);
-  --rule: light-dark(#cfd6e1, #323c4d);
-  --ink: light-dark(#19202c, #e9ecf2);
-  --soft: light-dark(#566176, #a6b0c2);
-  --marker: #ffd257;
-  --on-marker: #1d1a0c;
-  --wash: light-dark(#fff3c9, #39341f);
-  --go: light-dark(#0f6496, #86c9ee);
-  --done: light-dark(#1b7a4b, #82d3a6);
+  --ground: light-dark(#f2f3f4, #0b0c0e);
+  --sheet: light-dark(#ffffff, #17191c);
+  --raised: light-dark(#eceef0, #24272c);
+  --hover: light-dark(#d6dadf, #30343a);
+  --rule: light-dark(#d5d9dd, #34383f);
+  --track: light-dark(#c3c9cf, #454b53);
+  --ink: light-dark(#101214, #f3f4f5);
+  --soft: light-dark(#5a6168, #a9b0b8);
+  --sign: light-dark(#e6e9ec, #000000);
+  --marker: #ffd100;
+  --on-marker: #101214;
+  --wash: light-dark(#fff4b8, #3d3712);
+  --go: light-dark(#0057c2, #7db8ff);
+  --done: light-dark(#00794a, #4fd195);
+  --on-done: light-dark(#ffffff, #06251a);
   --added: light-dark(#dcf2e1, #173326);
   --removed: light-dark(#fbe4df, #3a201c);
   --removed-ink: light-dark(#a03422, #ff9d8c);
@@ -26,11 +37,14 @@
   --gutter: 84px;
   --lesson: 36vw;
 }
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+#rail, #lesson > header, #place, #shelf:not(.empty) > header { background: var(--sign); }
 /* A course can be in another language than the page, so every part with a language of its own chooses its fonts. */
 :root, [lang] {
   --chinese: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC";
-  --serif: "Literata Variable", Charter, Cambria, Georgia, var(--chinese), serif;
-  --sans: "Hanken Grotesk Variable", "Segoe UI", var(--chinese), system-ui, sans-serif;
+  --text: "Atkinson Hyperlegible Next Variable", "Segoe UI", var(--chinese), system-ui, sans-serif;
+  --sans: "Overpass Repairs", "Overpass Variable", "Segoe UI", var(--chinese), system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Code", Menlo, var(--chinese), monospace;
 }
 [lang="zh-Hant"] { --chinese: "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC"; }
@@ -45,6 +59,7 @@ body {
   background: var(--ground);
   color: var(--ink);
   font: 15px/1.5 var(--sans);
+  --sink: 0.1em; /* Overpass sits high in its line, so what is centred is moved down by this. */
 }
 section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 header { display: flex; flex: none; align-items: center; gap: 8px; white-space: nowrap; }
@@ -55,15 +70,15 @@ button, input, textarea, select { font: inherit; color: inherit; }
 select {
   appearance: none;
   min-height: 34px;
-  padding: 5px 30px 5px 13px;
+  padding: calc(5px + var(--sink)) 30px calc(5px - var(--sink)) 13px;
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: 5px;
   background: linear-gradient(45deg, #0000 50%, var(--soft) 50%) right 17px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--soft) 50%) right 12px center / 5px 5px no-repeat;
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
 }
-button { min-height: 34px; padding: 5px 13px; border: 1px solid var(--rule); border-radius: 8px; background: transparent; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+button { min-height: 34px; padding: calc(5px + var(--sink)) 13px calc(5px - var(--sink)); border: 1px solid var(--rule); border-radius: 5px; background: transparent; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--hover); }
 button:disabled { opacity: 0.4; cursor: default; }
 button.quiet { border-color: transparent; color: var(--soft); }
@@ -81,44 +96,49 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 :is(textarea, #search, #code, #find-course):focus-visible { outline: none; }
 
 /* The way around */
-#rail { display: flex; flex-direction: column; gap: 4px; padding: 10px 8px; }
-#rail button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 60px; height: 54px; padding: 0; border: 0; border-radius: 10px; color: var(--soft); font-size: 12px; }
-#rail button:hover, #rail [aria-expanded="true"] { background: var(--raised); color: var(--ink); }
+#rail { display: flex; grid-area: 1 / 1; flex-direction: column; gap: 4px; padding: 10px 8px; }
+#rail button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 60px; height: 54px; padding: 0; border: 0; border-radius: 5px; color: var(--soft); font-size: 12px; }
+#rail button:hover, #rail :is([aria-expanded="true"], [aria-current]) { background: var(--hover); color: var(--ink); }
 #rail #background { margin-top: auto; }
 /* A thin line that is easy to take hold of. */
-#divider { border-left: 1px solid var(--rule); cursor: col-resize; touch-action: none; }
+#divider { cursor: col-resize; touch-action: none; }
 #divider:is(:hover, :focus-visible) { border-left: 3px solid var(--go); outline: none; }
 
 /* Every course */
-#home { grid-column: 1 / -1; overflow: auto; }
-#shelf { width: min(1040px, 100%); margin: 0 auto; padding: 40px 32px 72px; }
+#home { grid-area: 1 / 2 / auto / -1; overflow: auto; }
+#shelf { width: min(1040px, 100%); margin: 0 auto; padding: 0 32px 72px; }
 #shelf header { flex-wrap: wrap; }
-#home h1 { margin: 0 auto 0 0; font: 600 32px/1.2 var(--serif); }
-#shelf header :is(button, select) { min-height: 44px; padding: 0 16px; font-size: 15px; }
+/* The sign goes from one side of the window to the other. */
+#shelf:not(.empty) > header { padding: 26px 0; box-shadow: 0 0 0 100vmax var(--sign); clip-path: inset(0 -100vmax); }
+#home h1 { margin: 0 auto 0 0; font: 800 32px/1.2 var(--sans); }
+#shelf header :is(button, select) { min-height: 44px; padding-inline: 16px; font-size: 15px; }
 #shelf header select { padding-right: 32px; }
-#home-background { overflow: hidden; max-width: min(380px, 100%); text-overflow: ellipsis; }
-#first-time { max-width: 44ch; margin: 14px 0 0; color: var(--soft); font: 18px/1.55 var(--serif); }
+#home-background { overflow: hidden; max-width: min(330px, 100%); text-overflow: ellipsis; }
+#first-time { max-width: 44ch; margin: 14px 0 0; color: var(--soft); font: 18px/1.55 var(--text); }
 #shelf.empty { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 90vh; }
 .empty > header { display: contents; }
 #home .empty h1 { font-size: 44px; }
 .empty #first-time { margin: 14px 0 24px; font-size: 20px; }
 .empty #open-folder { order: 1; }
-.empty :is(#home-background, #home-language) { order: 2; margin-top: 10px; }
-#latest { flex-flow: row wrap; margin-top: 32px; overflow: hidden; border-radius: 14px; background: var(--sheet); }
+.empty :is(#home-background, #home-language, #home-theme) { order: 2; margin-top: 10px; }
+#latest { flex-flow: row wrap; margin-top: 32px; overflow: hidden; border-radius: 5px; background: var(--sheet); }
 #latest > div { flex: 1.4 1 420px; min-width: 0; padding: 28px 32px 30px; }
 #latest p { margin: 0; color: var(--soft); overflow-wrap: anywhere; }
 #latest #latest-where { color: var(--ink); font-weight: 600; }
-#latest h2 { margin: 8px 0; font: 500 27px/1.3 var(--serif); text-wrap: balance; overflow-wrap: anywhere; }
-#continue { min-height: 44px; margin-top: 20px; padding: 0 20px; font-size: 15px; }
-#latest-lessons { display: flex; flex: 1 1 320px; flex-direction: column; justify-content: center; gap: 9px; min-width: 0; margin: 0; padding: 24px 28px; background: var(--raised); color: var(--soft); font-size: 14px; list-style: none; }
-#latest-lessons li { display: flex; align-items: baseline; gap: 12px; overflow-wrap: anywhere; }
-#latest-lessons li::before { content: ""; flex: none; width: 10px; height: 10px; border: 2px solid var(--soft); border-radius: 50%; }
+#latest h2 { margin: 8px 0; font: 800 27px/1.25 var(--sans); text-wrap: balance; overflow-wrap: anywhere; }
+#continue { min-height: 44px; margin-top: 20px; padding-inline: 20px; font-size: 15px; }
+#latest-lessons { display: flex; flex: 1 1 320px; flex-direction: column; justify-content: center; min-width: 0; margin: 0; padding: 24px 28px; background: var(--raised); color: var(--soft); font-size: 14px; list-style: none; }
+#latest-lessons li { display: flex; position: relative; gap: 14px; padding-bottom: 10px; overflow-wrap: anywhere; }
+#latest-lessons li:last-child { padding-bottom: 0; }
+#latest-lessons li:not(:last-child)::after { content: ""; position: absolute; top: 10px; bottom: -10px; left: 6px; width: 4px; background: var(--track); }
+#latest-lessons .done:not(:last-child)::after { background: var(--done); }
+#latest-lessons li::before { content: ""; z-index: 1; flex: none; width: 16px; height: 16px; margin-top: 2px; border: 4px solid var(--track); border-radius: 50%; background: var(--raised); }
 #latest-lessons .done::before { border-color: var(--done); background: var(--done); }
 #latest-lessons .here { color: var(--ink); font-weight: 600; }
-#latest-lessons .here::before { border-color: var(--marker); background: var(--marker); }
+#latest-lessons .here::before { border-color: var(--ink); background: var(--marker); }
 #courses { margin-top: 32px; }
 #narrow { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
-#find { display: flex; flex: 1 1 280px; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--sheet); }
+#find { display: flex; flex: 1 1 280px; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 5px; background: var(--sheet); }
 #find:focus-within { border-color: var(--go); }
 #find svg { flex: none; color: var(--soft); }
 #find-course { flex: 1; min-width: 0; height: 42px; border: 0; background: none; }
@@ -139,36 +159,36 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 #course-list .finished span { color: var(--done); }
 #course-list .missing span { color: var(--removed-ink); }
 .steps { display: flex; gap: 3px; margin-top: 7px; }
-.steps i { flex: 0 1 22px; height: 5px; border-radius: 2px; background: var(--rule); }
+.steps i { flex: 0 1 22px; height: 6px; background: var(--track); }
 .steps .done { background: var(--done); }
 .steps .here { background: var(--marker); }
-#undo { display: flex; position: fixed; bottom: 28px; left: 50%; align-items: center; gap: 10px; padding: 6px 8px 6px 18px; border-radius: 10px; background: var(--ink); color: var(--ground); translate: -50%; }
+#undo { display: flex; position: fixed; bottom: 28px; left: 50%; align-items: center; gap: 10px; padding: 6px 8px 6px 18px; border-radius: 5px; background: var(--ink); color: var(--ground); translate: -50%; }
 #undo button { border: 0; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 #undo button:hover { background: none; }
 
 /* Lesson */
-#lesson { container-type: inline-size; overflow: hidden; border-radius: 14px 0 0; background: var(--sheet); }
-#lesson > header { padding: 10px 14px 0 32px; }
+#lesson { container-type: inline-size; overflow: hidden; background: var(--sheet); }
+#lesson > header { padding: 12px 14px 0 28px; }
 #lesson > header button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #project { margin-left: -13px; font-weight: 600; }
 #lesson #project { color: var(--ink); }
 #rebuild { flex: none; margin-left: auto; }
-#welcome { width: min(640px, 100%); margin: auto; padding: 24px 32px; overflow: auto; }
-#welcome h1 { margin: 0; font: 600 32px/1.2 var(--serif); overflow-wrap: anywhere; }
-#welcome p { margin: 12px 0 26px; color: var(--soft); font: 18px/1.55 var(--serif); }
+#welcome { width: min(640px, 100%); margin: auto; padding: 24px 28px; overflow: auto; }
+#welcome h1 { margin: 0; font: 800 32px/1.2 var(--sans); overflow-wrap: anywhere; }
+#welcome p { margin: 12px 0 26px; color: var(--soft); font: 18px/1.55 var(--text); }
 .field { display: block; font-weight: 600; }
-.field :is(input, textarea) { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--raised); font-weight: 400; }
+.field :is(input, textarea) { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 5px; background: var(--raised); font-weight: 400; }
 .note { display: block; margin: 8px 0 20px; color: var(--soft); font-size: 14px; }
 #welcome #unprotected { margin: 0 0 18px; color: var(--warning); font: 14px/1.5 var(--sans); }
 /* What the learner knows */
 .learner { container-type: inline-size; margin-bottom: 18px; }
-.learner h2 { margin: 26px 0 8px; font: 600 18px/1.35 var(--serif); }
+.learner h2 { margin: 26px 0 8px; font: 800 18px/1.35 var(--sans); }
 .learner > :first-child { margin-top: 0; }
 .learner .field { margin-top: 24px; }
 .skill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid var(--rule); }
 .skill > span { flex: 1 1 120px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .skill small { margin-left: 10px; color: var(--soft); font-size: 14px; font-weight: 400; }
-.options { display: inline-flex; flex-wrap: wrap; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; }
+.options { display: inline-flex; flex-wrap: wrap; overflow: hidden; border: 1px solid var(--rule); border-radius: 5px; }
 .options label { position: relative; cursor: pointer; }
 .options input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .options span { display: block; padding: 5px 12px; color: var(--soft); font-size: 14px; font-weight: 500; }
@@ -176,90 +196,106 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 .options input:checked + span { background: var(--marker); color: var(--on-marker); font-weight: 600; }
 .options input:focus-visible + span { outline: 2px solid var(--go); outline-offset: -2px; }
 .adder { display: flex; gap: 8px; padding-top: 10px; border-top: 1px solid var(--rule); }
-.adder input { flex: 1; min-width: 0; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--raised); }
-#start { min-height: 44px; padding: 0 20px; font-size: 15px; }
-#place { display: grid; flex: none; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px 10px; padding: 4px 24px 14px 32px; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
-#place:hover:not(:disabled) { background: none; }
+.adder input { flex: 1; min-width: 0; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 5px; background: var(--raised); }
+#start { min-height: 44px; padding-inline: 20px; font-size: 15px; }
+#place { display: grid; flex: none; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px 10px; padding: 8px 20px 18px 28px; border: 0; border-radius: 0; }
+#place:hover:not(:disabled) { background: var(--sign); }
+#where { display: flex; align-items: center; gap: 12px; padding-top: var(--sink); font-size: 19px; font-weight: 700; }
+#where[data-number]::before { content: attr(data-number); min-width: 34px; margin-top: calc(-1 * var(--sink)); padding: 2px 6px 0; border-radius: 4px; background: var(--marker); color: var(--on-marker); font-size: 21px; font-weight: 800; line-height: 32px; text-align: center; }
 #place:focus-visible { outline-offset: -3px; }
 #place svg { grid-column: -2; color: var(--soft); }
 #place:hover svg { color: var(--ink); }
 #place[aria-expanded="true"] svg { rotate: 180deg; }
 #ahead { overflow: hidden; text-align: right; color: var(--soft); text-overflow: ellipsis; }
 #ahead.ready { color: var(--done); }
-/* One bar for each lesson. */
-#steps { display: flex; grid-column: 1 / -1; gap: 4px; padding-right: 8px; }
-#steps i { flex: 1; height: 5px; border-radius: 3px; background: var(--rule); }
-#steps .done { background: var(--done); }
-#steps .here { background: var(--marker); }
+@container (max-width: 340px) { #ahead { display: none; } } /* The stop of the next lesson is green too. */
+/* One stop for each lesson. With many lessons the stops get smaller. */
+#steps { display: flex; grid-column: 1 / -1; padding-right: 4px; }
+#steps i { position: relative; flex: 1 1 16px; min-width: 0; height: 16px; }
+#steps i:last-child { flex: 0 1 16px; }
+#steps i:not(:last-child)::before { content: ""; position: absolute; inset: 6px 0 6px 8px; margin-right: -8px; background: var(--track); }
+#steps .done:not(:last-child)::before { background: var(--done); }
+#steps i::after { content: ""; position: absolute; z-index: 1; left: 0; top: 50%; width: min(16px, 100%); aspect-ratio: 1; translate: 0 -50%; border: 4px solid var(--track); border-radius: 50%; background: var(--sign); }
+#steps :is(.done, .ready)::after { border-color: var(--done); }
+#steps .done::after { background: var(--done); }
+#steps .here::after { border-color: var(--ink); background: var(--marker); outline: 3px solid var(--sign); }
 /* Choosing lessons. It takes the place of the code. */
 .choosing { grid-template-columns: 76px minmax(0, 1fr); }
 .choosing #place { display: none; }
-#contents { flex: 1; container-type: inline-size; overflow: auto; padding: 8px 48px 40px; }
+#contents { flex: 1; container-type: inline-size; overflow: auto; padding: 22px 48px 40px; }
 #contents .course-only { max-width: 1240px; }
 #contents header { align-items: flex-end; justify-content: space-between; gap: 16px; white-space: normal; }
-#contents h1 { margin: 0; outline: none; font: 600 30px/1.25 var(--serif); overflow-wrap: anywhere; }
-#contents h2 { margin: 0; font: 600 20px/38px var(--serif); }
+#contents h1 { margin: 0; outline: none; font: 800 32px/1.2 var(--sans); overflow-wrap: anywhere; }
+#contents h2 { margin: 0; font: 800 20px/38px var(--sans); }
 #contents .columns header { align-items: center; min-height: 0; padding: 0; }
 #contents p { margin: 4px 0 0; color: var(--soft); }
-#find-form { display: flex; gap: 8px; margin: 20px 0 0; padding: 6px; border: 1px solid var(--rule); border-radius: 10px; background: var(--raised); }
-#find-form:focus-within { border-color: var(--go); }
+#find-form { display: flex; gap: 8px; margin: 20px 0 0; padding: 6px; border: 2px solid var(--rule); border-radius: 5px; background: var(--sheet); }
+#find-form:focus-within { border-color: var(--ink); }
 #wish { flex: 1; min-width: 0; padding: 0 12px; border: 0; outline: none; background: none; text-overflow: ellipsis; }
 #contents #search-news { min-height: 23px; margin: 8px 0 12px 4px; }
 .basis { margin-left: 6px; color: var(--ink); }
-#contents #ideas { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 20px; padding: 10px 10px 10px 18px; border-radius: 10px; background: var(--wash); color: var(--ink); }
+#contents #ideas { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 20px; padding: 10px 10px 10px 18px; border-left: 8px solid var(--marker); background: var(--raised); color: var(--ink); }
 #contents #ideas[hidden] { display: none; }
 #ideas button { flex: none; border-color: var(--soft); }
 .columns { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 32px 52px; }
 #lessons, #offers { margin: 8px 0 0; padding: 0; list-style: none; }
-#lessons li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 14px; margin: 0 -12px; padding: 11px 12px; border-radius: 12px; }
-#lessons li:hover { background: var(--raised); }
-#lessons [aria-current], #lessons [aria-current]:hover { background: var(--wash); }
+/* The lessons are stops on one line, which is green where the learner has been. */
+#lessons li { display: flex; position: relative; flex-wrap: wrap; align-items: flex-start; gap: 4px 18px; padding: 12px 0 16px; }
+#lessons li:not(:last-child)::after { content: ""; position: absolute; top: 31px; bottom: -31px; left: 15px; width: 8px; background: var(--track); }
+#lessons .done:not(:last-child)::after { background: var(--done); }
 #lessons li > div:not(.tools) { flex: 1 1 200px; min-width: 0; }
-#lessons b { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border: 2px solid var(--soft); border-radius: 50%; font: 700 14px/1 var(--sans); }
-#lessons .done b { border-color: var(--done); background: var(--done); color: var(--sheet); }
-#lessons [aria-current] b { border-color: var(--marker); background: var(--marker); color: var(--on-marker); }
-#lessons .title { min-height: 0; padding: 0; border: 0; border-radius: 3px; background: none; font: 500 17px/1.4 var(--serif); text-align: left; white-space: normal; overflow-wrap: anywhere; }
+#lessons b { display: grid; flex: none; place-items: center; z-index: 1; width: 38px; height: 38px; padding-top: 2px; border: 5px solid var(--track); border-radius: 50%; background: var(--sheet); font: 800 16px/1 var(--sans); }
+#lessons :is(.done, .ready) b { border-color: var(--done); }
+#lessons .done b { background: var(--done); color: var(--on-done); }
+#lessons [aria-current] b { border-color: var(--ink); background: var(--marker); color: var(--on-marker); }
+#lessons .title { min-height: 0; padding: 0; border: 0; border-radius: 3px; background: none; font: 700 18px/1.35 var(--sans); text-align: left; white-space: normal; overflow-wrap: anywhere; }
 #lessons .title:hover { text-decoration: underline; text-underline-offset: 3px; }
 #lessons small { padding-top: 2px; font-size: 14px; font-weight: 500; }
 #lessons :is(.done, .ready) small { color: var(--done); }
-#lessons [aria-current] small { color: var(--ink); }
+#lessons [aria-current] small { padding: 4px 9px 1px; border-radius: 4px; background: var(--marker); color: var(--on-marker); font-weight: 700; }
 #lessons .planning { padding-left: 56px; color: var(--soft); }
 #lessons .tools { display: flex; gap: 4px; margin: 0; }
-#lessons .tools button { min-height: 30px; padding: 3px 10px; color: var(--soft); }
-#lessons .tools button:hover:not(:disabled) { color: var(--ink); }
+#lessons .tools button { min-height: 30px; padding: calc(3px + var(--sink)) 10px calc(3px - var(--sink)); border-color: transparent; background: var(--raised); color: var(--soft); }
+#lessons .tools button:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 #lessons p, #offers p { font-size: 14px; }
-.tag { display: inline-block; margin-right: 8px; padding: 0 7px; border: 1px solid var(--rule); border-radius: 5px; color: var(--ink); font-size: 12.5px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.tag { display: inline-block; margin-right: 8px; padding: 2px 7px 0; border-radius: 3px; background: var(--raised); color: var(--ink); font-size: 12.5px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 #angles { display: flex; flex-wrap: wrap; gap: 2px; margin: 8px 0 0 -10px; }
-#angles button { min-height: 32px; padding: 4px 10px; }
+#angles button { min-height: 32px; padding-inline: 10px; }
 #angles [aria-pressed="true"] { background: var(--raised); color: var(--ink); }
-#offers li { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid var(--rule); }
+#offers li { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-top: 2px solid var(--rule); }
 #offers div { flex: 1; min-width: 0; }
-#offers strong { font-weight: 600; overflow-wrap: anywhere; }
-#look-over { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; margin: 0 20px 10px; padding: 6px 6px 6px 16px; border-radius: 10px; background: var(--wash); font-weight: 600; }
+#offers strong { font-weight: 700; overflow-wrap: anywhere; }
+#look-over { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; margin: 0 20px 10px; padding: 6px 6px 6px 12px; border-left: 8px solid var(--marker); background: var(--raised); font-weight: 600; }
 #look-over button { border-color: var(--soft); }
 @container (max-width: 760px) {
   .columns { grid-template-columns: minmax(0, 1fr); }
 }
-#next { flex: none; margin: 0 20px 12px; min-height: 42px; overflow: hidden; border-color: var(--done); color: var(--done); font-weight: 600; text-align: left; text-overflow: ellipsis; }
+/* The next stop. The arrow is there when the way is free. */
+#next { position: relative; flex: none; min-height: 46px; padding-inline: 28px 52px; overflow: hidden; border: 0; border-radius: 0; background: var(--done); color: var(--on-done); font-weight: 700; text-align: left; text-overflow: ellipsis; }
+#next:hover:not(:disabled) { background: color-mix(in oklab, var(--done), black 15%); }
+#next:focus-visible { outline-color: var(--on-done); outline-offset: -4px; }
+#next:disabled { opacity: 1; background: var(--raised); color: var(--soft); }
+#next:enabled::after { content: "→"; position: absolute; right: 24px; font-size: 18px; line-height: 1.2; }
 
 /* What was said */
 .talk { overflow: auto; overflow-wrap: anywhere; }
-#talk { flex: 1; padding: 28px 32px 36px; }
+#talk { flex: 1; padding: 24px 28px 30px; }
 #talk > .you:first-child { display: none; } /* The app asked for the lesson, and not the learner. */
-.you { width: fit-content; max-width: 88%; margin: 28px 0 18px auto; padding: 9px 15px; border-radius: 14px 14px 4px; background: var(--raised); white-space: pre-wrap; }
+.you { width: fit-content; max-width: 88%; margin: 28px 0 18px auto; padding: 9px 15px; border-radius: 5px 5px 0; background: var(--raised); white-space: pre-wrap; }
 .box .you { margin: 14px 0 8px; padding: 0; border-radius: 0; background: none; font-weight: 600; }
 .box .talk > .you:first-child { margin-top: 0; }
-.tutor { font: 16.5px/1.62 var(--serif); }
+.tutor { font: 16.5px/1.6 var(--text); }
+.tutor strong { font-family: var(--sans); font-weight: 750; }
 .tutor > :first-child { margin-top: 0; }
 .tutor > :last-child { margin-bottom: 0; }
 .tutor :is(p, ul, ol, pre, table, blockquote) { margin: 14px 0; }
-.tutor :is(h1, h2, h3, h4) { margin: 28px 0 8px; font: 600 18px/1.3 var(--serif); text-wrap: balance; }
-.tutor h1 { font-size: 28px; line-height: 1.25; }
+.tutor :is(h1, h2, h3, h4) { margin: 28px 0 8px; font: 800 18px/1.3 var(--sans); text-wrap: balance; }
+.tutor h1 { font-size: 29px; line-height: 1.18; letter-spacing: -0.015em; }
 .tutor h2 { font-size: 21px; }
 .tutor :is(ul, ol) { padding-left: 24px; }
 .tutor li + li { margin-top: 8px; }
 .tutor hr { height: 0; margin: 24px 0; border: 0; border-top: 1px solid var(--rule); }
-.tutor blockquote { padding: 10px 16px; border-radius: 10px; background: var(--raised); }
+.tutor blockquote { padding: 10px 16px; border-radius: 5px; background: var(--raised); }
 .tutor table { border-collapse: collapse; font: 14.5px/1.5 var(--sans); }
 .tutor :is(th, td) { overflow-wrap: break-word; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
 /* Chinese has no italics, and a slanted copy of its characters is hard to read. */
@@ -267,7 +303,7 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 :lang(zh) .later em { color: var(--soft); font-weight: 400; }
 .tutor code { font: 0.85em var(--mono); font-variant-ligatures: none; }
 .tutor :not(pre) > code { padding: 1px 5px; border-radius: 4px; background: var(--raised); }
-.tutor pre { padding: 12px 16px; overflow: auto; border-radius: 10px; background: var(--ground); line-height: 1.6; }
+.tutor pre { padding: 12px 16px; overflow: auto; border-radius: 5px; background: var(--ground); line-height: 1.6; }
 .tutor pre code.language-diff { display: block; width: max-content; min-width: 100%; }
 .language-diff span { display: block; }
 .language-diff .added { background: var(--added); }
@@ -277,16 +313,22 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 .tutor a.file { font: 500 0.8em var(--mono); text-decoration-style: dotted; text-underline-offset: 4px; }
 /* A lesson */
 .tutor .why { margin: 10px 0 0; color: var(--soft); font: 15px/1.5 var(--sans); }
-.tutor .lead { margin: 24px 0; font-size: 19px; line-height: 1.5; }
+.tutor .lead { margin: 24px 0; font-size: 18.5px; line-height: 1.5; }
 .tutor .journey { margin: 24px 0; padding: 0; list-style: none; }
-.tutor .journey > li { display: flex; gap: 16px; margin: 0 0 20px; }
+/* The steps are stops on one line, which is green up to the one that the learner is at. */
+.tutor .journey > li { display: flex; position: relative; gap: 18px; margin: 0; padding-bottom: 24px; }
+.tutor .journey > li:last-child { padding-bottom: 0; }
+.journey > li:not(:last-child)::before { content: ""; position: absolute; top: 15px; bottom: -15px; left: 11px; width: 8px; background: var(--track); }
+.journey > li:has(~ .here)::before { background: var(--done); }
 .journey > li > div { flex: 1; min-width: 0; padding-top: 2px; }
 .journey > li > div > :first-child { margin-top: 0; }
 .journey > li > div > :last-child { margin-bottom: 0; }
-.journey .title { display: block; }
-.waypoint { display: grid; flex: none; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; border: 2px solid var(--soft); border-radius: 50%; font: 700 14px/1 var(--sans); }
-:is(.here > .waypoint, .waypoint.here), :is(.here > .waypoint, .waypoint.here):hover:not(:disabled) { border-color: var(--marker); background: var(--marker); color: var(--on-marker); }
-.tutor .remember { margin: 24px 0; padding: 16px 20px; border-radius: 10px; background: var(--wash); }
+.journey .title { display: block; font-size: 18px; line-height: 1.35; }
+.waypoint { display: grid; z-index: 1; flex: none; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 2px 0 0; border: 5px solid var(--track); border-radius: 50%; background: var(--sheet); font: 800 14px/1 var(--sans); }
+.journey > :has(~ .here) > .waypoint { border-color: var(--done); }
+:is(.here > .waypoint, .waypoint.here), :is(.here > .waypoint, .waypoint.here):hover:not(:disabled) { border-color: var(--ink); background: var(--marker); color: var(--on-marker); }
+.journey .here > .waypoint { width: 38px; height: 38px; margin: -4px; font-size: 17px; }
+.tutor .remember { margin: 24px 0; padding: 16px 20px; border-left: 8px solid var(--marker); background: var(--raised); }
 .remember > :first-child { margin-top: 0; }
 .remember > :last-child { margin-bottom: 0; }
 .tutor .remember pre { background: var(--sheet); }
@@ -297,39 +339,46 @@ input[type="checkbox"] { margin: 0; accent-color: var(--marker); }
 @media (prefers-reduced-motion: reduce) { .working span:first-child::before, .planning::before { animation: none; } }
 .working a { color: var(--go); font: 500 13px var(--mono); text-decoration-style: dotted; text-underline-offset: 4px; }
 .working small { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; }
-.composer { flex: none; margin: 0 20px 16px; padding: 14px 12px 10px 18px; border: 1px solid var(--rule); border-radius: 14px; background: var(--raised); }
-.composer:focus-within { border-color: var(--go); }
-.composer textarea { display: block; min-height: 46px; }
-.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-:is(.ready-reply, #to-lab) { border-radius: 17px; }
+.composer { flex: none; margin: 0 20px 14px; padding: 10px 10px 8px 14px; border: 2px solid var(--rule); border-radius: 5px; background: var(--sheet); }
+.composer:focus-within { border-color: var(--ink); }
+.ask { display: flex; gap: 10px; }
+#reply::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 6px; }
+#say .tools button { min-height: 30px; padding-inline: 9px; font-size: 13px; }
+:is(.ready-reply, #to-lab) { border-color: transparent; background: var(--raised); }
 /* The lab */
 :is(#talk[hidden] ~ #experiment, #experiment:not([hidden]) ~ #say) { display: none; }
-#experiment { padding: 14px 18px; }
+#experiment { flex-shrink: 1; min-height: 0; overflow: auto; padding: 14px 18px; }
 #experiment .field + .field { margin-top: 12px; }
-#experiment .actions { flex-wrap: wrap; margin-top: 12px; }
+#experiment .actions { position: sticky; bottom: -14px; flex-wrap: wrap; margin: 12px 0 -14px; padding-bottom: 14px; background: var(--sheet); }
 #lesson:has(#experiment:not([hidden])) #next { display: none; } /* The topics need the room. */
-.topics { display: grid; gap: 8px; margin: 14px 0; }
+.topics { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; }
 .topics button { padding: 10px 14px; font: 15px/1.5 var(--sans); text-align: left; white-space: normal; }
 .topics .own { color: var(--soft); }
 .topics .done { border-color: var(--done); }
 .topics .done::before { content: "✓ "; color: var(--done); font-weight: 700; }
-#assistant { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
-.tools .send { flex: none; width: 40px; height: 40px; border-radius: 50%; }
+#say #assistant { flex: 0 1 auto; min-width: 0; margin-left: auto; padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; }
+.send { flex: none; height: 34px; }
 
 /* Code */
 #source > header { min-height: 58px; padding: 0 16px 0 6px; }
 #trail { padding: 0 8px; font: 500 13px var(--mono); }
-@container (max-width: 380px) { #assistant { flex: 1 1 120px; text-align: right; } }
+@container (max-width: 380px) { #say #assistant { flex: 1 1 120px; text-align: right; } }
 #source { container: source / inline-size; }
 @container source (max-width: 520px) { #trail { display: none; } } /* The arrow still goes back. */
 #trail::after { content: "›"; margin-left: 12px; font-size: 15px; }
 #path { overflow: hidden; margin-right: auto; font: 500 13px var(--mono); text-overflow: ellipsis; }
 #open { color: var(--soft); }
-kbd { font: 600 13px var(--sans); }
+kbd { font: 700 13px var(--sans); }
 #source > header :is(label, #open, #hop) { flex: none; }
 header label { display: flex; align-items: center; gap: 6px; color: var(--soft); font-size: 14px; }
 #pane { display: flex; flex: 1; min-height: 0; }
 #code { position: relative; flex: 1; min-width: 0; overflow: auto scroll; container-type: inline-size; }
+/* In the page's colours, because WebKit can show its own bar in the old ones just after the theme has changed. */
+#code::-webkit-scrollbar { width: 11px; height: 11px; }
+#code::-webkit-scrollbar-thumb { border: 2px solid var(--ground); border-radius: 6px; background: var(--track); }
+#code::-webkit-scrollbar-thumb:hover { background: var(--soft); }
+#code::-webkit-scrollbar-corner { background: var(--ground); }
 
 /* The whole file in small */
 #map { position: relative; flex: none; width: 92px; margin: 6px 0; border-left: 1px solid var(--rule); touch-action: none; user-select: none; cursor: pointer; }
@@ -340,27 +389,28 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--soft);
 #map-shape .removed { stroke: var(--removed-ink); }
 #map-view { position: absolute; right: 0; left: -32px; background: color-mix(in oklab, var(--soft), transparent 82%); }
 #map:hover #map-view { background: color-mix(in oklab, var(--soft), transparent 72%); }
-#map-marks button { position: absolute; left: 6px; display: grid; place-items: center; width: 20px; min-height: 0; height: 20px; padding: 0; border: 1.5px solid var(--marker); border-radius: 50%; background: var(--ground); font-size: 11.5px; font-weight: 700; }
-#map-marks .here { background: var(--marker); color: var(--on-marker); }
-#map-marks .question { border-color: var(--go); border-radius: 6px 6px 6px 1px; color: var(--go); }
+#map-marks button { position: absolute; left: 6px; display: grid; place-items: center; width: 20px; min-height: 0; height: 20px; padding: 0; border: 2.5px solid var(--track); border-radius: 50%; background: var(--ground); font-size: 11.5px; font-weight: 800; }
+#map-marks .here { border-color: var(--ink); background: var(--marker); color: var(--on-marker); }
+#map-marks .question { border-color: var(--go); border-radius: 4px 4px 4px 0; color: var(--go); }
 #map-marks button:is(:hover, :focus-visible) { z-index: 1; }
 @container source (max-width: 520px) { #map { width: 33px; } #map-shape svg { display: none; } }
-.hint { max-width: 400px; margin: 28vh auto 0; padding: 0 20px; color: var(--soft); font: 17px/1.6 var(--serif); text-align: center; }
+.hint { max-width: 400px; margin: 28vh auto 0; padding: 0 20px; color: var(--soft); font: 17px/1.6 var(--text); text-align: center; }
 #rows { width: max-content; min-width: 100%; padding: 6px 0 40vh; font: 12.5px/22px var(--mono); font-variant-ligatures: none; }
 .wrap #rows { width: auto; }
 .row { --paper: var(--ground); display: flex; background: var(--paper); }
 #rows .row.marked { --paper: var(--wash); }
 .row > b { position: sticky; left: 0; flex: none; width: var(--gutter); padding-right: 18px; background: var(--paper); box-shadow: inset 4px 0 transparent; color: var(--soft); font-weight: 400; text-align: right; user-select: none; cursor: pointer; }
 .row > b:hover { color: var(--ink); font-weight: 700; }
-.row.marked > b { box-shadow: inset 4px 0 var(--marker); color: var(--ink); }
-.row .waypoint { position: absolute; top: 1px; left: calc(9px + var(--others) * 14px); width: 20px; height: 20px; border-width: 1.5px; background: var(--ground); color: var(--ink); font-size: 11.5px; }
+.row.marked > b { box-shadow: inset 6px 0 var(--marker); color: var(--ink); }
+.row .waypoint { position: absolute; top: 1px; left: calc(9px + var(--others) * 14px); width: 20px; height: 20px; padding-top: 1px; border-width: 2.5px; background: var(--ground); color: var(--ink); font-size: 11.5px; }
+.row .waypoint.here { background: var(--marker); color: var(--on-marker); }
 .row > code { padding-right: 20px; font: inherit; tab-size: 4; white-space: pre; }
 .wrap .row > code { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .row span { color: light-dark(var(--shiki-light), var(--shiki-dark)); }
-#offer { position: fixed; z-index: 2; display: flex; gap: 4px; padding: 5px; border: 1px solid var(--rule); border-radius: 11px; background: var(--sheet); box-shadow: 0 4px 16px #0005; }
+#offer { position: fixed; z-index: 2; display: flex; gap: 4px; padding: 5px; border: 2px solid var(--ink); border-radius: 5px; background: var(--sheet); box-shadow: 0 4px 16px #0005; }
 #offer button { border-color: transparent; }
 .jumping .row > code { cursor: pointer; }
-#keys { display: flex; flex: none; flex-wrap: wrap; gap: 2px 24px; padding: 9px 20px; border-top: 1px solid var(--rule); color: var(--soft); font-size: 14px; }
+#keys { display: flex; flex: none; flex-wrap: wrap; gap: 2px 24px; padding: 10px 20px 8px; border-top: 2px solid var(--rule); color: var(--soft); font-size: 14px; }
 #keys kbd { color: var(--ink); }
 
 /* A change: removed and added lines stand together. */
@@ -373,10 +423,10 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--soft);
 
 /* Questions and answers under the lines they are about */
 .thread { position: sticky; left: 0; width: 100cqw; padding: 8px 20px 14px var(--gutter); font: 15px/1.5 var(--sans); }
-.box { max-width: 760px; border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); }
-.bar { display: flex; align-items: center; padding: 6px 8px 0 18px; color: var(--soft); font-size: 14px; }
+.box { max-width: 760px; border: 2px solid var(--ink); border-radius: 5px; background: var(--sheet); }
+.bar { display: flex; align-items: center; padding: 6px 8px 0 18px; color: var(--soft); font-size: 14px; font-weight: 600; }
 .bar span { margin-right: auto; }
-.bar button { padding: 2px 10px; }
+.bar button { padding-inline: 10px; }
 .box .talk { max-height: 60vh; padding: 4px 18px 16px; }
 .box .tutor { font-size: 16px; }
 .box form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 8px 8px 18px; border-top: 1px solid var(--rule); }
@@ -384,9 +434,11 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--soft);
 #asking .bar { padding-bottom: 6px; }
 .another-way { padding: 12px 18px; border-top: 1px solid var(--rule); }
 .another-way:has(> .start:not([hidden])) { padding-top: 0; border-top: 0; }
+.another-way .start { border-color: transparent; background: var(--raised); }
+.another-way .start:hover:not(:disabled) { background: var(--hover); }
 .another-way .wish { display: block; padding: 0; border: 0; }
 .another-way .wish label { display: block; font-weight: 600; }
-.another-way textarea { display: block; width: 100%; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 8px; font-weight: 400; }
+.another-way textarea { display: block; width: 100%; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 5px; font-weight: 400; }
 .another-way .wish textarea { margin: 8px 0 10px; }
 .another-way .older { margin: 0 0 8px; color: var(--soft); font-size: 13.5px; }
 .another-way .ways { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -394,7 +446,7 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--soft);
 .another-way .ways [aria-pressed="true"] { border-color: var(--done); background: var(--added); }
 .another-way .hand { margin-top: 12px; }
 .another-way .hand > button { margin: 10px 0; }
-.another-way pre { max-height: 180px; margin: 8px 0 0; padding: 10px 14px; overflow: auto; border-radius: 10px; background: var(--ground); font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.another-way pre { max-height: 180px; margin: 8px 0 0; padding: 10px 14px; overflow: auto; border-radius: 5px; background: var(--ground); font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .folded > summary { width: fit-content; color: var(--soft); font: 14px/1.5 var(--sans); cursor: pointer; }
 .hand > details > summary { color: var(--soft); cursor: pointer; }
 .folded.compared:not(.kept) > summary { display: none; }
@@ -410,7 +462,7 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--soft);
 .check.right { justify-content: flex-start; gap: 7px; color: var(--done); font-weight: 500; }
 .check.right svg { width: 16px; height: 16px; stroke-width: 2.4; }
 .check summary { color: var(--done); font-weight: 500; cursor: pointer; }
-.tutor .check ul { margin: 10px 0 0; padding: 4px 18px; border-radius: 10px; background: var(--raised); list-style: none; }
+.tutor .check ul { margin: 10px 0 0; padding: 4px 18px; border-radius: 5px; background: var(--raised); list-style: none; }
 .tutor .check li { margin: 0; padding: 12px 0; overflow-wrap: anywhere; }
 .check li + li { border-top: 1px solid var(--rule); }
 .check :is(del, ins) { display: block; color: var(--ink); text-decoration: none; }
@@ -424,17 +476,18 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--soft);
 /* Diagrams. The boxes are links to their code. */
 .diagram { margin: 14px 0; overflow-x: auto; }
 .canvas { position: relative; margin: 0 auto; transform-origin: 0 0; }
-.canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; stroke: var(--soft); stroke-width: 1.5; }
+.canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; stroke: var(--soft); stroke-width: 3; stroke-linecap: butt; stroke-linejoin: miter; }
 .canvas .dashed { stroke-dasharray: 5 4; }
 .canvas i { position: absolute; width: max-content; overflow-wrap: anywhere; text-align: center; padding: 0 5px; background: var(--sheet); color: var(--soft); font: 13px/1.3 var(--sans); }
 .box .canvas i { background: var(--sheet); }
-.part { position: absolute; padding: 8px 10px; border: 1.5px solid var(--soft); border-radius: 3px; background: var(--raised); color: var(--ink); font: 600 13px/1.3 var(--sans); text-align: center; text-decoration: none; overflow-wrap: anywhere; }
-.tutor a.part { color: var(--ink); }
-.tutor a.part:hover { border-color: var(--marker); background: var(--wash); }
+.part { position: absolute; padding: 9px 10px 7px; border: 2.5px solid var(--ink); border-radius: 5px; background: var(--ink); color: var(--sheet); font: 600 13px/1.3 var(--sans); text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+.tutor a.part { color: var(--sheet); }
+.tutor .part:is(.new, .changed, .removed) { color: var(--ink); }
+.tutor a.part:hover { background: var(--marker); color: var(--on-marker); }
 .part small { display: block; margin-bottom: 2px; color: var(--done); font: 700 11px/1.3 var(--sans); }
 .part.decision { border-radius: 18px; }
-.part.new { border: 2.5px solid var(--done); background: var(--added); }
-.part.changed { border: 2.5px solid var(--done); }
+.part.new { border-color: var(--done); background: var(--added); }
+.part.changed { border-color: var(--done); background: var(--sheet); }
 .part.removed { border-style: dashed; border-color: var(--removed-ink); background: var(--removed); text-decoration: line-through; }
 .part.removed small { color: var(--removed-ink); }
 
@@ -443,7 +496,7 @@ header label { display: flex; align-items: center; gap: 6px; color: var(--soft);
 .sequence :is(.names, li) { display: grid; grid-template-columns: repeat(calc(var(--parts) * 2), minmax(0, 1fr)); }
 .sequence .names { align-items: end; }
 .sequence ol + .names { align-items: start; }
-.sequence .names b { grid-column: span 2; justify-self: center; max-width: calc(100% - 4px); padding: 6px 5px; border: 1.5px solid var(--soft); border-radius: 3px; background: var(--raised); font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+.sequence .names b { grid-column: span 2; justify-self: center; max-width: calc(100% - 4px); padding: 7px 7px 5px; border-radius: 5px; background: var(--ink); color: var(--sheet); font-weight: 600; text-align: center; overflow-wrap: anywhere; }
 .sequence .down { position: absolute; top: 0; bottom: 0; z-index: -1; border-left: 1.5px solid var(--rule); }
 .sequence ol { margin: 0; padding: 4px 0 12px; list-style: none; }
 .sequence li { margin: 0; padding-top: 10px; }
@@ -471,7 +524,7 @@ a.step:hover > span { background: var(--wash); }
 body:not(.about-change) #change-only { display: none; }
 .about-change :is(#steps, #ahead, #lessons, .course-only, .ready-reply) { display: none; }
 .about-change #place { grid-template-columns: minmax(0, 1fr) auto; }
-.about-change #where { overflow: hidden; text-align: left; text-overflow: ellipsis; }
+.about-change #where { display: block; overflow: hidden; text-align: left; text-overflow: ellipsis; }
 #lesson > header button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #moved-on { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px 8px 24px; border-bottom: 1px solid var(--rule); color: var(--warning); font-size: 13px; }
 #moved-on button { color: var(--ink); }
@@ -489,7 +542,7 @@ body:not(.about-change) #change-only { display: none; }
 /* Things that open over the page */
 #changes { width: min(640px, calc(100vw - 32px)); max-height: 80vh; padding: 0 0 16px; overflow: auto; }
 #changes header { position: sticky; top: 0; justify-content: space-between; height: auto; padding: 14px 14px 10px 20px; border: 0; background: var(--sheet); }
-#changes h1 { margin: 0; font: 600 21px/1.3 var(--serif); }
+#changes h1 { margin: 0; font: 800 21px/1.3 var(--sans); }
 #changes h2 { margin: 22px 20px 6px; font-size: 14px; }
 #looking { margin: 0 20px 14px; color: var(--soft); }
 #changes.busy ul { opacity: 0.4; pointer-events: none; }
@@ -500,7 +553,7 @@ body:not(.about-change) #change-only { display: none; }
 .changes [aria-current] { background: var(--wash); }
 .changes b { display: block; overflow-wrap: anywhere; font-size: 14px; }
 .changes small { color: var(--soft); font-size: 13px; }
-dialog { padding: 0; border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); color: inherit; box-shadow: 0 8px 28px #0005; }
+dialog { padding: 0; border: 2px solid var(--ink); border-radius: 5px; background: var(--sheet); color: inherit; box-shadow: 0 8px 28px #0005; }
 dialog::backdrop { background: none; }
 #picker { position: fixed; inset: auto; width: min(460px, calc(100vw - 16px)); margin: 0; overflow: hidden; }
 #search { width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--rule); background: none; }
@@ -536,17 +589,18 @@ dialog::backdrop { background: none; }
 .star[aria-pressed="true"] { color: var(--marker); }
 .offer:is(:hover, .at) .star, .star[aria-pressed="true"] { opacity: 1; }
 #about { width: min(720px, calc(100vw - 16px)); padding: 28px 32px; }
-#about h1 { margin: 0; font: 600 28px/1.2 var(--serif); }
-#about-language { margin-top: 26px; }
-#about-language span { display: block; margin-bottom: 8px; font: 600 18px/1.35 var(--serif); }
+#about h1 { margin: 0; font: 800 28px/1.2 var(--sans); }
+:is(#about-language, #about-theme) { margin-top: 26px; }
+#about-theme h2 { margin: 0; }
+:is(#about-language span, #about-theme h2) { display: block; margin-bottom: 8px; font: 800 18px/1.35 var(--sans); }
 #about-language small { display: block; margin-top: 8px; color: var(--soft); font-size: 14px; font-weight: 400; }
 #about .actions { position: sticky; bottom: -28px; margin: 0 -32px -28px; padding: 14px 32px; border-top: 1px solid var(--rule); background: var(--sheet); }
 :is(#about, #rebuilding, #removing, #changes)::backdrop { background: #0008; }
 :is(#rebuilding, #removing) { width: min(480px, calc(100vw - 16px)); padding: 22px 8px 18px; }
 :is(#rebuilding, #removing) :is(h1, .actions) { margin: 0 20px; }
-:is(#rebuilding, #removing) h1 { font: 600 21px/1.3 var(--serif); }
+:is(#rebuilding, #removing) h1 { font: 800 21px/1.3 var(--sans); }
 :is(#rebuilding, #removing) p { margin: 8px 20px 14px; color: var(--soft); }
 #rebuilding li:last-child { border-bottom: 1px solid var(--rule); }
 :is(#rebuilding, #removing) .actions { margin-top: 18px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
-#problem { position: fixed; z-index: 3; right: 20px; bottom: 56px; max-width: min(520px, 90vw); padding: 12px 18px; border-radius: 10px; background: #8f2318; color: #fff; }
+#problem { position: fixed; z-index: 3; right: 20px; bottom: 56px; max-width: min(520px, 90vw); padding: 12px 18px; border-radius: 5px; background: #8f2318; color: #fff; }

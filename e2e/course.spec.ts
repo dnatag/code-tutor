@@ -208,6 +208,35 @@ describe("a course", () => {
     await expect($("#about")).not.toBeDisplayed();
   });
 
+  it("shows light or dark colours, whatever the system uses", async () => {
+    const ground = () => browser.execute(() => getComputedStyle(document.body).backgroundColor);
+    const themeOf = () => browser.execute(() => (window as any).__TAURI_INTERNALS__.invoke("plugin:window|theme", { label: "main" }) as Promise<string>);
+    const choose = async (theme: string) => {
+      await $("#background").click();
+      await $(`#themes label:has([value=${theme}])`).click();
+    };
+    const bySystem = await ground();
+    await choose("light");
+    expect(await ground()).toBe("rgb(242, 243, 244)");
+    await $("#about-theme").scrollIntoView();
+    await browser.saveScreenshot("e2e/output/themes.png");
+    await $("#change .primary").click();
+    await expect($("#about")).not.toBeDisplayed();
+    await reload();
+    await expect($("#talk h1")).toBeDisplayed();
+    expect(await ground()).toBe("rgb(242, 243, 244)");
+    expect(await themeOf()).toBe("light");
+    await choose("dark");
+    expect(await ground()).toBe("rgb(11, 12, 14)");
+    await $("#cancel").click();
+    expect(await ground()).toBe("rgb(242, 243, 244)");
+    await choose("system");
+    await $("#change .primary").click();
+    await expect($("#about")).not.toBeDisplayed();
+    // The system answers a moment later.
+    await browser.waitUntil(async () => (await ground()) === bySystem, { timeoutMsg: "The colours of the system didn't come back" });
+  });
+
   it("finds a file", async () => {
     await $("#open").click();
     await $("#search").setValue("readme");

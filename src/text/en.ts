@@ -90,6 +90,10 @@ export const en = {
 
   // The form about the learner
   aboutNote: "Lessons skip what you know well, compare with it, and explain what is new. What you know holds for every project, from your next message on.",
+  theme: "Theme",
+  themeSystem: "System",
+  themeLight: "Light",
+  themeDark: "Dark",
   languageNote: "For the app and for new courses. A course that you have begun stays in its language until you write the whole course again.",
   levels: { well: "Know well", bit: "Know a bit", new: "New to me" },
   relations: { new: "New to me", steers: "I steer it, agents wrote it", parts: "I know parts of it" },
