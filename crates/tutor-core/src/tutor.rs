@@ -437,6 +437,7 @@ impl Tutor {
         let (file, saved) = store.find(&project).await?;
         let mut saved = saved.unwrap_or_else(|| Saved::new(project.root(), &first.id));
         saved.restore();
+        saved.use_notes(&notes);
         if !kinds.iter().any(|kind| kind.id == saved.agent) {
             saved.agent = first.id.clone();
         }

@@ -34,7 +34,7 @@ flowchart LR
   App <-->|courses and chats| Disk[Your computer]
 ```
 
-The app has no model of its own. It works with any coding agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com), with the account you already have there. OpenCode, Pi, omp, Claude Code and Codex are built in. Your agent reads the code and writes the lessons, so your code goes wherever that agent sends it.
+The app has no model of its own. It works with any coding agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com), with the account you already have there. OpenCode, Pi, omp, Claude Code, Codex and Kiro are built in. Your agent reads the code and writes the lessons, so your code goes wherever that agent sends it.
 
 The app and its lessons are in English, Simplified Chinese (简体中文) or Traditional Chinese (繁體中文). [Add your language](docs/add-a-language.md) with a pull request.
 
@@ -171,7 +171,7 @@ The lesson is about a copy, so the agent can keep working. The app says when the
 
 ## Choose your agents
 
-This is optional. The app reads `~/.code-tutor-app/agents.toml` each time you open a project:
+This is optional. The app reads `~/.know-why-app/agents.toml` each time you open a project:
 
 ```toml
 default = "claude"      # teaches projects you haven't started yet
@@ -191,11 +191,11 @@ thinking = "high"       # the same, for how long it thinks first
 
 Models outside `frontier` get a checklist with every lesson, against the mistakes that weaker models make. Your list replaces the default one. A name counts when a model has it as whole words, so `"opus"` means every Opus and `"opus 5.6"` only that one.
 
-The built-in ids are `opencode`, `pi`, `omp`, `claude` and `codex`. To try an agent once, set `KNOW_WHY_AGENT="my-agent --acp"` instead.
+The built-in ids are `opencode`, `pi`, `omp`, `claude`, `codex` and `kiro-cli`. To try an agent once, set `KNOW_WHY_AGENT="my-agent --acp"` instead.
 
 ## Where things are kept
 
-Your progress stays on your computer: course notes and your background in `~/.code-tutor`, conversations and copies of changes in `~/.code-tutor-app`. The app was called code-tutor before version 0.5.0, and the folders kept that name so that every course goes on.
+Your progress stays on your computer: course notes and your background in `~/.know-why`, conversations and copies of changes in `~/.know-why-app`. Until version 0.6.0 these folders were called `~/.code-tutor` and `~/.code-tutor-app`. The app renames them the first time it starts, and every course goes on. Quit the older version first.
 
 ## What the agent can do
 

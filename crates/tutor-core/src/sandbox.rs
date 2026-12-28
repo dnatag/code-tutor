@@ -105,19 +105,19 @@ mod tests {
     fn allowed(kind: ToolKind, path: Option<&str>) -> bool {
         let locations = path.map(ToolCallLocation::new).into_iter().collect::<Vec<_>>();
         let call = ToolCallUpdateFields::new().kind(kind).locations(locations);
-        may_run(&call, Path::new("/p"), Some(Path::new("/home/me/.code-tutor")))
+        may_run(&call, Path::new("/p"), Some(Path::new("/home/me/.know-why")))
     }
 
     #[test]
     fn only_reading_and_the_notes_are_allowed_when_an_agent_asks() {
         assert!(allowed(ToolKind::Read, Some("/p/a.rs")));
-        assert!(allowed(ToolKind::Edit, Some("/home/me/.code-tutor/p.md")));
-        for path in ["/p/a.rs", "/home/me/.code-tutor-app/x", "/home/me/.code-tutor/../.zshrc"] {
+        assert!(allowed(ToolKind::Edit, Some("/home/me/.know-why/p.md")));
+        for path in ["/p/a.rs", "/home/me/.know-why-app/x", "/home/me/.know-why/../.zshrc"] {
             assert!(!allowed(ToolKind::Edit, Some(path)), "{path}");
         }
         assert!(!allowed(ToolKind::Edit, None));
         for kind in [ToolKind::Execute, ToolKind::Delete, ToolKind::Move, ToolKind::Fetch] {
-            assert!(!allowed(kind, Some("/home/me/.code-tutor/p.md")), "{kind:?}");
+            assert!(!allowed(kind, Some("/home/me/.know-why/p.md")), "{kind:?}");
         }
     }
 

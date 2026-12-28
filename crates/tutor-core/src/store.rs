@@ -159,6 +159,9 @@ pub(crate) struct Talk {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Saved {
     pub root: PathBuf,
+    /// The folder with the notes that its sessions were told about. None in files from before version 0.6.1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<PathBuf>,
     pub agent: String,
     /// The model picked for each agent.
     #[serde(default)]
@@ -198,6 +201,7 @@ impl Saved {
     pub(crate) fn new(root: &Path, agent: &str) -> Self {
         Self {
             root: root.to_owned(),
+            notes: None,
             agent: agent.to_owned(),
             models: Default::default(),
             thinking: Default::default(),
@@ -211,6 +215,21 @@ impl Saved {
             language: Language::default(),
             talks: Vec::new(),
             replaced: None,
+        }
+    }
+
+    /// From now on, the notes are in this folder. Sessions that were told about another one would write there.
+    pub(crate) fn use_notes(&mut self, notes: &Path) {
+        if self.notes.as_deref() != Some(notes) {
+            self.forget_sessions();
+            self.notes = Some(notes.to_owned());
+        }
+    }
+
+    /// The next message in each conversation starts a new session, which gets the transcript.
+    pub(crate) fn forget_sessions(&mut self) {
+        for talk in &mut self.talks {
+            (talk.agent, talk.session) = (None, None);
         }
     }
 
@@ -255,6 +274,20 @@ impl Store {
         }
         let path = self.folder.join(format!("{own_name}{}{EXTENSION}", Uuid::new_v4().simple()));
         Ok((SaveFile { path }, None))
+    }
+
+    /// Lets what is saved here go on with this project, wherever it was before. Only for a folder with one project.
+    pub(crate) async fn follow(&self, project: &Project) -> Result<()> {
+        for file in self.files().await? {
+            // One that can't be read is reported when the project is opened.
+            if let Ok(mut saved) = file.load().await
+                && saved.root != project.root()
+            {
+                saved.move_to(project.root());
+                file.save(&saved).await?;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) async fn files(&self) -> Result<Vec<SaveFile>> {
@@ -373,6 +406,7 @@ mod tests {
         let (models, thinking) = Default::default();
         file.save(&Saved {
             root,
+            notes: None,
             agent: "pi".into(),
             models,
             thinking,
