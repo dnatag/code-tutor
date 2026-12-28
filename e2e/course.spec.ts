@@ -66,6 +66,9 @@ describe("a course", () => {
     await $("#asking").$("button=Ask").click();
     await expect($(".thread .you")).toHaveText("Why fold?");
     await expect($(".thread .tutor")).toBeDisplayed();
+    const paper = (part: string) => browser.execute((part) => getComputedStyle(document.querySelector(part)!).backgroundColor, part);
+    expect(await paper(".thread .you")).not.toBe(await paper(".thread .tutor")); // A question looks different from its answer.
+    await lookAt("answer");
   });
 
   it("asks about the lines on the screen after the file has changed", async () => {
