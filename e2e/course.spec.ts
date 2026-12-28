@@ -150,7 +150,7 @@ describe("a course", () => {
       (window as any).hearAgain = () => removeEventListener("resize", deaf, { capture: true });
     });
     await browser.setWindowSize(760, 600);
-    await browser.waitUntil(() => browser.execute(() => innerWidth === 760));
+    await browser.waitUntil(() => browser.execute(() => innerWidth <= 760)); // On Windows, the frame is part of the size.
     const isInside = () => document.querySelector("#done-assistants")!.getBoundingClientRect().right <= innerWidth;
     await browser.waitUntil(() => browser.execute(isInside), { timeoutMsg: "a smaller window cuts off the button" });
     await browser.execute(() => (window as any).hearAgain());
