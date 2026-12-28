@@ -1,6 +1,5 @@
 use std::env;
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Emitter, Runtime};
@@ -48,19 +47,26 @@ fn folder(variable: &str, default: impl FnOnce() -> PathBuf) -> PathBuf {
     env::var_os(variable).map_or_else(default, PathBuf::from)
 }
 
-/// The folder `name`, which was called `old_name` until version 0.6.0. When it can't be renamed, the old one stays in
-/// use, so that no course is lost.
-fn renamed(home: &Path, old_name: &str, name: &str) -> PathBuf {
-    let (old, new) = (home.join(old_name), home.join(name));
-    if new.exists() {
+/// Everything that the app keeps, and the notes in it. Until version 0.6.0, these were two folders with other names.
+fn folders(home: &Path) -> (PathBuf, PathBuf) {
+    let state = folder("KNOW_WHY_STATE", || moved(&home.join(".code-tutor-app"), home.join(".know-why")));
+    // In a folder of their own, because agents may write there, and `agents.toml` has commands that the app runs.
+    let notes = folder("KNOW_WHY_NOTES", || moved(&home.join(".code-tutor"), state.join("notes")));
+    (state, notes)
+}
+
+/// The folder at `new`, with what is still at `old`. When it can't be moved, the old one stays in use, so that nothing
+/// is lost.
+fn moved(old: &Path, new: PathBuf) -> PathBuf {
+    if new.exists() || !old.exists() {
         return new;
     }
-    match fs::rename(&old, &new) {
+    let parent = new.parent().map_or(Ok(()), fs::create_dir_all);
+    match parent.and_then(|()| fs::rename(old, &new)) {
         Ok(()) => new,
-        Err(error) if error.kind() == ErrorKind::NotFound => new,
         Err(error) => {
-            eprintln!("{} keeps its name: {error}", old.display());
-            old
+            eprintln!("{} stays where it is: {error}", old.display());
+            old.to_owned()
         }
     }
 }
@@ -68,8 +74,7 @@ fn renamed(home: &Path, old_name: &str, name: &str) -> PathBuf {
 impl Desktop {
     pub fn new(home: PathBuf) -> Self {
         let requested = env::args_os().nth(1).map(PathBuf::from).filter(|path| path.is_dir());
-        let state = folder("KNOW_WHY_STATE", || renamed(&home, ".code-tutor-app", ".know-why-app"));
-        let notes = folder("KNOW_WHY_NOTES", || renamed(&home, ".code-tutor", ".know-why"));
+        let (state, notes) = folders(&home);
         let store = Store::new(state.clone());
         Self {
             agents: state.join("agents.toml"),
@@ -319,36 +324,60 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_with_the_old_name_is_renamed_once() {
+    fn both_old_folders_become_one() {
         let home = tempfile::tempdir().unwrap();
-        let (old, new) = (home.path().join(".old"), home.path().join(".new"));
-        assert_eq!(renamed(home.path(), ".old", ".new"), new, "there is nothing to rename");
-        assert!(!new.exists());
+        let path = |name: &str| home.path().join(name);
+        let one = (path(".know-why"), path(".know-why/notes"));
+        assert_eq!(folders(home.path()), one, "there is nothing to move");
+        assert!(!path(".know-why").exists());
 
-        fs::create_dir(&old).unwrap();
-        fs::write(old.join("agents.toml"), "mine").unwrap();
-        assert_eq!(renamed(home.path(), ".old", ".new"), new);
-        assert_eq!(fs::read_to_string(new.join("agents.toml")).unwrap(), "mine");
-        assert!(!old.exists());
+        for (folder, file) in [(".code-tutor-app", "agents.toml"), (".code-tutor", "background.txt")] {
+            fs::create_dir(path(folder)).unwrap();
+            fs::write(path(folder).join(file), "mine").unwrap();
+        }
+        for _ in 0..2 {
+            assert_eq!(folders(home.path()), one);
+            for file in [".know-why/agents.toml", ".know-why/notes/background.txt"] {
+                assert_eq!(fs::read_to_string(path(file)).unwrap(), "mine");
+            }
+            assert!(!path(".code-tutor").exists() && !path(".code-tutor-app").exists());
+        }
+    }
 
+    #[test]
+    fn notes_without_lessons_move_too() {
+        let home = tempfile::tempdir().unwrap();
+        fs::create_dir(home.path().join(".code-tutor")).unwrap();
+        fs::write(home.path().join(".code-tutor/background.txt"), "mine").unwrap();
+        let (_, notes) = folders(home.path());
+        assert_eq!(fs::read_to_string(notes.join("background.txt")).unwrap(), "mine");
+    }
+
+    #[test]
+    fn a_new_folder_is_never_replaced_by_an_old_one() {
+        let home = tempfile::tempdir().unwrap();
+        let (old, new) = (home.path().join("old"), home.path().join("new"));
         fs::create_dir(&old).unwrap();
-        assert_eq!(renamed(home.path(), ".old", ".new"), new);
-        assert_eq!(fs::read_to_string(new.join("agents.toml")).unwrap(), "mine");
+        fs::create_dir(&new).unwrap();
+        assert_eq!(moved(&old, new.clone()), new);
+        assert!(old.exists());
     }
 
     #[cfg(unix)]
     #[test]
-    fn a_folder_that_cannot_be_renamed_stays_in_use() {
+    fn folders_that_cannot_be_moved_stay_in_use() {
         use std::os::unix::fs::PermissionsExt;
 
         let home = tempfile::tempdir().unwrap();
-        let old = home.path().join(".old");
-        fs::create_dir(&old).unwrap();
+        let old = [".code-tutor-app", ".code-tutor"].map(|name| home.path().join(name));
+        for folder in &old {
+            fs::create_dir(folder).unwrap();
+        }
         let allow = |mode| fs::set_permissions(home.path(), fs::Permissions::from_mode(mode)).unwrap();
         allow(0o500);
-        let used = renamed(home.path(), ".old", ".new");
+        let (state, notes) = folders(home.path());
         allow(0o700);
-        assert_eq!(used, old);
+        assert_eq!([state, notes], old);
     }
 
     #[tokio::test]

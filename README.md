@@ -171,7 +171,7 @@ The lesson is about a copy, so the agent can keep working. The app says when the
 
 ## Choose your agents
 
-This is optional. The app reads `~/.know-why-app/agents.toml` each time you open a project:
+This is optional. The app reads `~/.know-why/agents.toml` each time you open a project:
 
 ```toml
 default = "claude"      # teaches projects you haven't started yet
@@ -195,7 +195,7 @@ The built-in ids are `opencode`, `pi`, `omp`, `claude`, `codex` and `kiro-cli`. 
 
 ## Where things are kept
 
-Your progress stays on your computer: course notes and your background in `~/.know-why`, conversations and copies of changes in `~/.know-why-app`. Until version 0.6.0 these folders were called `~/.code-tutor` and `~/.code-tutor-app`. The app renames them the first time it starts, and every course goes on. Quit the older version first.
+Your progress stays on your computer: everything is in `~/.know-why`, with course notes and your background in its folder `notes`. Until version 0.6.0 it was in `~/.code-tutor-app` and `~/.code-tutor`. The app moves both the first time it starts, and every course goes on. Quit the older version first.
 
 ## What the agent can do
 
