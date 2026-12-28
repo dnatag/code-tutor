@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { expect, test } from "vitest";
-import type { Course } from "./api";
+import { expect, test, vi } from "vitest";
+import { api, type Course } from "./api";
 
 document.body.innerHTML = (await import("../index.html?raw")).default;
-const { isFinished, matching, placeIn, stateOf } = await import("./projects");
+const { isFinished, matching, placeIn, showHome, stateOf } = await import("./projects");
 
 const course = (done: boolean[], reading: number | null = null, more: Partial<Course> = {}): Course => ({
   name: "shop",
@@ -35,4 +35,11 @@ test("finds a course by its folder and lessons", () => {
   expect(matching(all, "ABOUT shop")).toEqual([all[0]]);
   expect(matching(all, "work")).toEqual([all[1]]);
   expect(matching(all, " ")).toHaveLength(2);
+});
+
+test("offers no way to replace what the learner knows when it can't be read", async () => {
+  vi.spyOn(api, "courses").mockResolvedValue([]);
+  vi.spyOn(api, "profile").mockRejectedValue(new Error("not readable"));
+  await expect(showHome()).rejects.toThrow("not readable");
+  for (const id of ["home-background", "background"]) expect(document.querySelector<HTMLButtonElement>(`#${id}`)!.disabled).toBe(true);
 });

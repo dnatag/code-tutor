@@ -209,9 +209,10 @@ export async function showHome() {
   $("undo").querySelector("button")!.onclick = () => undo().catch(report);
   await reload();
   const button = $<HTMLButtonElement>("home-background");
-  button.disabled = true; // Saving would replace a file that couldn't be read.
+  const both = [button, $<HTMLButtonElement>("background")];
+  for (const one of both) one.disabled = true; // Saving would replace a file that couldn't be read.
   let profile = await api.profile();
-  button.disabled = false;
+  for (const one of both) one.disabled = false;
   const drawProfile = () => {
     const known = profile.skills.filter(({ level }) => level === "well").map(({ name }) => name);
     const what = known.length ? t.list(known) : profile.about;

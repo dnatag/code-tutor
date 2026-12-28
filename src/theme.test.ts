@@ -19,7 +19,7 @@ function openDialog() {
 beforeEach(() => {
   document.body.innerHTML = page.slice(page.indexOf("<body>"), page.indexOf("</body>"));
   localStorage.clear();
-  delete document.documentElement.dataset.theme;
+  sessionStorage.clear();
   setTheme.mockClear();
   showTheme(savedTheme());
 });
@@ -39,10 +39,17 @@ test("tells the window only what changes", () => {
 });
 
 test("tells a new window the saved theme", () => {
-  delete document.documentElement.dataset.theme;
   localStorage.setItem("theme", "light");
   showTheme(savedTheme());
   expect(setTheme.mock.calls).toEqual([["light"]]);
+});
+
+test("takes back a theme that was only tried, when the page is loaded again", () => {
+  openDialog();
+  choose("dark");
+  delete document.documentElement.dataset.theme;
+  showTheme(savedTheme());
+  expect(setTheme.mock.calls).toEqual([["dark"], [null]]);
 });
 
 test("shows a theme at once, and keeps it when it is saved", () => {

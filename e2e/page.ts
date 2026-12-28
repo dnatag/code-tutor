@@ -16,16 +16,16 @@ export const windowTitle = () =>
 
 /** Saves the page in light colours and in the smallest window. A person looks at these; no test compares them. */
 export async function lookAt(name: string) {
-  // The build turns light-dark() into these two variables, and only the system's own setting changes them.
-  await browser.execute(() => {
-    document.documentElement.style.setProperty("--lightningcss-light", "initial");
-    document.documentElement.style.setProperty("--lightningcss-dark", " ");
-  });
+  const wear = (theme: string) =>
+    browser.execute((theme) => {
+      const { dataset } = document.documentElement;
+      const before = dataset.theme!;
+      dataset.theme = theme;
+      return before;
+    }, theme);
+  const before = await wear("light");
   await browser.saveScreenshot(`e2e/output/${name}-light.png`);
-  await browser.execute(() => {
-    document.documentElement.style.removeProperty("--lightningcss-light");
-    document.documentElement.style.removeProperty("--lightningcss-dark");
-  });
+  await wear(before);
   await browser.setWindowSize(760, 600);
   await browser.pause(300); // The window is drawn again a little later.
   await browser.saveScreenshot(`e2e/output/${name}-small.png`);

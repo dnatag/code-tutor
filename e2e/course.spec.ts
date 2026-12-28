@@ -252,6 +252,21 @@ describe("a course", () => {
     await turns(bySystem);
   });
 
+  it("keeps the line of lessons inside a narrow lesson", async () => {
+    const outside = await browser.execute(() => {
+      const [page, where] = [document.documentElement, document.querySelector("#where")!];
+      const [width, text] = [page.style.getPropertyValue("--lesson"), where.textContent];
+      page.style.setProperty("--lesson", "18vw");
+      where.textContent = "Lesson 12 of 20";
+      const edge = document.querySelector("#lesson")!.getBoundingClientRect().right;
+      const parts = [...document.querySelectorAll("#place svg, #steps")].filter((part) => part.getBoundingClientRect().right > edge);
+      page.style.setProperty("--lesson", width);
+      where.textContent = text;
+      return parts.length;
+    });
+    expect(outside).toBe(0);
+  });
+
   it("finds a file", async () => {
     await $("#open").click();
     await $("#search").setValue("readme");
