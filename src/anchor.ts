@@ -52,11 +52,11 @@ export function findAgain(lines: string[], { start, quote, before, after, twin }
   const quoted = quote.split("\n");
   const places = placesOf(lines, quoted, { before, after });
   const old = places.find((place) => place.start === start);
-  // Nothing around it has changed. Also when nothing is known, because the app didn't keep those lines at first.
+  // Nothing around it has changed.
   if (old?.exact) return start;
   // With a twin, any other place could be the twin's, and the lines themselves may be gone.
   if (twin) return null;
-  // Nothing is known about the lines around it, so only a longer text that is there once will do.
+  // There was nothing around it, so only a longer text that is there once will do.
   if (!before.length && !after.length) {
     return places.length === 1 && quoted.filter(hasWords).length >= NEARBY ? places[0]!.start : null;
   }

@@ -10,8 +10,8 @@ pub(crate) const FIRST_LESSON: &str = "lesson";
 const FENCE: &str = "```";
 const LANGUAGE: &str = "course";
 const BEFORE_WHY: &str = " | ";
-/// Begins a lesson that isn't in the course but could be. Agents that remember an older list use the second one.
-const OFFERED: [&str; 2] = ["more:", "left out:"];
+/// Begins a lesson that isn't in the course but could be.
+const OFFERED: &[&str] = &["more:"];
 const SKIPPED: &str = "SKIPPED:";
 const KNOWN: &str = "KNOWN:";
 const REFUSED: [&str; 2] = [SKIPPED, KNOWN];
@@ -90,10 +90,8 @@ pub struct Offer {
     /// May be empty.
     pub why: String,
     /// The titles of the lessons that it builds on.
-    #[serde(default)]
     pub builds_on: Vec<String>,
     /// Set when the learner has taken it off the course.
-    #[serde(default)]
     pub refused: Option<Refusal>,
 }
 
@@ -113,7 +111,6 @@ pub(crate) struct Planned {
     pub builds_on: Vec<String>,
     pub done: bool,
     /// Written, or being written, before the learner opened it.
-    #[serde(default)]
     pub prepared: bool,
 }
 
@@ -261,8 +258,8 @@ pub(crate) fn titles(course: &[Planned]) -> Vec<String> {
     course.iter().filter(|lesson| !lesson.title.is_empty()).map(|lesson| lesson.title.clone()).collect()
 }
 
+#[cfg(test)]
 impl From<&str> for Offer {
-    /// From what older files say about a part that was left out.
     fn from(part: &str) -> Self {
         Chosen::read_offer(part).into_offer(&[])
     }
@@ -385,7 +382,7 @@ fn goes_on<'a>(after: impl Iterator<Item = &'a str>, finished: bool) -> bool {
     if next.starts_with('#') {
         return false;
     }
-    if after_word(&next, &[OFFERED, IDEA, REFUSED].concat()).is_some() || !title_and_why(&next).1.is_empty() {
+    if after_word(&next, &[OFFERED, &IDEA, &REFUSED].concat()).is_some() || !title_and_why(&next).1.is_empty() {
         return true;
     }
     match after.iter().find(|line| line.starts_with(FENCE) || line.starts_with('#')) {
@@ -441,7 +438,7 @@ fn bars(line: &str) -> impl Iterator<Item = (usize, char)> {
 
 /// What is in a line that begins with `MORE:`.
 fn offered(line: &str) -> Option<&str> {
-    after_word(line, &OFFERED)
+    after_word(line, OFFERED)
 }
 
 fn after_word<'a>(line: &'a str, words: &[&str]) -> Option<&'a str> {
@@ -663,9 +660,9 @@ mod tests {
     }
 
     #[test]
-    fn finds_the_reasons_and_what_is_left_out() {
-        let text = "```course\n1. Who may write? | A mistake there loses data.\nWho calls it?\n\nLEFT OUT: The colours. Nothing \
-                    depends on them.\n- Left out: Old imports\n```\nDone";
+    fn finds_the_reasons_and_what_is_offered() {
+        let text = "```course\n1. Who may write? | A mistake there loses data.\nWho calls it?\n\nMORE: The colours. Nothing \
+                    depends on them.\n- More: Old imports\n```\nDone";
         let (text, outline) = split_all(text);
         let outline = outline.unwrap();
         assert_eq!(text, "Done");
@@ -677,7 +674,7 @@ mod tests {
             outline.offers.unwrap(),
             chosen(&[("The colours", "Nothing depends on them."), ("Old imports", "")])
         );
-        let nothing = split_all("```course\nOne\nLEFT OUT: nothing.\n```").1.unwrap();
+        let nothing = split_all("```course\nOne\nMORE: nothing.\n```").1.unwrap();
         assert_eq!(nothing.offers, Some(Vec::new()));
     }
 
@@ -689,15 +686,15 @@ mod tests {
             ideas: None,
         };
         for text in [
-            "What does `a | b` do?|All of it.\nWho calls it? |Money.\nLEFT OUT: The README. It is short.",
-            "What does `a | b` do? | All of it.\n\nWho calls it? | Money.\n\nLEFT OUT: The README. It is short.\n",
-            "1. **What does `a | b` do?** | All of it.\n**2. Who calls it?** | Money.\n**LEFT OUT:** The README. It is short.",
+            "What does `a | b` do?|All of it.\nWho calls it? |Money.\nMORE: The README. It is short.",
+            "What does `a | b` do? | All of it.\n\nWho calls it? | Money.\n\nMORE: The README. It is short.\n",
+            "1. **What does `a | b` do?** | All of it.\n**2. Who calls it?** | Money.\n**MORE:** The README. It is short.",
             "| Lesson | Why |\n| --- | :-- |\n| What does `a | b` do? | All of it. |\n| Who calls it? | Money. |\n\n\
-             LEFT OUT: The README. It is short.",
+             MORE: The README. It is short.",
             "| # | Lesson | Why |\n| - | --- | --- |\n| 1 | What does `a | b` do? | All of it. |\n\
-             | 2 | Who calls it? | Money. |\n\nLEFT OUT: The README. It is short.",
+             | 2 | Who calls it? | Money. |\n\nMORE: The README. It is short.",
             "What does `a | b` do? | All of it. (finished)\nWho calls it? (finished) | Money.\n\
-             LEFT OUT: The README. It is short.",
+             MORE: The README. It is short.",
         ] {
             assert_eq!(
                 split_all(&format!("```course\n{text}\n```\nDone")),
@@ -707,13 +704,13 @@ mod tests {
         }
         let blank = split_all("```course\nOne\n\nTwo\n```\nDone\n```rust\nfn a() {}\n```");
         assert_eq!(blank, ("Done\n```rust\nfn a() {}\n```".into(), list(&["One", "Two"])));
-        assert_eq!(split_all("```course\nOne\nLEFT OUT: None.\n```").1.unwrap().offers, Some(Vec::new()));
+        assert_eq!(split_all("```course\nOne\nMORE: None.\n```").1.unwrap().offers, Some(Vec::new()));
         assert_eq!(split_all("```course\nWhat does `**kwargs` do?\n```").1, self::list(&["What does `**kwargs` do?"]));
     }
 
     #[test]
     fn a_list_that_is_being_written_changes_nothing_until_it_is_complete() {
-        for list in ["One | why\n\nTwo | why\n\nLEFT OUT: The README.\n", "One\n\nTwo\n\nThree\n"] {
+        for list in ["One | why\n\nTwo | why\n\nMORE: The README.\n", "One\n\nTwo\n\nThree\n"] {
             let text = format!("Hello.\n```course\n{list}");
             for (end, _) in text.char_indices().skip("Hello.\n```course\n".len()) {
                 assert_eq!(split(&text[..end], false), ("Hello.".into(), None), "{}", &text[..end]);
@@ -734,9 +731,8 @@ mod tests {
     }
 
     #[test]
-    fn finds_what_is_left_out_below_its_heading() {
-        let outline =
-            split_all("```course\nOne\n\n**LEFT OUT:**\n- The page. It is small.\n- Settings\n```").1.unwrap();
+    fn finds_what_is_offered_below_its_heading() {
+        let outline = split_all("```course\nOne\n\n**MORE:**\n- The page. It is small.\n- Settings\n```").1.unwrap();
         assert_eq!(outline.lessons, chosen(&[("One", "")]));
         assert_eq!(outline.offers.unwrap(), chosen(&[("The page", "It is small."), ("Settings", "")]));
     }

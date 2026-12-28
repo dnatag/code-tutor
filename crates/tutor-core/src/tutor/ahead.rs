@@ -83,11 +83,7 @@ impl State {
     /// Begins to plan the lessons after the first one, unless that is done or under way.
     pub fn begin_plan(&mut self) -> Option<Begun> {
         let held_back = self.closing || self.paused;
-        if held_back
-            || self.one_lesson
-            || self.saved.course.is_empty()
-            || self.saved.planned == Some(true)
-            || self.is_working_ahead()
+        if held_back || self.one_lesson || self.saved.course.is_empty() || self.saved.planned || self.is_working_ahead()
         {
             return None;
         }
@@ -116,7 +112,7 @@ impl State {
         {
             return None;
         }
-        if self.saved.planned != Some(true) {
+        if !self.saved.planned {
             return self.begin_plan();
         }
         if self.choosing {

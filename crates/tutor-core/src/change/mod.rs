@@ -26,7 +26,7 @@ use crate::project::with_slashes;
 use crate::{Error, Project, Reading, Result, Store};
 
 /// The folder in a frozen copy with the old files, the diffs and a summary, for the agent.
-pub(crate) const DETAILS: &str = ".code-tutor";
+pub(crate) const DETAILS: &str = ".know-why";
 const RECORD: &str = "change.json";
 /// How long finding the smallest difference between two versions of a file may take. After that it may be larger.
 const DIFF_LIMIT: Duration = Duration::from_secs(2);
@@ -58,7 +58,6 @@ phrases! {
     pub enum Reason {
         Outside = "a link that leads out of the project",
         Repository = "another repository",
-        #[serde(alias = "code-tutor uses this name itself")]
         OwnName = "the app uses this name itself",
         BadName = "its name isn't valid text",
         TooLarge = "too large",
@@ -291,9 +290,7 @@ impl Changes {
         let folder = self.folder_of(id)?;
         let change = read_record(&folder).await?;
         let project = Project::frozen(&folder.join("copy"), change)?;
-        let store = Store::new(folder);
-        store.follow(&project).await?; // The copy moves with the folder that the app keeps everything in.
-        Ok((project, store))
+        Ok((project, Store::new(folder)))
     }
 
     /// Whether the original is still as it was when it was copied.
@@ -540,12 +537,6 @@ mod tests {
     #[test]
     fn a_change_at_the_end_without_a_newline_keeps_its_lines_apart() {
         assert_eq!(compare("a\nb", "a\nb\nc").0.last().unwrap(), "c");
-    }
-
-    #[test]
-    fn a_change_that_was_saved_under_the_old_name_can_be_read() {
-        let reason: Reason = serde_json::from_str("\"code-tutor uses this name itself\"").unwrap();
-        assert_eq!(reason, Reason::OwnName);
     }
 
     #[test]

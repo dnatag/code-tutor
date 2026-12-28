@@ -19,13 +19,9 @@ pub(crate) struct Replaced {
     /// What belongs to a whole course: the lessons that could be added, the ideas, and whether it was planned.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     offers: Vec<Offer>,
-    /// The same in files from before they could be added. [`Saved::upgrade`] empties it.
-    #[serde(default, skip_serializing)]
-    left_out: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ideas: Vec<Idea>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    planned: Option<bool>,
+    planned: bool,
     /// The language before, when the new one may be another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     language: Option<Language>,
@@ -37,20 +33,11 @@ pub(crate) struct Replaced {
     at: usize,
 }
 
-impl Replaced {
-    pub(crate) fn upgrade(&mut self) {
-        self.offers.extend(self.left_out.drain(..).map(|part| part.as_str().into()));
-        if let Some(course) = &self.course {
-            self.planned.get_or_insert(course.len() > 1 || !self.offers.is_empty());
-        }
-    }
-}
-
 impl Saved {
     /// Brings back what a rebuild was replacing. Questions asked meanwhile stay.
     pub(crate) fn restore(&mut self) {
         let Some(replaced) = self.replaced.take() else { return };
-        let Replaced { lesson, course, offers, ideas, planned, language, reading, talks, at, .. } = replaced;
+        let Replaced { lesson, course, offers, ideas, planned, language, reading, talks, at } = replaced;
         self.language = language.unwrap_or(self.language);
         let whole = course.is_some();
         self.talks.retain(|talk| talk.lines.is_some() || (!whole && talk.id != lesson.id));
@@ -90,7 +77,7 @@ impl State {
             let Saved { offers, ideas, planned, .. } = &mut self.saved;
             // What they took off stays off. It has no conversation any more, so it would be written anew.
             let refused = offers.iter().filter(|offer| offer.refused.is_some()).cloned().collect();
-            (std::mem::replace(offers, refused), std::mem::take(ideas), planned.replace(false))
+            (std::mem::replace(offers, refused), std::mem::take(ideas), std::mem::replace(planned, false))
         } else {
             Default::default()
         };
@@ -98,18 +85,8 @@ impl State {
         let reading = self.saved.reading.take();
         // Everything that the learner has is written again, so it can be in the language that they use now.
         let language = (whole || self.one_lesson).then(|| std::mem::replace(&mut self.saved.language, self.language));
-        self.saved.replaced = Some(Replaced {
-            lesson,
-            course,
-            offers,
-            left_out: Vec::new(),
-            ideas,
-            planned,
-            language,
-            reading,
-            talks,
-            at: first,
-        });
+        self.saved.replaced =
+            Some(Replaced { lesson, course, offers, ideas, planned, language, reading, talks, at: first });
         let lesson = &mut self.saved.course[at];
         (lesson.done, lesson.prepared) = (false, false);
         self.saved.reading = Some(id.to_owned());
@@ -175,24 +152,5 @@ impl Tutor {
             agent.cancel(&session).ok(); // Fails only when the agent has gone, and the check with it.
         }
         Ok(request)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_course_from_an_older_file_comes_back_as_planned() {
-        let old = serde_json::json!({
-            "lesson": Planned::new("a", "One"),
-            "course": [Planned::new("a", "One"), Planned::new("b", "Two")],
-            "left_out": ["The README. It is short."],
-            "talks": [],
-            "at": 0,
-        });
-        let mut replaced: Replaced = serde_json::from_value(old).unwrap();
-        replaced.upgrade();
-        assert_eq!((replaced.planned, replaced.offers.len()), (Some(true), 1));
     }
 }

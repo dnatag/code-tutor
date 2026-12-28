@@ -173,12 +173,14 @@ async fn experiments(lab: &mut Lab, tutor: &Tutor, events: &mut Events, id: &str
 fn saved(taught: &Record, root: &Path, agent: &str) -> Value {
     let real = with_slashes(root);
     let lessons = || taught.lessons.iter().enumerate().map(|(index, lesson)| ((index + 1).to_string(), lesson));
-    let course = lessons().map(|(id, lesson)| json!({ "id": id, "title": lesson.title, "done": false }));
+    let course =
+        lessons().map(|(id, lesson)| json!({ "id": id, "title": lesson.title, "done": false, "prepared": false }));
     let talks = lessons().map(
-        |(id, lesson)| json!({ "id": id, "messages": [{ "from": "tutor", "text": lesson.text.replace(ROOT, &real) }] }),
+        |(id, lesson)| json!({ "id": id, "messages": [{ "from": "tutor", "text": lesson.text.replace(ROOT, &real) }], "untold": false }),
     );
     json!({
-        "root": root, "agent": agent, "planned": true, "reading": taught.lessons.len().to_string(),
+        "root": root, "agent": agent, "models": {}, "planned": true, "language": "en",
+        "aim": { "familiarity": null, "goal": "" }, "reading": taught.lessons.len().to_string(),
         "course": course.collect::<Vec<_>>(), "talks": talks.collect::<Vec<_>>(),
     })
 }

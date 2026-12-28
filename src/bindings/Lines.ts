@@ -10,7 +10,7 @@ export type Lines = { path: string, start: number, end: number, quote: string,
 diff: boolean, 
 /**
  * The nearest lines with words before them, the closest first. With these, the page finds the lines again after
- * the file has changed. Empty in files from before the app kept them.
+ * the file has changed.
  */
 before: Array<string>, 
 /**

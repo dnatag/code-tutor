@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use tutor_core::{Changes, Error, FileChange, Lines, Question, Reading, Reason, Source, Tutor};
+use tutor_core::{Error, FileChange, Lines, Question, Reading, Reason, Source, Tutor};
 
 use crate::app::App;
 
@@ -240,8 +240,8 @@ async fn a_branch_leaves_out_the_same_files_as_a_folder() {
     let mut app = repository("").await;
     let shop = app.path("shop");
     git(&shop, &["switch", "--quiet", "--create", "feature"]);
-    fs::create_dir(shop.join(".code-tutor")).unwrap();
-    app.write(".code-tutor/summary.md", "Not ours\n");
+    fs::create_dir(shop.join(".know-why")).unwrap();
+    app.write(".know-why/summary.md", "Not ours\n");
     fs::write(shop.join("big.bin"), vec![b'x'; 21 << 20]).unwrap();
     app.write("src/lib.rs", NEW);
     commit(&shop, "Everything");
@@ -254,7 +254,7 @@ async fn a_branch_leaves_out_the_same_files_as_a_folder() {
     app.open_change(&id).await;
     let change = app.tutor.overview().change.unwrap();
     let left_out: Vec<_> = change.left_out.iter().map(|file| file.path.as_str()).collect();
-    assert_eq!(left_out, [".code-tutor/summary.md", "big.bin", "nested"]);
+    assert_eq!(left_out, [".know-why/summary.md", "big.bin", "nested"]);
     assert_eq!(change.files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>(), ["src/lib.rs"]);
 }
 
@@ -300,10 +300,7 @@ async fn a_frozen_change_has_everything_and_never_moves() {
     assert_eq!(app.tutor.read("old.rs").await.unwrap().lines, ["fn unused() {}"]);
     assert!(app.tutor.read(".gitignore").await.unwrap().numbers.is_none());
     let files = app.tutor.files().await;
-    assert!(
-        files.contains(&"old.rs".to_owned()) && !files.iter().any(|file| file.contains(".code-tutor")),
-        "{files:?}"
-    );
+    assert!(files.contains(&"old.rs".to_owned()) && !files.iter().any(|file| file.contains(".know-why")), "{files:?}");
 }
 
 #[tokio::test]
@@ -562,36 +559,4 @@ async fn lessons_about_changes_move_with_the_repository_around_the_project() {
 
     app.changes().move_project(&old.join("shop"), &new.join("shop")).await.unwrap();
     assert_eq!(app.changes().list(&new.join("shop")).await.unwrap().lessons.len(), 1);
-}
-
-#[tokio::test]
-async fn a_lesson_about_a_change_goes_on_when_the_apps_own_folder_was_renamed() {
-    let mut app = repository("").await;
-    app.write("src/lib.rs", NEW);
-    let id = app.changes().freeze(&app.path("shop"), &found(&app, "main").await, None).await.unwrap();
-    app.open_change(&id).await;
-    app.start().await;
-    app.tutor.close().await.unwrap();
-    let copy = |app: &App| app.path(&format!("state/changes/{id}"));
-    for file in fs::read_dir(copy(&app)).unwrap() {
-        let path = file.unwrap().path();
-        if path.to_string_lossy().ends_with(".v2.json") {
-            let link = format!("]({}/copy/shop/src/lib.rs:2)", copy(&app).display()).replace('\\', "/");
-            let saved = fs::read_to_string(&path).unwrap().replace("](src/lib.rs:2)", &link);
-            assert!(saved.contains(&link));
-            fs::write(&path, saved).unwrap();
-        }
-    }
-    let old = app.path("state/changes");
-    fs::rename(&old, app.path("renamed")).unwrap();
-
-    let changes = Changes::new(app.path("renamed"), std::env::var("PATH").unwrap());
-    let titles: Vec<_> =
-        changes.list(&app.path("shop")).await.unwrap().lessons.into_iter().map(|lesson| lesson.title).collect();
-    assert_eq!(titles, ["What happens to a large sum?"]);
-    let (project, _) = changes.open(&id).await.unwrap();
-    let root = project.root().to_string_lossy().replace('\\', "/");
-    app.reopen_change(&changes, &id).await;
-    let lesson = app.tutor.conversation("lesson").messages.pop().unwrap().text;
-    assert!(lesson.contains(&format!("]({root}/src/lib.rs:2)")), "{lesson}");
 }
