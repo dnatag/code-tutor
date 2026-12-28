@@ -16,6 +16,8 @@ use crate::store::EXTENSION;
 pub enum Leftover {
     /// There are two versions of a file. This is the one that isn't used.
     Unused(String),
+    /// A link that can't be moved, or that leads nowhere.
+    Link(String),
     /// Something in this folder couldn't be moved.
     NotMoved { path: String, reason: String },
 }
@@ -23,6 +25,10 @@ pub enum Leftover {
 impl Leftover {
     pub(crate) fn unused(path: &Path) -> Self {
         Self::Unused(path.display().to_string())
+    }
+
+    fn link(path: &Path) -> Self {
+        Self::Link(path.display().to_string())
     }
 
     pub(crate) fn not_moved(path: &Path, reason: impl ToString) -> Self {
@@ -48,7 +54,7 @@ impl Folders {
             let notes = notes.unwrap_or_else(|| state.join("notes"));
             return Self { state, notes, leftovers };
         }
-        let state = moved(home.join(".code-tutor-app"), home.join(".know-why"), &mut leftovers);
+        let state = moved(home.join(".code-tutor-app"), home.join(".know-why"), Holds::Courses, &mut leftovers);
         let notes = notes.unwrap_or_else(|| {
             let (old, mut new) = (home.join(".code-tutor"), state.join("notes"));
             // Version 0.6.1 also moved a link, and then a relative one leads nowhere.
@@ -58,19 +64,33 @@ impl Folders {
             {
                 new = home.join(target);
             }
-            if !old.exists() && !is_free(&old) {
-                leftovers.push(Leftover::not_moved(&old, "this link leads nowhere"));
-                return new;
-            }
-            // The notes go one folder deeper, where a relative link would lead nowhere.
-            if !new.exists() && has_links(&old) { old } else { moved(old, new, &mut leftovers) }
+            let notes = if leads_nowhere(&old) {
+                leftovers.push(Leftover::link(&old));
+                new
+            } else if !new.exists() && has_links(&old) {
+                old // They go one folder deeper, where a relative link would lead nowhere.
+            } else {
+                moved(old, new, Holds::Notes, &mut leftovers)
+            };
+            // Links that version 0.6.1 moved.
+            leftovers.extend(inside(&notes).filter(|path| leads_nowhere(path)).map(|path| Leftover::link(&path)));
+            notes
         });
         Self { state, notes, leftovers }
     }
 }
 
+/// What a folder has, which decides about a file that is in both the old and the new one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Holds {
+    Courses,
+    Notes,
+    /// A folder inside another one, such as the copy of a change.
+    Other,
+}
+
 /// The folder to use: `new`, with what was in `old`. When that can't be moved at all, `old` stays in use.
-fn moved(old: PathBuf, new: PathBuf, leftovers: &mut Vec<Leftover>) -> PathBuf {
+fn moved(old: PathBuf, new: PathBuf, holds: Holds, leftovers: &mut Vec<Leftover>) -> PathBuf {
     if is_free(&old) {
         return new;
     }
@@ -78,7 +98,9 @@ fn moved(old: PathBuf, new: PathBuf, leftovers: &mut Vec<Leftover>) -> PathBuf {
         // Another copy of the app may have moved it a moment ago.
         return if rename(&old, &new).is_ok() || new.exists() { new } else { old };
     }
-    if let Err(error) = merge(&old, &new, true, leftovers) {
+    if let Err(error) = merge(&old, &new, holds, leftovers)
+        && !is_free(&old)
+    {
         leftovers.push(Leftover::not_moved(&old, error));
     }
     new
@@ -88,10 +110,21 @@ fn is_free(path: &Path) -> bool {
     matches!(fs::symlink_metadata(path), Err(error) if error.kind() == ErrorKind::NotFound)
 }
 
+fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|info| info.is_symlink())
+}
+
+fn leads_nowhere(path: &Path) -> bool {
+    is_link(path) && !path.exists()
+}
+
+/// What is directly in a folder. Nothing when it can't be read, which is reported when something needs it.
+fn inside(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path())
+}
+
 fn has_links(folder: &Path) -> bool {
-    let is_link = |path: &Path| fs::symlink_metadata(path).is_ok_and(|info| info.is_symlink());
-    let inside = fs::read_dir(folder).into_iter().flatten().flatten();
-    is_link(folder) || inside.into_iter().any(|entry| is_link(&entry.path()))
+    is_link(folder) || inside(folder).any(|path| is_link(&path))
 }
 
 fn rename(old: &Path, new: &Path) -> io::Result<()> {
@@ -100,25 +133,27 @@ fn rename(old: &Path, new: &Path) -> io::Result<()> {
 }
 
 /// Moves what the folder `new` lacks. Goes on after an error, and returns the first one.
-fn merge(old: &Path, new: &Path, top: bool, leftovers: &mut Vec<Leftover>) -> io::Result<()> {
+fn merge(old: &Path, new: &Path, holds: Holds, leftovers: &mut Vec<Leftover>) -> io::Result<()> {
     if fs::canonicalize(old)? == fs::canonicalize(new)? {
         return Ok(()); // One is a link to the other.
     }
-    if fs::symlink_metadata(old)?.is_symlink() {
-        return Err(io::Error::other(format!("{} is a link", old.display())));
+    if is_link(old) {
+        leftovers.push(Leftover::link(old));
+        return Ok(());
     }
     let mut result = Ok(());
     for entry in fs::read_dir(old)? {
         let entry = entry?;
         let (from, to) = (entry.path(), new.join(entry.file_name()));
-        let done = if entry.file_type()?.is_symlink() {
-            Err(io::Error::other(format!("{} is a link", from.display())))
+        let done = if is_link(&from) {
+            leftovers.push(Leftover::link(&from));
+            Ok(())
         } else if is_free(&to) {
             fs::rename(&from, &to)
         } else if from.is_dir() && to.is_dir() {
-            merge(&from, &to, false, leftovers)
+            merge(&from, &to, Holds::Other, leftovers)
         } else {
-            settle(&from, &to, top, leftovers)
+            settle(&from, &to, holds, leftovers)
         };
         result = result.and(done);
     }
@@ -129,20 +164,23 @@ fn merge(old: &Path, new: &Path, top: bool, leftovers: &mut Vec<Leftover>) -> io
 }
 
 /// For something that is in both folders. The one in the new folder stays in use, and the other stays where it is.
-fn settle(from: &Path, to: &Path, top: bool, leftovers: &mut Vec<Leftover>) -> io::Result<()> {
+fn settle(from: &Path, to: &Path, holds: Holds, leftovers: &mut Vec<Leftover>) -> io::Result<()> {
     if from.ends_with(".DS_Store") {
         return Ok(()); // From the Finder, which makes one wherever somebody looks.
     }
     if from.is_file() && to.is_file() {
         let (before, now) = (fs::read(from)?, fs::read(to)?);
-        if before == now || says_nothing(from, &before) {
+        let is_notes = holds == Holds::Notes;
+        if before == now || (is_notes && says_nothing(&before)) {
             return fs::remove_file(from);
         }
-        if says_nothing(to, &now) {
+        if is_notes && says_nothing(&now) {
             return fs::rename(from, to);
         }
         let name = to.file_name().unwrap_or_default().to_string_lossy();
-        if top && let Some(name) = name.strip_suffix(EXTENSION) {
+        if holds == Holds::Courses
+            && let Some(name) = name.strip_suffix(EXTENSION)
+        {
             // `Store::settle` knows which course has more in it.
             let free = first_free(|number| to.with_file_name(format!("{name}-{number}{EXTENSION}")));
             return fs::rename(from, free);
@@ -152,12 +190,12 @@ fn settle(from: &Path, to: &Path, top: bool, leftovers: &mut Vec<Leftover>) -> i
     Ok(())
 }
 
-/// Whether this is a file for notes that has only its first line, the project's folder. The app makes those, and makes
+/// Whether notes have only their first line, the project's folder. The app makes those, and makes
 /// one again when it is gone.
-fn says_nothing(file: &Path, text: &[u8]) -> bool {
+fn says_nothing(text: &[u8]) -> bool {
     let text = String::from_utf8_lossy(text);
     let (first, rest) = text.split_once('\n').unwrap_or((&text, ""));
-    file.extension().is_some_and(|end| end == "md") && first.contains(['/', '\\']) && rest.trim().is_empty()
+    first.contains(['/', '\\']) && rest.trim().is_empty()
 }
 
 /// The first of these names that nothing has, counted from 2.
@@ -286,6 +324,62 @@ mod tests {
     }
 
     #[test]
+    fn only_notes_give_way_to_others() {
+        let home = Home::new();
+        home.write(".know-why/language.txt", "a/b\n");
+        home.write(".code-tutor-app/language.txt", "a/b\nmore");
+        assert_eq!(home.prepare().leftovers, [home.unused(".code-tutor-app/language.txt")]);
+        assert_eq!(home.read(".know-why/language.txt"), "a/b\n");
+    }
+
+    #[test]
+    fn a_change_never_gets_a_second_course() {
+        let home = Home::new();
+        home.write(".know-why/changes/1/shop-1.v2.json", "new");
+        home.write(".code-tutor-app/changes/1/shop-1.v2.json", "old");
+        let unused = home.unused(".code-tutor-app/changes/1/shop-1.v2.json");
+        assert_eq!(home.prepare().leftovers, [unused], "its folder is read as one course");
+        assert_eq!(fs::read_dir(home.path(".know-why/changes/1")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_file_and_a_folder_with_the_same_name_both_stay() {
+        let home = Home::new();
+        home.write(".know-why/changes", "a file");
+        home.write(".code-tutor-app/changes/1/change.json", "old");
+        assert_eq!(home.prepare().leftovers, [home.unused(".code-tutor-app/changes")]);
+        assert_eq!(home.read(".know-why/changes"), "a file");
+        assert_eq!(home.read(".code-tutor-app/changes/1/change.json"), "old");
+    }
+
+    #[test]
+    fn says_nothing_about_files_of_the_finder() {
+        let home = Home::new();
+        home.write(".know-why/.DS_Store", "new");
+        home.write(".code-tutor-app/.DS_Store", "old");
+        assert_eq!(home.prepare(), home.one());
+    }
+
+    #[test]
+    fn two_copies_of_the_app_can_start_together() {
+        for _ in 0..50 {
+            let home = Home::new();
+            home.write(".code-tutor-app/agents.toml", "mine");
+            home.write(".code-tutor/background.txt", "mine");
+            let start = std::sync::Barrier::new(2);
+            std::thread::scope(|scope| {
+                for _ in 0..2 {
+                    scope.spawn(|| {
+                        start.wait();
+                        assert_eq!(home.prepare(), home.one());
+                    });
+                }
+            });
+            assert_eq!(home.read(".know-why/notes/background.txt"), "mine");
+        }
+    }
+
+    #[test]
     fn another_folder_leaves_the_learners_own_alone() {
         let home = Home::new();
         home.write(".code-tutor-app/agents.toml", "mine");
@@ -377,8 +471,28 @@ mod tests {
             home.write(".code-tutor-app/my-notes/background.txt", "mine");
             symlink(".code-tutor-app/my-notes", home.path(".code-tutor")).unwrap();
             let folders = home.prepare();
-            assert!(is_not_moved(&folders.leftovers, &home.path(".code-tutor")), "{folders:?}");
+            assert_eq!(folders.leftovers, [Leftover::link(&home.path(".code-tutor"))]);
             assert_eq!(folders.notes, home.path(".know-why/notes"), "projects can be opened");
+        }
+
+        #[test]
+        fn says_which_links_lead_nowhere_since_0_6_1() {
+            let home = Home::new();
+            home.write("dotfiles/shop.md", "mine");
+            fs::create_dir_all(home.path(".know-why/notes")).unwrap();
+            symlink("../dotfiles/shop.md", home.path(".know-why/notes/shop.md")).unwrap();
+            assert_eq!(home.prepare().leftovers, [Leftover::link(&home.path(".know-why/notes/shop.md"))]);
+        }
+
+        #[test]
+        fn a_link_is_never_moved_into_a_folder_that_is_already_there() {
+            let home = Home::new();
+            home.write("dotfiles/shop.md", "mine");
+            home.write(".know-why/notes/background.txt", "mine");
+            fs::create_dir(home.path(".code-tutor")).unwrap();
+            symlink("../dotfiles/shop.md", home.path(".code-tutor/shop.md")).unwrap();
+            assert_eq!(home.prepare().leftovers, [Leftover::link(&home.path(".code-tutor/shop.md"))]);
+            assert_eq!(home.read(".code-tutor/shop.md"), "mine");
         }
 
         #[test]

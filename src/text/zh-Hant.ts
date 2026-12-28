@@ -96,6 +96,7 @@ export const zhHant: Texts = {
   undo: "復原",
   courseKinds: { all: "全部", open: "進行中", finished: "已學完" },
   unusedFile: (path) => `不同版本的 Know-Why 留下了同一個檔案的兩個版本。下面這個沒有使用，不需要的話可以刪除：${path}`,
+  unusedLink: (path) => `Know-Why 無法移動或開啟這個連結。請自己把它指向的檔案或資料夾放進 ~/.know-why：${path}`,
   notMoved: (path, reason) => `${path} 裡有內容無法移動，所以這裡沒有顯示：${reason}`,
   folderMissing: "找不到資料夾。請選擇它現在的位置。",
   notStarted: "還沒開始",

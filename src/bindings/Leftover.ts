@@ -3,4 +3,4 @@
 /**
  * Something from an older version that isn't in use now. The page says where it is, at every start.
  */
-export type Leftover = { "type": "unused", "about": string } | { "type": "notMoved", "about": { path: string, reason: string, } };
+export type Leftover = { "type": "unused", "about": string } | { "type": "link", "about": string } | { "type": "notMoved", "about": { path: string, reason: string, } };

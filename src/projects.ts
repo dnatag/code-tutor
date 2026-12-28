@@ -139,7 +139,10 @@ function draw() {
 
 async function showLeftovers() {
   const found = await api.leftovers();
-  const lines = found.map((one) => make("p", "", one.type === "unused" ? t.unusedFile(one.about) : t.notMoved(one.about.path, one.about.reason)));
+  const lines = found.map((one) => {
+    if (one.type === "notMoved") return make("p", "", t.notMoved(one.about.path, one.about.reason));
+    return make("p", "", one.type === "link" ? t.unusedLink(one.about) : t.unusedFile(one.about));
+  });
   $("leftovers").replaceChildren(...lines);
   $("leftovers").hidden = !lines.length;
 }

@@ -49,6 +49,7 @@ export const en = {
   undo: "Undo",
   courseKinds: { all: "All", open: "In progress", finished: "Finished" },
   unusedFile: (path: string) => `Two versions of Know-Why each saved their own copy of a file. This one isn’t used, and you can delete it if you don’t need it: ${path}`,
+  unusedLink: (path: string) => `Know-Why can’t move or open this link. Put the file or folder that it leads to into ~/.know-why yourself: ${path}`,
   notMoved: (path: string, reason: string) => `Something in ${path} couldn’t be moved, so it isn’t shown here: ${reason}`,
   folderMissing: "Folder not found. Choose where it is now.",
   notStarted: "Not started",
