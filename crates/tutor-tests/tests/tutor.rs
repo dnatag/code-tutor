@@ -1440,39 +1440,3 @@ async fn a_course_that_cannot_be_written_again_keeps_its_language() {
     app.answer("lesson").await;
     assert_eq!(app.tutor.overview().language, Language::English);
 }
-
-/// Version 0.2.0 wrote what the app said into the text, and knew no languages.
-#[tokio::test]
-async fn a_course_from_before_the_languages_opens() {
-    let (mut app, second) = App::studied("").await;
-    app.tutor.say("lesson", "wait").await.unwrap();
-    app.until("the start of an answer", |tutor| {
-        tutor.conversation("lesson").live.is_some_and(|live| !live.text.is_empty())
-    })
-    .await;
-    app.tutor.stop("lesson").unwrap();
-    app.answer("lesson").await;
-    app.tutor.close().await.unwrap();
-
-    let saved = fs::read_dir(app.state_folder()).unwrap().map(|entry| entry.unwrap().path());
-    let file = saved.into_iter().find(|path| path.to_string_lossy().ends_with(".v2.json")).unwrap();
-    let mut course: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-    course.as_object_mut().unwrap().remove("language").unwrap();
-    for talk in course["talks"].as_array_mut().unwrap() {
-        for message in talk["messages"].as_array_mut().unwrap() {
-            let Some(note) = message.as_object_mut().unwrap().remove("note") else { continue };
-            if note["type"] == "stopped" {
-                message["text"] = format!("{}\n\n*Stopped.*", message["text"].as_str().unwrap()).into();
-            }
-        }
-    }
-    fs::write(&file, course.to_string()).unwrap();
-
-    app.reopen().await;
-    let overview = app.tutor.overview();
-    assert_eq!(overview.language, Language::English);
-    assert_eq!(overview.course.len(), 2);
-    assert_eq!(app.tutor.conversation("lesson").messages.last().unwrap().text, "Thinking about it\n\n*Stopped.*");
-    assert_eq!(app.tutor.conversation(&overview.threads[0].id).messages[0].text, "Summarize these lines");
-    assert_eq!(app.tutor.conversation(&second).messages.len(), 2);
-}

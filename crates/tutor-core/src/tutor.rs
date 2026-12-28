@@ -364,7 +364,7 @@ impl State {
         let is_same = replaces && left_out.is_empty() && course::titles(course) == numbered;
         course::keep_left_out(offers, left_out);
         if id == ahead::PLAN && has_plan {
-            *planned = Some(true);
+            *planned = true;
         }
         let told = course::told(course, offers);
         if let Some(talk) = self.talk_mut(id) {
@@ -437,7 +437,6 @@ impl Tutor {
         let (file, saved) = store.find(&project).await?;
         let mut saved = saved.unwrap_or_else(|| Saved::new(project.root(), &first.id));
         saved.restore();
-        saved.use_notes(&notes);
         if !kinds.iter().any(|kind| kind.id == saved.agent) {
             saved.agent = first.id.clone();
         }
@@ -505,7 +504,7 @@ impl Tutor {
             ideas: state.saved.ideas.clone(),
             search: state.search(),
             planning: state.is_planning(),
-            planned: state.saved.planned == Some(true),
+            planned: state.saved.planned,
             reading: state.reading().map(|lesson| lesson.id.clone()),
             profile: state.profile.clone(),
             aim: state.saved.aim.clone(),
@@ -975,8 +974,7 @@ impl Shared {
                     _ => Search::Nothing,
                 };
             }
-            let (ahead, worked, planned) =
-                (state.is_ahead(id), note.is_none(), state.saved.planned == Some(true) && !turn.cancelled);
+            let (ahead, worked, planned) = (state.is_ahead(id), note.is_none(), state.saved.planned && !turn.cancelled);
             let dropped = state.is_dropped(id);
             let rebuilt = state.saved.replaced.as_ref().filter(|replaced| replaced.lesson.id == id);
             let new_course = worked && rebuilt.is_some_and(|replaced| replaced.course.is_some());

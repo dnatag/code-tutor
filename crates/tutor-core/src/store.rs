@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::course::{FIRST_LESSON, Idea, Offer, Planned};
+use crate::course::{Idea, Offer, Planned};
 use crate::error::Action;
 use crate::language::Language;
 use crate::seen::Seen;
@@ -109,17 +109,13 @@ pub struct Lines {
     pub end: usize,
     pub quote: String,
     /// Whether `quote` is part of a diff, and the numbers count its lines and not those of the file.
-    #[serde(default)]
     pub diff: bool,
     /// The nearest lines with words before them, the closest first. With these, the page finds the lines again after
-    /// the file has changed. Empty in files from before the app kept them.
-    #[serde(default)]
+    /// the file has changed.
     pub before: Vec<String>,
     /// The same after them.
-    #[serde(default)]
     pub after: Vec<String>,
     /// Whether another place in the file had the same lines, with much the same around them.
-    #[serde(default)]
     pub twin: bool,
 }
 
@@ -147,48 +143,36 @@ pub(crate) struct Talk {
     /// What was wrong in a lesson. None when its facts weren't checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corrections: Option<Vec<Correction>>,
-    /// The code that a lesson links to, as it was when the lesson was written or last checked. None in files from
-    /// before the app kept it.
+    /// The code that a lesson links to, as it was when the lesson was written or last checked. None for a lesson
+    /// about a change, and until a lesson is checked again that was written before the app kept it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<Seen>,
     /// Whether the session still has to hear about the corrections.
-    #[serde(default)]
     pub untold: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Saved {
     pub root: PathBuf,
-    /// The folder with the notes that its sessions were told about. None in files from before version 0.6.1.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notes: Option<PathBuf>,
     pub agent: String,
     /// The model picked for each agent.
-    #[serde(default)]
     pub models: std::collections::BTreeMap<String, String>,
     /// The thinking level picked for each agent.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub thinking: std::collections::BTreeMap<String, String>,
-    #[serde(default)]
     pub course: Vec<Planned>,
     /// Lessons that aren't in the course, but could be.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub offers: Vec<Offer>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ideas: Vec<Idea>,
-    /// Whether the agent has chosen the lessons after the first one. None in files from before this was saved.
-    #[serde(default)]
-    pub planned: Option<bool>,
-    /// The same in files from before they could be added. [`Saved::upgrade`] empties it.
-    #[serde(default, skip_serializing)]
-    left_out: Vec<String>,
+    /// Whether the agent has chosen the lessons after the first one.
+    pub planned: bool,
     /// The lesson that was opened last.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading: Option<String>,
-    #[serde(default)]
     pub aim: Aim,
-    /// The language of the course. English in files from before there was a choice.
-    #[serde(default)]
+    /// The language of the course.
     pub language: Language,
     pub talks: Vec<Talk>,
     /// What comes back when the lesson being written again doesn't work.
@@ -201,46 +185,19 @@ impl Saved {
     pub(crate) fn new(root: &Path, agent: &str) -> Self {
         Self {
             root: root.to_owned(),
-            notes: None,
             agent: agent.to_owned(),
             models: Default::default(),
             thinking: Default::default(),
             course: Vec::new(),
             offers: Vec::new(),
             ideas: Vec::new(),
-            planned: Some(false),
-            left_out: Vec::new(),
+            planned: false,
             reading: None,
             aim: Aim::default(),
             language: Language::default(),
             talks: Vec::new(),
             replaced: None,
         }
-    }
-
-    /// From now on, the notes are in this folder. Sessions that were told about another one would write there.
-    pub(crate) fn use_notes(&mut self, notes: &Path) {
-        if self.notes.as_deref() != Some(notes) {
-            self.forget_sessions();
-            self.notes = Some(notes.to_owned());
-        }
-    }
-
-    /// The next message in each conversation starts a new session, which gets the transcript.
-    pub(crate) fn forget_sessions(&mut self) {
-        for talk in &mut self.talks {
-            (talk.agent, talk.session) = (None, None);
-        }
-    }
-
-    /// Brings what an older version saved up to date.
-    fn upgrade(&mut self) {
-        self.offers.extend(self.left_out.drain(..).map(|part| part.as_str().into()));
-        if let Some(replaced) = &mut self.replaced {
-            replaced.upgrade();
-        }
-        let planned = self.course.len() > 1 || !self.offers.is_empty();
-        self.planned.get_or_insert(planned);
     }
 }
 
@@ -274,20 +231,6 @@ impl Store {
         }
         let path = self.folder.join(format!("{own_name}{}{EXTENSION}", Uuid::new_v4().simple()));
         Ok((SaveFile { path }, None))
-    }
-
-    /// Lets what is saved here go on with this project, wherever it was before. Only for a folder with one project.
-    pub(crate) async fn follow(&self, project: &Project) -> Result<()> {
-        for file in self.files().await? {
-            // One that can't be read is reported when the project is opened.
-            if let Ok(mut saved) = file.load().await
-                && saved.root != project.root()
-            {
-                saved.move_to(project.root());
-                file.save(&saved).await?;
-            }
-        }
-        Ok(())
     }
 
     pub(crate) async fn files(&self) -> Result<Vec<SaveFile>> {
@@ -343,16 +286,10 @@ impl SaveFile {
 
     pub(crate) async fn load(&self) -> Result<Saved> {
         let bytes = tokio::fs::read(&self.path).await.map_err(Error::io(Action::ReadLessons))?;
-        let mut saved: Saved = serde_json::from_slice(&bytes).map_err(|error| {
+        serde_json::from_slice(&bytes).map_err(|error| {
             let path = self.path.display().to_string();
             Error::BrokenSave { path, reason: error.to_string() }
-        })?;
-        // Before the app knew about lessons, they were all in one conversation.
-        if saved.course.is_empty() && saved.talks.iter().any(|talk| talk.id == FIRST_LESSON) {
-            saved.course.push(Planned::new(FIRST_LESSON, "Earlier lessons"));
-        }
-        saved.upgrade();
-        Ok(saved)
+        })
     }
 
     /// Writes beside the file and then renames, so a crash can't leave half a file.
@@ -406,14 +343,12 @@ mod tests {
         let (models, thinking) = Default::default();
         file.save(&Saved {
             root,
-            notes: None,
             agent: "pi".into(),
             models,
             thinking,
             offers: Vec::new(),
             ideas: Vec::new(),
-            planned: Some(false),
-            left_out: vec!["The README. It is short.".to_owned()],
+            planned: false,
             course: vec![],
             reading: None,
             aim: Aim::default(),
@@ -429,23 +364,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reads_lessons_saved_by_the_first_app_and_reports_a_broken_file() {
+    async fn reports_a_broken_file() {
         let base = tempfile::tempdir().unwrap();
         let project = Project::open(base.path()).unwrap();
         let state = base.path().join("state");
         fs::create_dir(&state).unwrap();
-        let file = state.join(format!("{}-1k21p.v2.json", project.name()));
-        let json = serde_json::json!({
-            "root": project.root(), "agent": "opencode", "models": {},
-            "talks": [{ "id": "lesson", "agent": "opencode", "session": "s", "messages": [{ "from": "you", "text": "Hi" }] }],
-        });
-        fs::write(&file, json.to_string()).unwrap();
+        fs::write(state.join(format!("{}-1.v2.json", project.name())), "{").unwrap();
         let store = Store::new(state);
-        let saved = store.find(&project).await.unwrap().1.unwrap();
-        assert_eq!(saved.talks[0].messages[0], Message::new(Speaker::You, "Hi"));
-        assert_eq!(saved.course, [Planned::new(FIRST_LESSON, "Earlier lessons")]);
-
-        fs::write(&file, "{").unwrap();
         assert!(matches!(store.find(&project).await, Err(Error::BrokenSave { .. })));
     }
 }

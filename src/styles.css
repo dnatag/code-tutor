@@ -285,8 +285,8 @@ input[type="checkbox"]:checked::before { content: ""; clip-path: polygon(12% 52%
 .talk { overflow: auto; overflow-wrap: anywhere; }
 #talk { flex: 1; padding: 24px 28px 30px; }
 #talk > .you:first-child { display: none; } /* The app asked for the lesson, and not the learner. */
-.you { width: fit-content; max-width: 88%; margin: 28px 0 18px auto; padding: 9px 15px; border-radius: 5px 5px 0; background: var(--raised); white-space: pre-wrap; }
-.box .you { margin: 14px 0 8px; padding: 0; border-radius: 0; background: none; font-weight: 600; }
+.you { width: fit-content; max-width: 88%; margin: 28px 0 18px auto; padding: 9px 15px; border-radius: 5px 5px 0; background: var(--hover); white-space: pre-wrap; }
+.box .you { margin-block: 20px 12px; }
 .box .talk > .you:first-child { margin-top: 0; }
 .tutor { font: 16.5px/1.6 var(--text); }
 .tutor strong { font-family: var(--sans); font-weight: 750; }

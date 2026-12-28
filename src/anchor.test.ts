@@ -40,7 +40,7 @@ test("survives a change right beside it", () => {
   expect(findAgain(insert(6, "        // They are through."), asked(7))).toBe(8);
 });
 
-test("finds a whole function that moved, and one asked about before the app kept the lines around", () => {
+test("finds a whole function that moved, and one without anything around it", () => {
   const moved = ["struct A;", ...code, "struct B;"];
   expect(findAgain(moved, asked(1, 10))).toBe(2);
   expect(findAgain(moved, { ...asked(5, 9), before: [], after: [] })).toBe(6);

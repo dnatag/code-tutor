@@ -194,8 +194,8 @@ fn main() -> io::Result<()> {
                             json!({ "sessionUpdate": "tool_call", "toolCallId": "1", "title": "Read File", "kind": "read" }),
                         )?;
                         let file = match last {
-                            "read the diff" => ".code-tutor/diff/src/lib.rs.diff",
-                            "read the old one" => ".code-tutor/old/old.rs",
+                            "read the diff" => ".know-why/diff/src/lib.rs.diff",
+                            "read the old one" => ".know-why/old/old.rs",
                             _ => "src/lib.rs",
                         };
                         let place = json!({ "path": format!("{folder}/{file}"), "line": 2 });

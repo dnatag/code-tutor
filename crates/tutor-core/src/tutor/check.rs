@@ -120,10 +120,6 @@ impl BegunCheck {
     }
 }
 
-/// How a message ended when its answer wasn't complete, before [`crate::store::Note`].
-const STOPPED: &str = "*Stopped.*";
-const FAILED: &str = "**That didn't work.**";
-
 /// How long a reviewer may take. The next lesson waits for it.
 const LIMIT: Duration = Duration::from_secs(10 * 60);
 
@@ -134,9 +130,7 @@ impl State {
             return None;
         }
         let lesson = self.talk(id)?.messages.get(1).filter(|message| message.from == Speaker::Tutor)?;
-        // Older versions wrote it into the text.
-        let complete = lesson.note.is_none() && !lesson.text.contains(FAILED) && !lesson.text.ends_with(STOPPED);
-        complete.then_some(lesson.text.as_str())
+        lesson.note.is_none().then_some(lesson.text.as_str())
     }
 
     pub fn is_checking(&self, id: &str) -> bool {

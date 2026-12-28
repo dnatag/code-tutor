@@ -195,7 +195,7 @@ The built-in ids are `opencode`, `pi`, `omp`, `claude`, `codex` and `kiro-cli`. 
 
 ## Where things are kept
 
-Your progress stays on your computer: everything is in `~/.know-why`, with course notes and your background in its folder `notes`. Until version 0.6.0 it was in `~/.code-tutor-app` and `~/.code-tutor`. The app moves both the first time it starts, and every course goes on. Quit the older version first.
+Your progress stays on your computer: everything is in `~/.know-why`, with course notes and your background in its folder `notes`.
 
 ## What the agent can do
 
