@@ -1,12 +1,12 @@
 use std::env;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
-use tauri::async_runtime::block_on;
 use tauri::{AppHandle, Emitter, Runtime};
 use tokio::sync::{Mutex, OnceCell};
 use tutor_core::{
-    AgentConfig, Changes, Course, Error, Folders, Language, Leftover, Library, Profile, Project, Result, Settings,
-    Store, Tutor, installed_agents, shell_path,
+    AgentConfig, Changes, Course, Error, Language, Library, Profile, Project, Result, Settings, Store, Tutor,
+    installed_agents, shell_path,
 };
 
 /// The event that carries every [`tutor_core::Event`] to the page.
@@ -22,8 +22,6 @@ pub struct Desktop {
     /// The learner's own choice of agents. The file may not exist.
     agents: PathBuf,
     notes: PathBuf,
-    /// What the start of the app found from an older version and doesn't use.
-    leftovers: Vec<Leftover>,
     /// The folder with frozen changes and their lessons.
     changes: PathBuf,
     search_path: OnceCell<String>,
@@ -44,25 +42,68 @@ struct Place {
     store: Store,
 }
 
+/// Everything that the app keeps, and the notes in it. Until version 0.6.0, these were two folders with other names.
+/// Those stay untouched when another folder was chosen, as tests do.
+fn folders(home: &Path, state: Option<PathBuf>, notes: Option<PathBuf>) -> (PathBuf, PathBuf) {
+    // The notes have a folder of their own, because agents may write there, and `agents.toml` has commands that the app
+    // runs.
+    if let Some(state) = state {
+        let notes = notes.unwrap_or_else(|| state.join("notes"));
+        return (state, notes);
+    }
+    let state = moved(&home.join(".code-tutor-app"), home.join(".know-why"));
+    let notes = notes.unwrap_or_else(|| moved(&home.join(".code-tutor"), state.join("notes")));
+    (state, notes)
+}
+
+/// The folder at `new`, with what is still at `old`. When it can't be moved, the old one stays in use, so that nothing
+/// is lost.
+fn moved(old: &Path, new: PathBuf) -> PathBuf {
+    match bring(old, &new) {
+        Ok(()) => new,
+        Err(error) => {
+            eprintln!("Not everything in {} could be moved: {error}", old.display());
+            if new.exists() { new } else { old.to_owned() }
+        }
+    }
+}
+
+/// Moves a file or folder. Where both are there, only what the new folder lacks.
+fn bring(old: &Path, new: &Path) -> io::Result<()> {
+    if !old.exists() {
+        return Ok(());
+    }
+    if !new.exists() {
+        new.parent().map_or(Ok(()), fs::create_dir_all)?;
+        return fs::rename(old, new);
+    }
+    if !old.is_dir() || !new.is_dir() {
+        return Ok(());
+    }
+    let mut result = Ok(());
+    for entry in fs::read_dir(old)? {
+        let entry = entry?;
+        result = bring(&entry.path(), &new.join(entry.file_name())).and(result);
+    }
+    if fs::read_dir(old)?.next().is_none() {
+        fs::remove_dir(old)?;
+    }
+    result
+}
+
 impl Desktop {
-    pub fn new(home: &Path) -> Self {
+    pub fn new(home: PathBuf) -> Self {
         let requested = env::args_os().nth(1).map(PathBuf::from).filter(|path| path.is_dir());
         let chosen = |variable| env::var_os(variable).map(PathBuf::from);
-        Self::with(Folders::prepare(home, chosen("KNOW_WHY_STATE"), chosen("KNOW_WHY_NOTES")), requested)
-    }
-
-    fn with(Folders { state, notes, mut leftovers }: Folders, requested: Option<PathBuf>) -> Self {
+        let (state, notes) = folders(&home, chosen("KNOW_WHY_STATE"), chosen("KNOW_WHY_NOTES"));
         let store = Store::new(state.clone());
-        let library = Library::new(store.clone(), notes.clone());
-        leftovers.extend(block_on(library.settle()));
         Self {
             agents: state.join("agents.toml"),
             changes: state.join("changes"),
-            library,
+            library: Library::new(store.clone(), notes.clone()),
             state,
             store,
             notes,
-            leftovers,
             search_path: OnceCell::new(),
             open: Mutex::new(requested.map_or(Opened::Nothing, Opened::Requested)),
         }
@@ -97,10 +138,6 @@ impl Desktop {
 
     pub async fn leave(&self) -> Result<()> {
         close(&mut *self.open.lock().await).await
-    }
-
-    pub fn leftovers(&self) -> Vec<Leftover> {
-        self.leftovers.clone()
     }
 
     pub async fn courses(&self) -> Result<Vec<Course>> {
@@ -253,8 +290,6 @@ async fn close(open: &mut Opened) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-
     use tauri::test::{MockRuntime, mock_app};
     use tempfile::TempDir;
     use tutor_core::Aim;
@@ -277,7 +312,6 @@ mod tests {
             state,
             store,
             notes,
-            leftovers: Vec::new(),
             search_path: OnceCell::new_with(Some(String::new())),
             open: Mutex::new(Opened::Nothing),
         };
@@ -311,16 +345,83 @@ mod tests {
     }
 
     #[test]
-    fn starts_with_one_course_for_each_project() {
-        let folder = tempfile::tempdir().unwrap();
-        for name in ["shop-1", "shop-2"] {
-            let course = r#"{ "root": "/a/shop", "agent": "mine", "talks": [] }"#;
-            fs::write(folder.path().join(format!("{name}.v2.json")), course).unwrap();
+    fn both_old_folders_become_one() {
+        let home = tempfile::tempdir().unwrap();
+        let path = |name: &str| home.path().join(name);
+        let one = (path(".know-why"), path(".know-why/notes"));
+        assert_eq!(folders(home.path(), None, None), one, "there is nothing to move");
+        assert!(!path(".know-why").exists());
+
+        for (folder, file) in [(".code-tutor-app", "agents.toml"), (".code-tutor", "background.txt")] {
+            fs::create_dir(path(folder)).unwrap();
+            fs::write(path(folder).join(file), "mine").unwrap();
         }
-        let state = folder.path().to_owned();
-        let desktop = Desktop::with(Folders { notes: state.join("notes"), state, leftovers: Vec::new() }, None);
-        assert_eq!(block_on(names(&desktop)), ["shop"]);
-        assert!(matches!(desktop.leftovers()[..], [Leftover::Unused(_)]));
+        for _ in 0..2 {
+            assert_eq!(folders(home.path(), None, None), one);
+            for file in [".know-why/agents.toml", ".know-why/notes/background.txt"] {
+                assert_eq!(fs::read_to_string(path(file)).unwrap(), "mine");
+            }
+            assert!(!path(".code-tutor").exists() && !path(".code-tutor-app").exists());
+        }
+    }
+
+    #[test]
+    fn notes_without_lessons_move_too() {
+        let home = tempfile::tempdir().unwrap();
+        fs::create_dir(home.path().join(".code-tutor")).unwrap();
+        fs::write(home.path().join(".code-tutor/background.txt"), "mine").unwrap();
+        let (_, notes) = folders(home.path(), None, None);
+        assert_eq!(fs::read_to_string(notes.join("background.txt")).unwrap(), "mine");
+    }
+
+    #[test]
+    fn a_folder_that_is_already_there_gets_what_it_lacks() {
+        let home = tempfile::tempdir().unwrap();
+        let write = |file: &str, text: &str| {
+            let path = home.path().join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write(".know-why/agents.toml", "new");
+        write(".know-why/changes/2/change.json", "new");
+        write(".code-tutor-app/agents.toml", "old");
+        write(".code-tutor-app/shop-1.v2.json", "old");
+        write(".code-tutor-app/changes/1/change.json", "old");
+        folders(home.path(), None, None);
+        let read = |file: &str| fs::read_to_string(home.path().join(file)).unwrap();
+        assert_eq!(read(".know-why/agents.toml"), "new");
+        assert_eq!(read(".know-why/changes/2/change.json"), "new");
+        assert_eq!(read(".know-why/shop-1.v2.json"), "old");
+        assert_eq!(read(".know-why/changes/1/change.json"), "old");
+        assert_eq!(read(".code-tutor-app/agents.toml"), "old", "what isn't used is kept");
+    }
+
+    #[test]
+    fn another_folder_leaves_the_learners_own_alone() {
+        let home = tempfile::tempdir().unwrap();
+        for name in [".code-tutor-app", ".code-tutor"] {
+            fs::create_dir(home.path().join(name)).unwrap();
+        }
+        let state = home.path().join("test");
+        assert_eq!(folders(home.path(), Some(state.clone()), None), (state.clone(), state.join("notes")));
+        assert!(home.path().join(".code-tutor-app").exists() && home.path().join(".code-tutor").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn folders_that_cannot_be_moved_stay_in_use() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let home = tempfile::tempdir().unwrap();
+        let old = [".code-tutor-app", ".code-tutor"].map(|name| home.path().join(name));
+        for folder in &old {
+            fs::create_dir(folder).unwrap();
+        }
+        let allow = |mode| fs::set_permissions(home.path(), fs::Permissions::from_mode(mode)).unwrap();
+        allow(0o500);
+        let (state, notes) = folders(home.path(), None, None);
+        allow(0o700);
+        assert_eq!([state, notes], old);
     }
 
     #[tokio::test]

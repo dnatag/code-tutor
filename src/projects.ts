@@ -137,16 +137,6 @@ function draw() {
   $("no-course").hidden = !some || shown.length > 0;
 }
 
-async function showLeftovers() {
-  const found = await api.leftovers();
-  const lines = found.map((one) => {
-    if (one.type === "notMoved") return make("p", "", t.notMoved(one.about.path, one.about.reason));
-    return make("p", "", one.type === "link" ? t.unusedLink(one.about) : t.unusedFile(one.about));
-  });
-  $("leftovers").replaceChildren(...lines);
-  $("leftovers").hidden = !lines.length;
-}
-
 async function reload() {
   courses = await api.courses();
   draw();
@@ -217,7 +207,6 @@ export async function showHome() {
   };
   drawUndo();
   $("undo").querySelector("button")!.onclick = () => undo().catch(report);
-  await showLeftovers();
   await reload();
   const button = $<HTMLButtonElement>("home-background");
   const both = [button, $<HTMLButtonElement>("background")];

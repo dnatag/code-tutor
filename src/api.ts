@@ -24,7 +24,6 @@ import type { Skill } from "./bindings/Skill";
 import type { Technology } from "./bindings/Technology";
 import type { FileInChange } from "./bindings/FileInChange";
 import type { FoundChange } from "./bindings/FoundChange";
-import type { Leftover } from "./bindings/Leftover";
 import type { Lesson } from "./bindings/Lesson";
 import type { Lines } from "./bindings/Lines";
 import type { AgentOptions } from "./bindings/AgentOptions";
@@ -51,8 +50,6 @@ export const api = {
   overview: () => invoke<Overview | null>("overview"),
   /** Every course on this computer, last used first. */
   courses: () => invoke<Course[]>("courses"),
-  /** What an older version left that isn't in use now. */
-  leftovers: () => invoke<Leftover[]>("leftovers"),
   /** Takes a course off the list. It can come back until a project is opened or the app closes. */
   removeCourse: (root: string) => invoke<void>("remove_course", { root }),
   bringCourseBack: (root: string) => invoke<void>("bring_course_back", { root }),
