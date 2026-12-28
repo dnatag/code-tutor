@@ -170,7 +170,7 @@ mod tests {
         }
 
         fn path(&self, name: &str) -> PathBuf {
-            self.0.path().join(name)
+            self.0.path().join(name.split('/').collect::<PathBuf>())
         }
 
         fn write(&self, file: &str, text: &str) {
