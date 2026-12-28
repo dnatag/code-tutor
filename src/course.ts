@@ -105,6 +105,7 @@ function draw() {
   const at = lessons.findIndex((lesson) => lesson.id === open);
   const many = lessons.length > 1;
   $("where").textContent = many ? t.lessonOf(at + 1, lessons.length) : t.lessonNumber(1);
+  $("where").dataset.number = String(at + 1);
   $("steps").replaceChildren(
     ...lessons.map((lesson) => make("i", `${lesson.progress} ${lesson.id === open ? "here" : ""}`)),
   );

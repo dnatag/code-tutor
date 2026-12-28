@@ -30,7 +30,8 @@ export function sendOnEnter(box: HTMLTextAreaElement, form: HTMLFormElement) {
 /** Puts a dialog above or below the button that opened it, where there is more room. */
 export function moveBeside(dialog: HTMLDialogElement, near: HTMLElement) {
   const box = near.getBoundingClientRect();
-  dialog.style.left = `${Math.max(8, Math.min(box.left, innerWidth - dialog.offsetWidth - 8))}px`;
+  // In units of the window, so that a smaller one can't cut off the way out.
+  dialog.style.left = `max(8px, min(${box.left}px, 100vw - ${dialog.offsetWidth + 8}px))`;
   const below = box.top < innerHeight / 2;
   dialog.style.top = below ? `${box.bottom + 6}px` : "auto";
   dialog.style.bottom = below ? "auto" : `${innerHeight - box.top + 6}px`;

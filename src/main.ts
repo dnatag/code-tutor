@@ -14,6 +14,7 @@ import { connectRebuild } from "./rebuild";
 import { connectSwitcher, showHome } from "./projects";
 import { LearnerForm } from "./learner";
 import { language, languages, speak, t } from "./text";
+import { savedTheme, showTheme } from "./theme";
 import { aboutLearner, connectSettings, reloadSettings, saveLearner } from "./settings";
 
 const reply = $<HTMLTextAreaElement>("reply");
@@ -115,7 +116,8 @@ document.addEventListener("click", (event) => {
 // Only in the build that the end-to-end tests use.
 if (import.meta.env.MODE === "e2e") await import("@wdio/tauri-plugin");
 
-// First, because everything after it says something.
+showTheme(savedTheme());
+// Before the rest, because everything after it says something.
 speak(await api.language().catch(() => language));
 nameWindow(t.appName);
 try {

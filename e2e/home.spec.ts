@@ -18,6 +18,16 @@ describe("the home page", () => {
     await expect($("#lesson")).not.toBeDisplayed();
   });
 
+  it("has the sidebar, with what needs no project", async () => {
+    await expect($("#to-courses")).toHaveAttribute("aria-current", "page");
+    await expect($("#to-lessons")).not.toBeDisplayed();
+    await expect($("#changed")).not.toBeDisplayed();
+    await $("#background").click();
+    await expect($("#about[open]")).toExist();
+    await $("#cancel").click();
+    await expect($("#home-theme")).toHaveValue("system");
+  });
+
   it("shows where to go on, and finds a course", async () => {
     await expect($("#latest-title")).toHaveText("What does add do?");
     await expect($("#course-list li")).toHaveText(expect.stringContaining("Lesson 1: What does add do?"));
@@ -76,7 +86,7 @@ describe("the home page", () => {
     await $("#done-assistants").click();
     await $("#to-courses").click();
     await expect($("#course-list .open")).toHaveText("shop");
-    await expect($("#rail")).not.toBeDisplayed();
+    await expect($("#to-lessons")).not.toBeDisplayed();
     await browser.waitUntil(async () => (await windowTitle()) === "Know-Why");
   });
 });

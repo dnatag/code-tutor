@@ -141,9 +141,19 @@ describe("a course", () => {
     await browser.saveScreenshot(join(import.meta.dirname, "output", "assistants.png"));
     await expect($("#in-use")).toHaveText("In use: scripted-agent · Large · Max");
     await lookAt("assistants");
+    const isBeside = () => Math.abs(document.querySelector("#assistants")!.getBoundingClientRect().left - document.querySelector("#assistant")!.getBoundingClientRect().left) < 1;
+    await browser.waitUntil(() => browser.execute(isBeside), { timeoutMsg: "the panel isn't beside its button" });
+    // The page doesn't always hear in time that its window is smaller.
+    await browser.execute(() => {
+      const deaf = (event: Event) => event.stopImmediatePropagation();
+      addEventListener("resize", deaf, { capture: true });
+      (window as any).hearAgain = () => removeEventListener("resize", deaf, { capture: true });
+    });
     await browser.setWindowSize(760, 600);
+    await browser.waitUntil(() => browser.execute(() => innerWidth <= 760)); // On Windows, the frame is part of the size.
     const isInside = () => document.querySelector("#done-assistants")!.getBoundingClientRect().right <= innerWidth;
     await browser.waitUntil(() => browser.execute(isInside), { timeoutMsg: "a smaller window cuts off the button" });
+    await browser.execute(() => (window as any).hearAgain());
     await browser.setWindowSize(1360, 860);
     await $("#models").$("button*=Large").click(); // The one in use, so there is nothing more to choose.
     await expect($("#assistants")).not.toBeDisplayed();
@@ -206,6 +216,55 @@ describe("a course", () => {
     await lookAt("you");
     await $("#change .primary").click();
     await expect($("#about")).not.toBeDisplayed();
+  });
+
+  it("shows light or dark colours, whatever the system uses", async () => {
+    const ground = () => browser.execute(() => getComputedStyle(document.body).backgroundColor);
+    /** The page hears of a closed dialog, and of the colours of the system, a moment later. */
+    const turns = (colour: string) =>
+      browser.waitUntil(async () => (await ground()) === colour, { timeoutMsg: `The page didn't turn ${colour}` });
+    const LIGHT = "rgb(242, 243, 244)";
+    const DARK = "rgb(11, 12, 14)";
+    const themeOf = () => browser.execute(() => (window as any).__TAURI_INTERNALS__.invoke("plugin:window|theme", { label: "main" }) as Promise<string>);
+    const choose = async (theme: string) => {
+      await $("#background").click();
+      await expect($("#about[open]")).toExist(); // Until then, its buttons are those of last time.
+      await $(`#themes label:has([value=${theme}])`).click();
+    };
+    const bySystem = await ground();
+    await choose("light");
+    await turns(LIGHT);
+    await $("#about-theme").scrollIntoView();
+    await browser.saveScreenshot("e2e/output/themes.png");
+    await $("#change .primary").click();
+    await expect($("#about")).not.toBeDisplayed();
+    await reload();
+    await expect($("#talk h1")).toBeDisplayed();
+    await turns(LIGHT);
+    expect(await themeOf()).toBe("light");
+    await choose("dark");
+    await turns(DARK);
+    await $("#cancel").click();
+    await turns(LIGHT);
+    await choose("system");
+    await $("#change .primary").click();
+    await expect($("#about")).not.toBeDisplayed();
+    await turns(bySystem);
+  });
+
+  it("keeps the line of lessons inside a narrow lesson", async () => {
+    const outside = await browser.execute(() => {
+      const [page, where] = [document.documentElement, document.querySelector("#where")!];
+      const [width, text] = [page.style.getPropertyValue("--lesson"), where.textContent];
+      page.style.setProperty("--lesson", "18vw");
+      where.textContent = "Lesson 12 of 20";
+      const edge = document.querySelector("#lesson")!.getBoundingClientRect().right;
+      const parts = [...document.querySelectorAll("#place svg, #steps")].filter((part) => part.getBoundingClientRect().right > edge);
+      page.style.setProperty("--lesson", width);
+      where.textContent = text;
+      return parts.length;
+    });
+    expect(outside).toBe(0);
   });
 
   it("finds a file", async () => {

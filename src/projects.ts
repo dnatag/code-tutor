@@ -5,6 +5,7 @@ import { ago } from "./change";
 import { $, make, report } from "./dom";
 import { pick } from "./picker";
 import { changeLanguage, connectLearner } from "./settings";
+import { connectThemeMenu } from "./theme";
 import { fillLanguages, language, t } from "./text";
 
 const FOLDER = "";
@@ -185,7 +186,11 @@ function askToRemove(course: Course) {
 }
 
 export async function showHome() {
-  $("home").hidden = false;
+  for (const id of ["home", "rail"]) $(id).hidden = false;
+  for (const id of ["to-lessons", "changed"]) $(id).hidden = true; // They need a project.
+  $("to-courses").setAttribute("aria-current", "page");
+  $("background").onclick = () => $("home-background").click();
+  connectThemeMenu();
   $("open-folder").onclick = () => chooseFolder().catch(report);
   $("find-course").oninput = draw;
   const menu = $<HTMLSelectElement>("home-language");
@@ -204,9 +209,10 @@ export async function showHome() {
   $("undo").querySelector("button")!.onclick = () => undo().catch(report);
   await reload();
   const button = $<HTMLButtonElement>("home-background");
-  button.disabled = true; // Saving would replace a file that couldn't be read.
+  const both = [button, $<HTMLButtonElement>("background")];
+  for (const one of both) one.disabled = true; // Saving would replace a file that couldn't be read.
   let profile = await api.profile();
-  button.disabled = false;
+  for (const one of both) one.disabled = false;
   const drawProfile = () => {
     const known = profile.skills.filter(({ level }) => level === "well").map(({ name }) => name);
     const what = known.length ? t.list(known) : profile.about;

@@ -54,8 +54,8 @@ SOFTWARE.
 
 The app contains three fonts, unchanged:
 
-- Literata. Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata)
-- Hanken Grotesk. Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)
+- Atkinson Hyperlegible Next. Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next)
+- Overpass. Copyright 2021 The Overpass Project Authors (https://github.com/RedHatOfficial/Overpass)
 - JetBrains Mono. Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 
 ```text
