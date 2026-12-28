@@ -243,7 +243,6 @@ export function connectAssistants(overview: () => Overview, reload: () => Promis
     if (event.target === dialog && !busy) dialog.close(); // Outside the panel, on the backdrop.
   });
   $("done-assistants").onclick = () => dialog.close();
-  // Or a smaller window would cut off the way out.
   addEventListener("resize", () => dialog.open && moveBeside(dialog, near));
   dialog.oncancel = (event) => busy && event.preventDefault();
   near.onclick = () => {

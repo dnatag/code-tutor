@@ -141,9 +141,19 @@ describe("a course", () => {
     await browser.saveScreenshot(join(import.meta.dirname, "output", "assistants.png"));
     await expect($("#in-use")).toHaveText("In use: scripted-agent · Large · Max");
     await lookAt("assistants");
+    const isBeside = () => Math.abs(document.querySelector("#assistants")!.getBoundingClientRect().left - document.querySelector("#assistant")!.getBoundingClientRect().left) < 1;
+    await browser.waitUntil(() => browser.execute(isBeside), { timeoutMsg: "the panel isn't beside its button" });
+    // The page doesn't always hear in time that its window is smaller.
+    await browser.execute(() => {
+      const deaf = (event: Event) => event.stopImmediatePropagation();
+      addEventListener("resize", deaf, { capture: true });
+      (window as any).hearAgain = () => removeEventListener("resize", deaf, { capture: true });
+    });
     await browser.setWindowSize(760, 600);
+    await browser.waitUntil(() => browser.execute(() => innerWidth === 760));
     const isInside = () => document.querySelector("#done-assistants")!.getBoundingClientRect().right <= innerWidth;
     await browser.waitUntil(() => browser.execute(isInside), { timeoutMsg: "a smaller window cuts off the button" });
+    await browser.execute(() => (window as any).hearAgain());
     await browser.setWindowSize(1360, 860);
     await $("#models").$("button*=Large").click(); // The one in use, so there is nothing more to choose.
     await expect($("#assistants")).not.toBeDisplayed();
