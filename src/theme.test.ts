@@ -19,14 +19,30 @@ function openDialog() {
 beforeEach(() => {
   document.body.innerHTML = page.slice(page.indexOf("<body>"), page.indexOf("</body>"));
   localStorage.clear();
+  delete document.documentElement.dataset.theme;
+  setTheme.mockClear();
   showTheme(savedTheme());
 });
 
 test("follows the system until the learner chooses", () => {
   expect(shown()).toBe("system");
-  expect(setTheme).toHaveBeenLastCalledWith(null);
   localStorage.setItem("theme", "purple");
   expect(savedTheme()).toBe("system");
+});
+
+test("tells the window only what changes", () => {
+  expect(setTheme).not.toHaveBeenCalled();
+  showTheme("dark");
+  showTheme("dark");
+  showTheme("system");
+  expect(setTheme.mock.calls).toEqual([["dark"], [null]]);
+});
+
+test("tells a new window the saved theme", () => {
+  delete document.documentElement.dataset.theme;
+  localStorage.setItem("theme", "light");
+  showTheme(savedTheme());
+  expect(setTheme.mock.calls).toEqual([["light"]]);
 });
 
 test("shows a theme at once, and keeps it when it is saved", () => {

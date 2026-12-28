@@ -16,9 +16,12 @@ const themes = (): [Theme, string][] => [["system", t.themeSystem], ["light", t.
 
 /** Shows the page and the frame of the window in these colours. */
 export function showTheme(theme: Theme) {
-  document.documentElement.dataset.theme = theme;
+  const page = document.documentElement;
+  const before = page.dataset.theme ?? "system"; // As a window is when it opens.
+  page.dataset.theme = theme;
   $<HTMLSelectElement>("home-theme").value = theme;
-  getCurrentWindow().setTheme(theme === "system" ? null : theme).catch(report);
+  // On Linux, asking for the system's colours stops the app for up to 5 seconds when the desktop doesn't answer.
+  if (theme !== before) getCurrentWindow().setTheme(theme === "system" ? null : theme).catch(report);
 }
 
 /** Shows each choice at once, while the dialog is open. Closing it brings back the saved one. */
