@@ -4,11 +4,7 @@ Short courses on the code your agents wrote. Know-Why is a desktop app that teac
 
 ![Lesson 1 about Know-Why itself. On the left, a diagram of its main parts with a sentence for each. On the right, the code, with step 1 of the lesson marked.](docs/pictures/whole-picture.webp)
 
-Agents can write, review and test code, but you still answer for it. Addy Osmani calls this answerability in his book *Agentic Engineering*:
-
-> Answerability is the guarantee that if someone asks, you can explain why.
-
-A Chinese saying asks for the same, and gives the app both of its names:
+Agents can write, review and test code, but you still answer for it. A Chinese saying tells what that takes, and gives the app both of its names:
 
 > 知其然，知其所以然。<br>
 > Know that it is so, and know why it is so.
