@@ -39,7 +39,7 @@ This is an ordinary database transaction, as with Django's `transaction.atomic()
 
 *Left for later: how the worker avoids doing the same job twice, and what happens when a photo can't be resized.*
 
-**Your turn:** the server loses power just after step 2. When it comes back, does Ana's photo get its small versions? Why?
+**Your turn:** a new colleague looks at step 2 and says: "We tell Ana it's done, but there are no small versions yet. What if we just forget about them?" What would you tell them?
 
 ---
 
