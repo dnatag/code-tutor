@@ -37,8 +37,8 @@ const SIMPLIFIED_CHINESE: &str = "Write everything that the learner reads in Sim
     such as in a diagram, is about twice as many characters.\n\
     - A lesson's heading keeps its form, such as `# Lesson 2: 工人怎样处理一张照片？`, because the app removes the \
     beginning. The names of its parts are 开始之前, 现在的位置, 一句话概括, 整体图, 跟着走一遍, 要记住的一点, \
-    你可能没注意到的决定, 留到以后 and 想一想. In a lesson about a change, they are 一句话概括, 怎样实现, 以前和现在, \
-    替你做的决定, 万一有错, 审查前先看这里 and 想一想.\n\
+    你可能没注意到的决定, 留到以后 and 换你说说. In a lesson about a change, they are 一句话概括, 怎样实现, 以前和现在, \
+    替你做的决定, 万一有错, 审查前先看这里 and 换你说说.\n\
     - The app reads some words, so write these exactly as you were told, in English and with the plain signs `|` and `:`: \
     `course`, the angles such as `Main path` and `Hard to change`, `after`, `MORE:`, `IDEA:`, `SAYS:`, \
     `WRONG BECAUSE:`, `INSTEAD:`, `ALL RIGHT`, `ACCEPT`, `REJECT`, and everything in Mermaid besides the text that is \
@@ -59,8 +59,8 @@ const TRADITIONAL_CHINESE: &str = "Write everything that the learner reads in Tr
     such as in a diagram, is about twice as many characters.\n\
     - A lesson's heading keeps its form, such as `# Lesson 2: 工人怎麼處理一張照片？`, because the app removes the \
     beginning. The names of its parts are 開始之前, 現在的位置, 一句話概括, 整體圖, 跟著走一遍, 要記住的一點, \
-    你可能沒注意到的決定, 留到以後 and 想一想. In a lesson about a change, they are 一句話概括, 怎麼做到的, 以前和現在, \
-    替你做的決定, 萬一有錯, 審查前先看這裡 and 想一想.\n\
+    你可能沒注意到的決定, 留到以後 and 換你說說看. In a lesson about a change, they are 一句話概括, 怎麼做到的, 以前和現在, \
+    替你做的決定, 萬一有錯, 審查前先看這裡 and 換你說說看.\n\
     - The app reads some words, so write these exactly as you were told, in English and with the plain signs `|` and `:`: \
     `course`, the angles such as `Main path` and `Hard to change`, `after`, `MORE:`, `IDEA:`, `SAYS:`, \
     `WRONG BECAUSE:`, `INSTEAD:`, `ALL RIGHT`, `ACCEPT`, `REJECT`, and everything in Mermaid besides the text that is \

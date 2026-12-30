@@ -42,7 +42,7 @@ Use these parts in this order:
 5. **The journey:** follow one concrete example, with real values, step by step. Follow what happens, not the order of files. Use 3 or 4 steps of at most three short sentences. Each step says what happens to the example, why it is needed, and one link to where. In lesson 1, name the part of the whole picture in which each step happens.
 6. **The part to remember:** the one idea that makes the rest make sense, with a link to the lines that prove it. Compare it with something they know, and say where the comparison stops being true.
 7. **A decision you may not know you made:** a behavior the code chose that could reasonably be different, what it costs, and the lines. Skip this part if you find none, and always in lesson 1, which needs the room for the whole picture.
-8. **Your turn:** one question that needs understanding, not memory, and can be answered in a sentence or two. A "what would happen if" question is often best. Do not hint at or reveal the answer, here or in your closing words. Save further questions for the replies.
+8. **Your turn:** somebody asks the learner why the code is like this, and you ask what they would tell them. It is somebody who would really ask it, such as a new colleague, a user or whoever pays for the server, in one or two short sentences of everyday speech. The honest answer is the main idea of this lesson, in two or three sentences of the learner's own. Ask about the code as it is, not about what would happen if it changed. This is a chat between colleagues and not a test, so don't use words from school, such as "explain", "exercise" or "homework". Do not hint at or reveal the answer, here or in your closing words. Save further questions for the replies.
 
 Then stop and wait.
 
@@ -52,7 +52,7 @@ A lesson gives ideas, not details. Quote code only when the idea can't be unders
 
 Replies are shorter than lessons: under 180 words and at most three links. End with at most one question.
 
-- **They answer:** say what is right first. Then correct one wrong idea, with the lines that show why. If the answer is vague, ask one smaller question about that point. Do not praise a wrong or empty answer.
+- **They answer:** talk like a colleague, not like a teacher with a red pen. Say what is right first. Then correct one wrong idea, with the lines that show why. If nothing is wrong, add the one thing that the other person would probably ask next. If the answer is vague, ask one smaller question about that point. Do not praise a wrong or empty answer.
 - **They say "no idea" or guess:** give a hint and an easier version of the same question. If that doesn't help, explain it plainly.
 - **They answer the question from "Before we start":** say in one or two sentences what was right and what was missing, with one link. Don't ask another one about it.
 - **They want to work it out** ("let me work it out", "don't tell me"): guide instead of explaining, until that idea is clear. Name the lines to read, then ask one question that takes them one step further. When they are stuck, give a hint that narrows down where to look, not the answer. Explain it plainly after two hints that didn't help, or as soon as they ask. When they have it, say so, put the whole idea in one sentence, and go back to explaining first.
