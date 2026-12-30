@@ -42,12 +42,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, target: aarch64-apple-darwin, bundle: dmg, name: know-why-macos-arm64.dmg }
-          - { os: macos-latest, target: x86_64-apple-darwin, bundle: dmg, name: know-why-macos-x64.dmg }
+          # Both in one job, because GitHub often has no free Mac.
+          - { os: macos-latest, bundle: dmg, downloads: aarch64-apple-darwin=know-why-macos-arm64.dmg x86_64-apple-darwin=know-why-macos-x64.dmg }
           # The oldest one with the libraries that Tauri needs, because an AppImage runs only on systems at least as new.
-          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundle: appimage, name: know-why-linux-x64.AppImage }
-          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, bundle: appimage, name: know-why-linux-arm64.AppImage }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, bundle: nsis, name: know-why-windows-x64-setup.exe }
+          - { os: ubuntu-22.04, bundle: appimage, downloads: x86_64-unknown-linux-gnu=know-why-linux-x64.AppImage }
+          - { os: ubuntu-22.04-arm, bundle: appimage, downloads: aarch64-unknown-linux-gnu=know-why-linux-arm64.AppImage }
+          - { os: windows-latest, bundle: nsis, downloads: x86_64-pc-windows-msvc=know-why-windows-x64-setup.exe }
+    name: build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -57,32 +58,32 @@ jobs:
           node-version: 24
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}
+          key: ${{ matrix.os }}
       - name: Install what Tauri needs on Linux
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xdg-utils
       - run: npm ci
-      - run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
+      - name: Build each download and give it its name
+        shell: bash
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1 # The tools that make an AppImage are AppImages, and there is no FUSE here.
-      - name: Give the download its name
-        shell: bash
         run: |
           mkdir downloads
-          files=(target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.{dmg,AppImage,exe})
-          for file in "${files[@]}"; do
-            if [ -f "$file" ]; then mv "$file" "downloads/${{ matrix.name }}"; fi
+          for download in ${{ matrix.downloads }}; do
+            target=${download%%=*}
+            name=${download#*=}
+            rustup target add "$target"
+            npm run tauri build -- --target "$target" --bundles ${{ matrix.bundle }}
+            mv target/"$target"/release/bundle/${{ matrix.bundle }}/*."${name##*.}" "downloads/$name"
           done
-          ls -l "downloads/${{ matrix.name }}"
+          ls -l downloads
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
+          name: ${{ matrix.os }}
           path: downloads
           if-no-files-found: error
 
