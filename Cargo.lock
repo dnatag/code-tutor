@@ -2211,7 +2211,7 @@ dependencies = [
 
 [[package]]
 name = "know-why"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "sys-locale",
  "tauri",
@@ -4427,7 +4427,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-core"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "agent-client-protocol",
  "dunce",
@@ -4448,7 +4448,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-evals"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -4464,7 +4464,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-tests"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "dunce",
  "serde_json",
